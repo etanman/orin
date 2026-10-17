@@ -297,6 +297,13 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 .track-group .g-meta { display: flex; flex-direction: column; overflow: hidden; }
 .track-group .g-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track-group .g-sub { font-size: 11px; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-group .g-count {
+  margin-left: auto; flex-shrink: 0;
+  font-size: 11px; font-weight: 400; color: var(--muted);
+  padding: 2px 8px; border-radius: 10px; background: rgba(255,255,255,.05);
+}
+.track-group.collapsed { opacity: .75; }
+.track-group.collapsed .g-count::after { content: "（已收纳）"; }
 .track-group:not(:first-child) { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; }
 
 .empty { padding: 40px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.8; }

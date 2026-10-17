@@ -3,6 +3,7 @@
 let Call, Events, Dialogs;
 let tracks = [];        // 完整播放列表（Go 返回顺序）
 let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）
+let collapsedGroups = new Set(); // 已折叠（收纳）的专辑分组 key 集合
 let current = -1;       // 当前播放索引（指向 tracks）
 let lyrics = [];        // [{time ms, text}]
 let lyricsSource = "";
@@ -446,21 +447,30 @@ function renderQueue() {
   let lastAlbum = null;
   let lastArtist = null;
   let groupCoverEl = null;
+  let grpCountEl = null;   // 当前组数量显示元素
+  let grpCount = 0;        // 当前组曲目计数
   for (let k = 0; k < viewTracks.length; k++) {
     const { t, i } = viewTracks[k];
     const grpKey = (t.album || "").trim();
+    const grpCollapsed = collapsedGroups.has(grpKey);
     if (grpKey !== lastAlbum) {
+      // 结束上一组：写入数量
+      if (grpCountEl) grpCountEl.textContent = grpCount + " 首";
       // 新专辑组，插入分组头
       lastAlbum = grpKey;
       lastArtist = (t.albumArtist || t.artist || "").trim();
+      grpCount = 0;
       groupCoverEl = document.createElement("div");
-      groupCoverEl.className = "track-group";
+      groupCoverEl.className = "track-group" + (grpCollapsed ? " collapsed" : "");
+      groupCoverEl.dataset.album = grpKey;
       groupCoverEl.innerHTML =
         '<div class="g-thumb"></div>' +
         '<div class="g-meta">' +
         '<span class="g-title">' + escapeHtml(t.album || "未知专辑") + '</span>' +
         '<span class="g-sub">' + escapeHtml(lastArtist || (t.artist || "") || "未知艺术家") + '</span>' +
-        '</div>';
+        '</div>' +
+        '<span class="g-count"></span>';
+      grpCountEl = groupCoverEl.querySelector(".g-count");
       // 异步加载该组首曲封面
       if (t.hasCover) {
         (function (coverEl, tPath) {
@@ -474,8 +484,19 @@ function renderQueue() {
           }).catch(() => {});
         })(groupCoverEl.querySelector(".g-thumb"), t.path);
       }
+      // 双击分组头：仅收纳/展开本组
+      (function (key) {
+        groupCoverEl.addEventListener("dblclick", () => {
+          if (collapsedGroups.has(key)) collapsedGroups.delete(key);
+          else collapsedGroups.add(key);
+          renderQueue();
+        });
+      })(grpKey);
       queueEl.appendChild(groupCoverEl);
     }
+    grpCount++;
+    // 折叠的分组跳过渲染（仅计数）
+    if (grpCollapsed) continue;
     const row = document.createElement("div");
     row.className = "track" + (i === current ? " playing" : "");
     row.draggable = true;
@@ -512,6 +533,8 @@ function renderQueue() {
     row.addEventListener("dragend", () => { row.classList.remove("dragging"); hideDragLine(); });
     queueEl.appendChild(row);
   }
+  // 结束最后一组：写入数量
+  if (grpCountEl) grpCountEl.textContent = grpCount + " 首";
 }
 
 function reorder(from, toIdx) {
@@ -731,6 +754,7 @@ async function loadSaved() {
     const saved = await Call.ByID(MID.loadLib);
     if (saved && saved.length) {
       tracks = saved;
+      collapsedGroups.clear();
       renderQueue();
       if (current < 0 && tracks.length && autoPlay) playIndex(0);
     }
@@ -758,6 +782,7 @@ async function pickAndOpenFolder() {
 function clearList() {
   tracks = [];
   current = -1;
+  collapsedGroups.clear();
   Call.ByID(MID.stop);
   playing = false;
   renderQueue();
