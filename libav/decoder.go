@@ -8,6 +8,14 @@ import (
 	"unsafe"
 )
 
+// iret converts a syscall return value into the signed 32-bit int that FFmpeg
+// APIs actually return. On Windows x64 a negative FFmpeg error code (e.g.
+// AVERROR_EOF = -541478725) comes back zero-extended in a uintptr, so a naive
+// `int64(v) < 0` test would see a huge positive number and never trigger EOF.
+func iret(v uintptr) int32 {
+	return int32(uint32(v))
+}
+
 // ErrDisabled is returned when the libav DLLs could not be loaded.
 var ErrDisabled = errors.New("libav DLLs are not available")
 
@@ -81,23 +89,23 @@ func (d *Decoder) open(path string) error {
 		uintptr(unsafe.Pointer(&url[0])),
 		0, 0,
 	)
-	if r0 != 0 {
-		return fmt.Errorf("avformat_open_input failed (%d)", r0)
+	if iret(r0) != 0 {
+		return fmt.Errorf("avformat_open_input failed (%d)", iret(r0))
 	}
 	d.fmtCtx = unsafe.Pointer(slot)
 
-	if r1, _, _ := api.avformatFindStreamInfo.Call(uintptr(d.fmtCtx), 0); r1 < 0 {
-		return fmt.Errorf("avformat_find_stream_info failed (%d)", r1)
+	if r1, _, _ := api.avformatFindStreamInfo.Call(uintptr(d.fmtCtx), 0); iret(r1) < 0 {
+		return fmt.Errorf("avformat_find_stream_info failed (%d)", iret(r1))
 	}
 
 	// av_find_best_stream(fmtCtx, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0)
 	var codecSlot uintptr
 	r1, _, _ := api.avFindBestStream.Call(uintptr(d.fmtCtx), uintptr(AVMediaTypeAudio),
 		^uintptr(0), ^uintptr(0), uintptr(unsafe.Pointer(&codecSlot)), 0)
-	if r1 < 0 {
-		return fmt.Errorf("no audio stream (%d)", r1)
+	if iret(r1) < 0 {
+		return fmt.Errorf("no audio stream (%d)", iret(r1))
 	}
-	d.audioIndex = int(r1)
+	d.audioIndex = int(iret(r1))
 
 	// fmtCtx->streams[audioIndex]
 	streamsP := readPtr(d.fmtCtx, offFmtStreams)
@@ -135,11 +143,11 @@ func (d *Decoder) open(path string) error {
 	}
 	d.avctx = ctx
 
-	if r1, _, _ := api.avcodecParametersToContext.Call(uintptr(ctx), uintptr(d.codecpar)); r1 < 0 {
-		return fmt.Errorf("avcodec_parameters_to_context failed (%d)", r1)
+	if r1, _, _ := api.avcodecParametersToContext.Call(uintptr(ctx), uintptr(d.codecpar)); iret(r1) < 0 {
+		return fmt.Errorf("avcodec_parameters_to_context failed (%d)", iret(r1))
 	}
-	if r1, _, _ := api.avcodecOpen2.Call(uintptr(ctx), uintptr(dec), 0); r1 < 0 {
-		return fmt.Errorf("avcodec_open2 failed (%d)", r1)
+	if r1, _, _ := api.avcodecOpen2.Call(uintptr(ctx), uintptr(dec), 0); iret(r1) < 0 {
+		return fmt.Errorf("avcodec_open2 failed (%d)", iret(r1))
 	}
 
 	fr, _, _ := api.avFrameAlloc.Call()
@@ -200,12 +208,12 @@ func (d *Decoder) ensureSWR(inFmt int32, rate int, channels int) error {
 		uintptr(unsafe.Pointer(&srcLayout[0])), uintptr(inFmt), uintptr(rate),
 		0, 0,
 	)
-	if r0 != 0 {
-		return fmt.Errorf("swr_alloc_set_opts2 failed (%d)", r0)
+	if iret(r0) != 0 {
+		return fmt.Errorf("swr_alloc_set_opts2 failed (%d)", iret(r0))
 	}
 	d.swr = unsafe.Pointer(swrSlot)
-	if ri, _, _ := api.swrInit.Call(uintptr(d.swr)); ri != 0 {
-		return fmt.Errorf("swr_init failed (%d)", ri)
+	if ri, _, _ := api.swrInit.Call(uintptr(d.swr)); iret(ri) != 0 {
+		return fmt.Errorf("swr_init failed (%d)", iret(ri))
 	}
 	d.inFmt = inFmt
 	return nil
@@ -228,8 +236,12 @@ func (d *Decoder) resampleFrame() bool {
 		return false
 	}
 
-	outCount := int(int64(nbSamples)*int64(OutSampleRate)/int64(rate)*2) + 16 // stereo + safety margin
-	outData := make([]byte, outCount*2)
+	// swr_convert 的 out_count 是“每声道样本数”。缓冲必须能容纳
+	// outCount 样本 × 声道数(2) × 样本字节(2)。此前按 outCount*2 分配，
+	// 只有所需一半，写入越过缓冲造成堆溢出，长歌播放到约 55s 处触发
+	// 原生访问冲突(0xc0000005)导致崩溃。
+	outCount := int(int64(nbSamples)*int64(OutSampleRate)/int64(rate)) + 16 // 每声道样本数 + margin
+	outData := make([]byte, outCount*2*2)                                  // 2ch × s16(2B)
 
 	isPlanar := format == AVSampleFmtU8P || format == AVSampleFmtS16P ||
 		format == AVSampleFmtS32P || format == AVSampleFmtFLTP
@@ -257,10 +269,10 @@ func (d *Decoder) resampleFrame() bool {
 		uintptr(unsafe.Pointer(&inArr[0])),
 		uintptr(nbSamples),
 	)
-	if int64(r) < 0 {
+	if iret(r) < 0 {
 		return false
 	}
-	converted := int(r)
+	converted := int(iret(r))
 	if converted <= 0 || converted > outCount {
 		return false
 	}
@@ -303,7 +315,7 @@ func (d *Decoder) ReadInto(base unsafe.Pointer, n int) (int, error) {
 func (d *Decoder) readChunk() error {
 	for {
 		r, _, _ := api.avcodecReceiveFrame.Call(uintptr(d.avctx), uintptr(d.frame))
-		if int64(r) == 0 {
+		if iret(r) == 0 {
 			if d.resampleFrame() {
 				return nil
 			}
@@ -311,7 +323,7 @@ func (d *Decoder) readChunk() error {
 		}
 		// Receive returned EAGAIN or EOF -> feed more input.
 		pr, _, _ := api.avReadFrame.Call(uintptr(d.fmtCtx), uintptr(d.pkt))
-		if int64(pr) < 0 {
+		if iret(pr) < 0 {
 			if !d.eofSent {
 				d.eofSent = true
 				api.avcodecSendPacket.Call(uintptr(d.avctx), 0) // flush
@@ -343,8 +355,8 @@ func (d *Decoder) Seek(seconds float64) error {
 	// av_seek_frame(fmtCtx, audioIndex, ts, AVSEEK_FLAG_ANY)
 	r, _, _ := api.avSeekFrame.Call(uintptr(d.fmtCtx), uintptr(d.audioIndex),
 		uintptr(ts), uintptr(avSeekFlagAny))
-	if int64(r) < 0 {
-		return fmt.Errorf("av_seek_frame failed (%d)", r)
+	if iret(r) < 0 {
+		return fmt.Errorf("av_seek_frame failed (%d)", iret(r))
 	}
 	// Flush decoder buffers: new packets are keyframes-independent now.
 	api.avcodecFlushBuffers.Call(uintptr(d.avctx))

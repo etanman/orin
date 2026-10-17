@@ -28,6 +28,7 @@ type s16Reader struct {
 
 	remainingFrames atomic.Int64 // 剩余可输出样本帧（双声道）；<0 表示整曲无限制
 	producedFrames  atomic.Int64 // 已输出样本帧数，用于进度
+	eof             atomic.Bool  // 源已读完（Read 返回 io.EOF）
 }
 
 // newS16Reader 构造读取器。limitSec<0 表示整曲无限制；否则为 CUE 片段时长（秒）。
@@ -66,6 +67,7 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 				}
 				r.remainingFrames.Add(-int64(frames))
 				if frames <= 0 {
+					r.eof.Store(true)
 					return 0, io.EOF
 				}
 			}
@@ -78,6 +80,7 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
+				r.eof.Store(true)
 				return 0, io.EOF
 			}
 			return 0, err
@@ -206,7 +209,8 @@ func (e *AudioEngine) watch() {
 			if ply == nil || src == nil {
 				return
 			}
-			ended := ply.Err() != nil || src.remainingFrames.Load() == 0
+			// 源读完（整曲 EOF 或 CUE 片段结束）且声卡缓冲排空后触发一次 onEnd。
+			ended := src.eof.Load() || ply.Err() != nil || src.remainingFrames.Load() == 0
 			if ended && !ply.IsPlaying() && ply.BufferedSize() == 0 {
 				if e.onEnd != nil {
 					e.onEnd()
@@ -303,6 +307,8 @@ func (e *AudioEngine) Seek(seconds float64) {
 	if err := dec.Seek(float64(off) + seconds); err != nil {
 		return
 	}
+	src.eof.Store(false)
+	src.blk, src.pos = 0, 0
 	src.producedFrames.Store(int64(seconds * engineSampleRate))
 	if limit >= 0 {
 		src.remainingFrames.Store(int64((limit - seconds) * engineSampleRate))

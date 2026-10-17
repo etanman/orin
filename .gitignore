@@ -10,6 +10,7 @@ ffprobe.exe
 sample.aac
 sample.flac
 sample.wav
+sample.mp3
 
 # Windows 编译中间文件
 *.syso

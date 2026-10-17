@@ -11,15 +11,17 @@ import "unsafe"
 const (
 	AVMediaTypeAudio = 1 // AVMEDIA_TYPE_AUDIO
 
-	// AVSampleFormat
+	// AVSampleFormat (per FFmpeg samplefmt.h)
 	AVSampleFmtU8   = 0
 	AVSampleFmtS16  = 1
 	AVSampleFmtS32  = 2
 	AVSampleFmtFLT  = 3
-	AVSampleFmtU8P  = 4
-	AVSampleFmtS16P = 5
-	AVSampleFmtS32P = 6
-	AVSampleFmtFLTP = 7
+	AVSampleFmtDBL  = 4
+	AVSampleFmtU8P  = 5
+	AVSampleFmtS16P = 6
+	AVSampleFmtS32P = 7
+	AVSampleFmtFLTP = 8
+	AVSampleFmtDBLP = 9
 
 	// AVChannelOrder
 	AVChannelOrderUnspec = 0
