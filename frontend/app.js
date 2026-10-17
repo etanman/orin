@@ -175,7 +175,6 @@ function extractColors(imgEl) {
 // ===== 封面加载 =====
 async function loadCover(track) {
   const img = document.getElementById("coverImg");
-  const thumb = document.querySelector('.track.playing .track-thumb img');
   if (!track) { img.removeAttribute("src"); return; }
   try {
     if (track.hasCover) {
@@ -185,17 +184,14 @@ async function loadCover(track) {
           if (track === tracks[current]) extractColors(img);
         };
         img.src = dataUrl;
-        if (thumb) { thumb.src = dataUrl; thumb.style.display = "block"; }
         return;
       }
     }
     // 无封面：用主题渐变占位
     img.removeAttribute("src");
-    if (thumb) { thumb.removeAttribute("src"); thumb.style.display = "none"; }
     extractColors(null);
   } catch (e) {
     img.removeAttribute("src");
-    if (thumb) { thumb.removeAttribute("src"); thumb.style.display = "none"; }
   }
 }
 
@@ -467,7 +463,7 @@ function renderQueue() {
         '</div>';
       // 异步加载该组首曲封面
       if (t.hasCover) {
-        (function (coverEl, tPath, tRef) {
+        (function (coverEl, tPath) {
           Call.ByID(MID.cover, tPath).then(d => {
             if (d && coverEl && coverEl.isConnected) {
               const img = document.createElement("img");
@@ -476,7 +472,7 @@ function renderQueue() {
               coverEl.appendChild(img);
             }
           }).catch(() => {});
-        })(groupCoverEl.querySelector(".g-thumb"), t.path, t);
+        })(groupCoverEl.querySelector(".g-thumb"), t.path);
       }
       queueEl.appendChild(groupCoverEl);
     }
@@ -486,7 +482,7 @@ function renderQueue() {
     row.dataset.idx = i;
     row.innerHTML =
       '<span class="track-num">' + (t.trackNo ? String(t.trackNo).padStart(2, "0") : "··") + '</span>' +
-      '<div class="track-thumb' + (t.hasCover ? " has" : "") + '"></div>' +
+      '<div class="track-thumb' + (i === current ? " playing" : "") + '"></div>' +
       '<div class="track-info">' +
         '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
         '<div class="track-artist">' + escapeHtml(t.artist || "未知艺术家") + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +

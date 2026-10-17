@@ -80,6 +80,10 @@ func scanAudioFile(path string) Track {
 	if t.Title == "" {
 		t.Title = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	}
+	// 内嵌封面没有时，再看同目录是否有 cover/folder 等封面图
+	if !t.HasCover && hasDirCover(path) {
+		t.HasCover = true
+	}
 	// look for a sibling .lrc file（同名优先，其次按 艺术家/标题 匹配目录下其它 .lrc）
 	t.LyricPath = findLyricFile(path, t.Artist, t.Title)
 	return t
@@ -121,6 +125,20 @@ func findLyricFile(audioPath, artist, title string) string {
 	return ""
 }
 
+// hasDirCover 判断同目录下是否存在 cover/folder 等封面图文件（与 extractCover 规则一致）。
+func hasDirCover(path string) bool {
+	dir := filepath.Dir(path)
+	for _, name := range coverNames {
+		for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp", ".bmp"} {
+			p := filepath.Join(dir, name+ext)
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // extractCover returns a base64 data-url of the embedded or directory album art.
 func extractCover(path string) (string, bool) {
 	if f, err := os.Open(path); err == nil {
@@ -144,6 +162,9 @@ func extractCover(path string) (string, bool) {
 			if info, err := os.Stat(p); err == nil && !info.IsDir() {
 				if b, err := os.ReadFile(p); err == nil {
 					mime := "image/" + strings.TrimPrefix(ext, ".")
+					if mime == "image/jpg" {
+						mime = "image/jpeg"
+					}
 					return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), true
 				}
 			}

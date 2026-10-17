@@ -260,9 +260,23 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 }
 .track-num { width: 26px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .track.playing .track-num { color: var(--accent); font-weight: 700; }
-.track-thumb { width: 40px; height: 40px; border-radius: 7px; overflow: hidden; flex-shrink: 0; background: #26262f; }
-.track-thumb img { width: 100%; height: 100%; object-fit: cover; display: none; }
-.track-thumb:not(.has) { }
+.track-thumb {
+  width: 30px; height: 30px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+/* 播放标识：未播放 = 空心浅灰三角；正在播放 = 实心亮色三角 */
+.track-thumb::before {
+  content: "▷"; /* 空心 */
+  color: #a0a0ac;
+  font-size: 16px;
+  line-height: 1;
+  opacity: .55;
+}
+.track-thumb.playing::before {
+  content: "▶"; /* 实心 */
+  color: var(--accent2);
+  opacity: 1;
+}
 .track-info { flex: 1; overflow: hidden; }
 .track-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track.playing .track-title { color: var(--accent2); }
@@ -275,7 +289,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--accent2);
 }
 .track-group .g-thumb {
-  width: 34px; height: 34px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
+  width: 44px; height: 44px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
   background: linear-gradient(135deg, rgba(var(--accent),.4), rgba(var(--accent2),.3));
   outline: 1px solid rgba(var(--accent),.25);
 }
