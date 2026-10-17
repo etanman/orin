@@ -21,6 +21,7 @@ func emitState() {
 		"playing": audioEngine.IsPlaying(),
 		"pos":     audioEngine.Position(),
 		"dur":     audioEngine.Duration(),
+		"wave":    audioEngine.WaveLevels(),
 	})
 }
 

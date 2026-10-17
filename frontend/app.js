@@ -166,7 +166,8 @@ const waveCvs = document.getElementById("waveCanvas");
 const waveCtx = waveCvs.getContext("2d");
 let analyser = null;       // AnalyserNode（响应真实音频）
 let audioCtx = null;
-const waveBars = 48;
+const waveBars = 64;
+let lastWave = null;       // Go 后端频谱数据（[64]，0..1），由 playback-state 推送
 
 function resizeWave() {
   const w = waveCvs.parentElement.clientWidth;
@@ -191,14 +192,12 @@ function drawWave(t) {
   const bw = (W - gap * (bars - 1)) / bars;
   for (let i = 0; i < bars; i++) {
     let h;
-    if (analyser && freq.length) {
-      // 取频段（略过极低频，偏重中高频以更像音乐跳动）
-      const idx = Math.floor((i / bars) * freq.length * 0.72) + 2;
-      const v = (freq[idx] || 0) / 255;
-      // 归一化 + 平滑下限，让柱形始终有些许高度
-      h = Math.max(0.05, v * 1.15);
+    if (lastWave && lastWave.length >= bars) {
+      // Go 后端真实频谱：直接读取原始值（0..1），保持灵动脉动
+      const v = Math.min(1, Math.max(0, Number(lastWave[i]) || 0));
+      h = Math.max(0.05, v);
     } else if (playing) {
-      // 无 analyser（初始化失败）时的降级：伪随机跳动
+      // 无频谱数据（初始化失败）时的降级：伪随机跳动
       const s1 = Math.sin(i * 0.55 + t * 0.012);
       const s2 = Math.sin(i * 1.8 + t * 0.02);
       h = (Math.abs(s1) * 0.55 + Math.abs(s2) * 0.45 + 0.15);
@@ -291,6 +290,7 @@ function bindBackendEvents() {
     playing = isPlay;
     document.body.classList.toggle("playing", isPlay);
     document.getElementById("btnStop").classList.remove("active");
+    if (Array.isArray(d.wave) && d.wave.length) lastWave = d.wave;
     const cur = d.pos ? Number(d.pos) : 0;
     const dur = d.dur ? Number(d.dur) : 0;
     document.getElementById("curTime").textContent = fmtTime(cur);

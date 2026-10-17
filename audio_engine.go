@@ -29,15 +29,18 @@ type s16Reader struct {
 	remainingFrames atomic.Int64 // 剩余可输出样本帧（双声道）；<0 表示整曲无限制
 	producedFrames  atomic.Int64 // 已输出样本帧数，用于进度
 	eof             atomic.Bool  // 源已读完（Read 返回 io.EOF）
+
+	spectrum *Spectrum // 频谱分析器（可为 nil）
 }
 
 // newS16Reader 构造读取器。limitSec<0 表示整曲无限制；否则为 CUE 片段时长（秒）。
-func newS16Reader(dec *libav.Decoder, limitSec float64) *s16Reader {
+func newS16Reader(dec *libav.Decoder, limitSec float64, sp *Spectrum) *s16Reader {
 	block := 4096 * 2 * 2 // 4096 帧双声道 s16 -> 8192 字节
 	r := &s16Reader{
-		dec: dec,
-		s16: make([]byte, block),
-		f32: make([]byte, block*2), // 每 s16 样本转 float32(4B)
+		dec:      dec,
+		s16:      make([]byte, block),
+		f32:      make([]byte, block*2), // 每 s16 样本转 float32(4B)
+		spectrum: sp,
 	}
 	if limitSec >= 0 {
 		r.remainingFrames.Store(int64(limitSec * engineSampleRate))
@@ -73,6 +76,9 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 			}
 			byteFrames := frames * 2 * 2 // 帧数 -> s16 字节数
 			c := convertS16ToF32(r.s16[:byteFrames], r.f32)
+			if sp := r.spectrum; sp != nil {
+				sp.PushS16Frame(r.s16[:byteFrames])
+			}
 			r.producedFrames.Add(int64(frames))
 			r.blk = c
 			r.pos = copy(p, r.f32[:c])
@@ -105,6 +111,8 @@ type AudioEngine struct {
 	ply      *oto.Player
 	cueOffset int64   // 片段在文件内的起始秒（未用 CUE 时为 0）
 	limitSec  float64 // CUE 片段时长（秒），<0 表示整曲
+
+	sp *Spectrum // 实时频谱（当前轨道）
 
 	volume float64 // 音量 0..1（受 e.mu 保护）
 
@@ -170,7 +178,14 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	if cueEnd > cueOffset {
 		limit = float64(cueEnd - cueOffset)
 	}
-	src := newS16Reader(dec, limit)
+	if e.sp == nil {
+		e.mu.Lock()
+		if e.sp == nil {
+			e.sp = NewSpectrum(64)
+		}
+		e.mu.Unlock()
+	}
+	src := newS16Reader(dec, limit, e.sp)
 
 	e.mu.Lock()
 	e.dec = dec
@@ -362,6 +377,18 @@ func (e *AudioEngine) Stop() {
 	if dec != nil {
 		dec.Close()
 	}
+}
+
+// WaveLevels 返回当前频谱各频段幅值（48 根，0..1）。未播放时返回全 0。
+func (e *AudioEngine) WaveLevels() []float64 {
+	e.mu.Lock()
+	sp := e.sp
+	e.mu.Unlock()
+	if sp == nil {
+		z := make([]float64, 48)
+		return z
+	}
+	return sp.WaveLevels()
 }
 
 // convertS16ToF32 把 s16 LE 交错 PCM 转成 float32 LE 交错（音量由 oto 控制）。返回写入 f32 的字节数。
