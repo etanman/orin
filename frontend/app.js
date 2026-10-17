@@ -5,6 +5,7 @@ let tracks = [];        // 完整播放列表（Go 返回顺序）
 let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）
 let collapsedGroups = new Set(); // 已折叠（收纳）的专辑分组 key 集合
 let current = -1;       // 当前播放索引（指向 tracks）
+let selected = -1;      // 列表中高亮选中的曲目索引（单击只改变高亮，不改播放信息）
 let lyrics = [];        // [{time ms, text}]
 let lyricsSource = "";
 let playMode = "off";   // off | all | one | shuffle（随机也是循环的一种，合并为一个按钮）
@@ -178,22 +179,19 @@ async function loadCover(track) {
   const img = document.getElementById("coverImg");
   if (!track) { img.removeAttribute("src"); return; }
   try {
-    if (track.hasCover) {
-      const dataUrl = await Call.ByID(MID.cover, track.path);
-      if (dataUrl) {
-        img.onload = () => {
-          if (track === tracks[current]) extractColors(img);
-        };
-        img.src = dataUrl;
-        return;
-      }
+    // 总是尝试取封面（内嵌或同目录 cover.jpg 均可），不再依赖 hasCover 标志，避免旧库漏显
+    const dataUrl = await Call.ByID(MID.cover, track.path);
+    if (dataUrl) {
+      img.onload = () => {
+        if (track === tracks[current]) extractColors(img);
+      };
+      img.src = dataUrl;
+      return;
     }
-    // 无封面：用主题渐变占位
-    img.removeAttribute("src");
-    extractColors(null);
-  } catch (e) {
-    img.removeAttribute("src");
-  }
+  } catch (e) { /* 无封面 */ }
+  // 无封面：用主题渐变占位
+  img.removeAttribute("src");
+  extractColors(null);
 }
 
 // ===== 音波动画（基于真实音频频谱的跳动柱形） =====
@@ -258,6 +256,7 @@ function drawWave(t) {
 function playIndex(i) {
   if (i < 0 || i >= tracks.length) return;
   current = i;
+  selected = i;
   const t = tracks[i];
   renderNowPlaying();
   document.body.classList.remove("playing");
@@ -352,11 +351,10 @@ function renderNowPlaying() {
   document.getElementById("tbArtist").textContent = t.artist ? " — " + t.artist : "";
 }
 
-// 单击仅选中（不自动播放），双击才播放
+// 单击仅改变列表高亮（不自动播放，也不改“正在播放”的显示），双击才播放
 function selectTrack(i) {
   if (i < 0 || i >= tracks.length) return;
-  current = i;
-  renderNowPlaying();
+  selected = i;
   renderQueue();
 }
 
@@ -471,19 +469,17 @@ function renderQueue() {
         '</div>' +
         '<span class="g-count"></span>';
       grpCountEl = groupCoverEl.querySelector(".g-count");
-      // 异步加载该组首曲封面
-      if (t.hasCover) {
-        (function (coverEl, tPath) {
-          Call.ByID(MID.cover, tPath).then(d => {
-            if (d && coverEl && coverEl.isConnected) {
-              const img = document.createElement("img");
-              img.onload = () => { img.style.display = "block"; };
-              img.src = d;
-              coverEl.appendChild(img);
-            }
-          }).catch(() => {});
-        })(groupCoverEl.querySelector(".g-thumb"), t.path);
-      }
+      // 异步加载该组首曲封面（内嵌或同目录 cover.jpg 均可）
+      (function (coverEl, tPath) {
+        Call.ByID(MID.cover, tPath).then(d => {
+          if (d && coverEl && coverEl.isConnected) {
+            const img = document.createElement("img");
+            img.onload = () => { img.style.display = "block"; };
+            img.src = d;
+            coverEl.appendChild(img);
+          }
+        }).catch(() => {});
+      })(groupCoverEl.querySelector(".g-thumb"), t.path);
       // 双击分组头：仅收纳/展开本组
       (function (key) {
         groupCoverEl.addEventListener("dblclick", () => {
@@ -498,12 +494,12 @@ function renderQueue() {
     // 折叠的分组跳过渲染（仅计数）
     if (grpCollapsed) continue;
     const row = document.createElement("div");
-    row.className = "track" + (i === current ? " playing" : "");
+    row.className = "track" + (i === selected ? " playing" : "");
     row.draggable = true;
     row.dataset.idx = i;
     row.innerHTML =
       '<span class="track-num">' + (t.trackNo ? String(t.trackNo).padStart(2, "0") : "··") + '</span>' +
-      '<div class="track-thumb' + (i === current ? " playing" : "") + '"></div>' +
+      '<div class="track-thumb' + (i === selected ? " playing" : "") + '"></div>' +
       '<div class="track-info">' +
         '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
         '<div class="track-artist">' + escapeHtml(t.artist || "未知艺术家") + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
@@ -544,9 +540,11 @@ function reorder(from, toIdx) {
   let insert = toIdx;
   if (from < toIdx) insert = toIdx - 1;
   tracks.splice(Math.max(0, insert), 0, moved);
-  // 修正 current 指向
+  // 修正 current / selected 指向
   if (current === from) current = tracks.indexOf(moved);
   else if (from < current && current <= insert) current--;
+  if (selected === from) selected = tracks.indexOf(moved);
+  else if (from < selected && selected <= insert) selected--;
   renderQueue();
   persistTracks();
 }
@@ -782,6 +780,7 @@ async function pickAndOpenFolder() {
 function clearList() {
   tracks = [];
   current = -1;
+  selected = -1;
   collapsedGroups.clear();
   Call.ByID(MID.stop);
   playing = false;

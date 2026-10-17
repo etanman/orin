@@ -289,7 +289,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--accent2);
 }
 .track-group .g-thumb {
-  width: 44px; height: 44px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
+  width: 48px; height: 48px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
   background: linear-gradient(135deg, rgba(var(--accent),.4), rgba(var(--accent2),.3));
   outline: 1px solid rgba(var(--accent),.25);
 }
