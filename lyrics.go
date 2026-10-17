@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,9 +21,10 @@ type LyricsResult struct {
 }
 
 // GetLyrics returns lyrics for a track from its bundled .lrc file first, then
-// from the open LRCLIB online interface.
+// from online sources (NetEase → QQ Music → LRCLIB). NetEase / QQ music cover
+// Chinese songs far better than LRCLIB alone, so they are tried first.
 func (s *LyricsService) GetLyrics(artist, title, lyricPath string) LyricsResult {
-	// 1) bundled file
+	// 1) bundled .lrc file (always the most accurate)
 	if lyricPath != "" {
 		if b, err := decodeTextFile(lyricPath); err == nil {
 			lines := parseLRC(b)
@@ -30,43 +33,173 @@ func (s *LyricsService) GetLyrics(artist, title, lyricPath string) LyricsResult 
 			}
 		}
 	}
-	// 2) online (LRCLIB, open API, no key)
+	// 2) online sources
 	if title != "" {
-		return s.fromOnline(artist, title)
+		keyword := strings.TrimSpace(title)
+		if artist != "" {
+			keyword = strings.TrimSpace(artist) + " " + keyword
+		}
+		if res := s.fromNetEase(keyword, artist, title); res.Source != "none" {
+			return res
+		}
+		if res := s.fromQQ(keyword, artist, title); res.Source != "none" {
+			return res
+		}
+		return s.fromLRCLIB(artist, title)
 	}
 	return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 }
 
-type lrclibTrack struct {
-	ID            int    `json:"id"`
-	TrackName     string `json:"trackName"`
-	ArtistName    string `json:"artistName"`
-	AlbumName     string `json:"albumName"`
-	Duration      int    `json:"duration"`
-	Instrumental  bool   `json:"instrumental"`
-	PlainLyrics   string `json:"plainLyrics"`
-	SyncedLyrics  string `json:"syncedLyrics"`
+// ===== HTTP 辅助 =====
+var lyricsClient = &http.Client{Timeout: 10 * time.Second}
+
+// getBytes 发起带浏览器 UA/Referer 的 GET，返回 body 字节。
+func getBytes(u string, referer string) ([]byte, error) {
+	req, err := http.NewRequest("GET", u, nil)
+	if err != nil {
+		return nil, err
+	}
+	// 网易云 / QQ 对缺少 UA 的请求会拒绝或限量，伪造常规浏览器 UA
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36")
+	req.Header.Set("Accept", "application/json,text/plain,*/*")
+	if referer != "" {
+		req.Header.Set("Referer", referer)
+	}
+	resp, err := lyricsClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, io.EOF
+	}
+	return io.ReadAll(resp.Body)
 }
 
-func (s *LyricsService) fromOnline(artist, title string) LyricsResult {
-	client := &http.Client{Timeout: 8 * time.Second}
+// ===== 网易云音乐（中文覆盖最好的源）=====
+// 搜索接口（web 老接口，无需登录）：https://music.163.com/api/search/get/web?s=..&type=1
+// 歌词接口：https://music.163.com/api/song/lyric?id=..&lv=-1&kv=-1&tv=-1
+type nSearchResp struct {
+	Result struct {
+		Songs []struct {
+			ID   int    `json:"id"`
+			Name string `json:"name"`
+		} `json:"songs"`
+	} `json:"result"`
+}
+
+type nLyricResp struct {
+	Lrc struct {
+		Lyric string `json:"lyric"`
+	} `json:"lrc"`
+}
+
+func (s *LyricsService) fromNetEase(keyword, artist, title string) LyricsResult {
+	su := "https://music.163.com/api/search/get/web?s=" + url.QueryEscape(keyword) + "&type=1&limit=6"
+	b, err := getBytes(su, "https://music.163.com/")
+	if err != nil {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	var sr nSearchResp
+	if err := json.Unmarshal(b, &sr); err != nil || len(sr.Result.Songs) == 0 {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	// 优先选标题完全一致的结果，否则取第一个
+	id := sr.Result.Songs[0].ID
+	for _, so := range sr.Result.Songs {
+		if strings.EqualFold(strings.TrimSpace(so.Name), strings.TrimSpace(title)) {
+			id = so.ID
+			break
+		}
+	}
+	lu := "https://music.163.com/api/song/lyric?id=" + url.QueryEscape(itoa(id)) + "&lv=-1&kv=-1&tv=-1"
+	lb, err := getBytes(lu, "https://music.163.com/")
+	if err != nil {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	var lr nLyricResp
+	if err := json.Unmarshal(lb, &lr); err != nil || lr.Lrc.Lyric == "" {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	return LyricsResult{Lines: parseLRC(lr.Lrc.Lyric), Source: "online", Title: title, Artist: artist}
+}
+
+// ===== QQ 音乐 =====
+// 搜索：https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=..&format=json&p=1&n=6
+// 歌词（base64 编码）：https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?format=json&songmid=..
+type qSearchResp struct {
+	Data struct {
+		Song struct {
+			List []struct {
+				Songmid  string `json:"songmid"`
+				Songname string `json:"songname"`
+			} `json:"list"`
+		} `json:"song"`
+	} `json:"data"`
+}
+
+type qLyricResp struct {
+	Lyric string `json:"lyric"` // base64
+}
+
+func (s *LyricsService) fromQQ(keyword, artist, title string) LyricsResult {
+	su := "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + url.QueryEscape(keyword) + "&format=json&p=1&n=6"
+	b, err := getBytes(su, "https://y.qq.com/")
+	if err != nil {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	var sr qSearchResp
+	if err := json.Unmarshal(b, &sr); err != nil || len(sr.Data.Song.List) == 0 {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	mid := sr.Data.Song.List[0].Songmid
+	for _, so := range sr.Data.Song.List {
+		if strings.EqualFold(strings.TrimSpace(so.Songname), strings.TrimSpace(title)) {
+			mid = so.Songmid
+			break
+		}
+	}
+	lu := "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?format=json&songmid=" + url.QueryEscape(mid)
+	lb, err := getBytes(lu, "https://y.qq.com/")
+	if err != nil {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	var lr qLyricResp
+	if err := json.Unmarshal(lb, &lr); err != nil || lr.Lyric == "" {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	dec, err := base64.StdEncoding.DecodeString(lr.Lyric)
+	if err != nil {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	return LyricsResult{Lines: parseLRC(string(dec)), Source: "online", Title: title, Artist: artist}
+}
+
+// ===== LRCLIB（开源兜底）=====
+type lrclibTrack struct {
+	ID           int    `json:"id"`
+	TrackName    string `json:"trackName"`
+	ArtistName   string `json:"artistName"`
+	AlbumName    string `json:"albumName"`
+	Duration     int    `json:"duration"`
+	Instrumental bool   `json:"instrumental"`
+	PlainLyrics  string `json:"plainLyrics"`
+	SyncedLyrics string `json:"syncedLyrics"`
+}
+
+func (s *LyricsService) fromLRCLIB(artist, title string) LyricsResult {
 	u := "https://lrclib.net/api/search?track_name=" + url.QueryEscape(title)
 	if artist != "" {
 		u += "&artist_name=" + url.QueryEscape(artist)
 	}
-	resp, err := client.Get(u)
+	b, err := getBytes(u, "")
 	if err != nil {
 		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
-	}
 	var list []lrclibTrack
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+	if err := json.Unmarshal(b, &list); err != nil {
 		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 	}
-	// choose the closest title match that has synced lyrics
 	best := ""
 	for _, t := range list {
 		if t.SyncedLyrics == "" {
@@ -83,10 +216,27 @@ func (s *LyricsService) fromOnline(artist, title string) LyricsResult {
 	if best == "" {
 		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 	}
-	return LyricsResult{
-		Lines:  parseLRC(best),
-		Source: "online",
-		Title:  title,
-		Artist: artist,
+	return LyricsResult{Lines: parseLRC(best), Source: "online", Title: title, Artist: artist}
+}
+
+func itoa(i int) string {
+	if i == 0 {
+		return "0"
 	}
+	neg := i < 0
+	if neg {
+		i = -i
+	}
+	var b [20]byte
+	p := len(b)
+	for i > 0 {
+		p--
+		b[p] = byte('0' + i%10)
+		i /= 10
+	}
+	if neg {
+		p--
+		b[p] = '-'
+	}
+	return string(b[p:])
 }

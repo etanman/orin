@@ -6,8 +6,7 @@ let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）
 let current = -1;       // 当前播放索引（指向 tracks）
 let lyrics = [];        // [{time ms, text}]
 let lyricsSource = "";
-let loopMode = "off";   // off | all | one
-let shuffle = false;    // 随机播放
+let playMode = "off";   // off | all | one | shuffle（随机也是循环的一种，合并为一个按钮）
 let autoPlay = false;   // 添加 / 打开后是否自动播放
 let pendingInsertIdx = -1; // 外部文件拖到列表某位置时记录的插入点（-1=追加到末尾）
 let col1 = null, col2 = null;
@@ -85,6 +84,49 @@ function setCSSVar(name, rgb) {
 }
 
 // ===== 动态环境色：从封面提取主色调 =====
+// 确定性伪随机（同 seed 光斑位置固定，避免每次重排闪烁）
+function hashCode(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+  return (h >>> 0) || 1;
+}
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+// 生成多个不规则、若隐若现的封面色光斑，让颜色在背景里蔓延
+function ambientBackground(c1, c2) {
+  const rand = seededRand(hashCode(c1 + "|" + c2));
+  const a = c1.split(","), b = c2.split(",");
+  const r1 = +a[0], g1 = +a[1], bl1 = +a[2];
+  const r2 = +b[0], g2 = +b[1], bl2 = +b[2];
+  const stops = [];
+  const N = 15; // 光斑数量
+  for (let i = 0; i < N; i++) {
+    // 光斑往左右两侧打，避开中间面板接缝（44%..56% 中缝尽量少打）
+    const side = rand();
+    let x;
+    if (side < 0.47) x = 6 + rand() * 38;          // 左半区
+    else if (side < 0.94) x = 56 + rand() * 38;    // 右半区
+    else x = 42 + rand() * 16;                     // 极少落在中缝附近
+    const y = 16 + rand() * 68;                    // 纵向分散整屏
+    const size = 15 + rand() * 16;      // 光斑更小更细碎
+    const use2 = rand() > 0.5;
+    const cr = use2 ? r2 : r1, cg = use2 ? g2 : g1, cb = use2 ? bl2 : bl1;
+    // 随机混合一些中间色，色彩更丰富
+    const mix = 0.4 + rand() * 0.6;
+    const mr = Math.round(cr * mix + r1 * (1 - mix));
+    const mg = Math.round(cg * mix + g1 * (1 - mix));
+    const mb = Math.round(cb * mix + bl1 * (1 - mix));
+    const alpha = (0.08 + rand() * 0.14).toFixed(2); // 小光斑略提透明度保证可见
+    stops.push("radial-gradient(" + size + "% " + size + "% at " + x + "% " + y + "%, rgba(" +
+      mr + "," + mg + "," + mb + "," + alpha + "), transparent 62%)");
+  }
+  return stops.join(",");
+}
 function extractColors(imgEl) {
   if (!imgEl) {
     const c1 = "124, 92, 255", c2 = "0, 212, 255";
@@ -92,9 +134,7 @@ function extractColors(imgEl) {
     setCSSVar("--accent", c1);
     setCSSVar("--accent2", c2);
     setCSSVar("--glow", "rgba(" + c1 + ", .4)");
-    document.querySelector(".ambient-bg").style.background =
-      "radial-gradient(40% 40% at 22% 30%, rgba(" + c1 + ", .20), transparent 70%)," +
-      "radial-gradient(35% 35% at 80% 80%, rgba(" + c2 + ", .15), transparent 70%)";
+    document.querySelector(".ambient-bg").style.background = ambientBackground(c1, c2);
     return;
   }
   const c = document.createElement("canvas");
@@ -129,9 +169,7 @@ function extractColors(imgEl) {
   setCSSVar("--accent", c1);
   setCSSVar("--accent2", c2);
   setCSSVar("--glow", "rgba(" + c1 + ", .4)");
-  document.querySelector(".ambient-bg").style.background =
-    "radial-gradient(40% 40% at 22% 30%, rgba(" + c1 + ", .25), transparent 70%)," +
-    "radial-gradient(35% 35% at 80% 80%, rgba(" + c2 + ", .18), transparent 70%)";
+  document.querySelector(".ambient-bg").style.background = ambientBackground(c1, c2);
 }
 
 // ===== 封面加载 =====
@@ -250,12 +288,12 @@ function togglePlay() {
 function next(auto = false) {
   if (current < 0) return;
   let n;
-  if (shuffle) {
+  if (playMode === "shuffle") {
     n = randomIndex(current); // 随机下一曲（尽量避开当前曲）
-  } else if (loopMode === "one" && auto) { n = current; }
-  else if (loopMode === "all" && auto && current === tracks.length - 1) { n = 0; }
+  } else if (playMode === "one" && auto) { n = current; }
+  else if (playMode === "all" && auto && current === tracks.length - 1) { n = 0; }
   else n = current + 1;
-  if (n >= tracks.length) { if (loopMode === "all") n = 0; else { Call.ByID(MID.stop); return; } }
+  if (n >= tracks.length) { if (playMode === "all") n = 0; else { Call.ByID(MID.stop); return; } }
   playIndex(n);
 }
 function prev() {
@@ -558,18 +596,23 @@ document.querySelectorAll(".tab").forEach(tab => {
 // ===== 搜索 =====
 document.getElementById("searchBox").addEventListener("input", renderQueue);
 
-// ===== 循环模式 =====
+// ===== 播放模式（循环 + 随机合并，随机也是循环的一种）=====
+// 依次切换：顺序播放 → 列表循环 → 单曲循环 → 随机播放 → 回到顺序播放
+const modeOrder = ["off", "all", "one", "shuffle"];
+const modeTitles = {
+  off: "顺序播放",
+  all: "列表循环",
+  one: "单曲循环",
+  shuffle: "随机播放"
+};
+function applyPlayMode() {
+  const btn = document.getElementById("btnLoop");
+  btn.dataset.mode = playMode;
+  btn.title = modeTitles[playMode];
+}
 document.getElementById("btnLoop").addEventListener("click", function () {
-  loopMode = loopMode === "off" ? "all" : loopMode === "all" ? "one" : "off";
-  this.dataset.loop = loopMode;
-  this.title = loopMode === "off" ? "循环:关" : loopMode === "all" ? "循环:全部" : "循环:单曲";
-});
-
-// ===== 随机播放 =====
-document.getElementById("btnShuffle").addEventListener("click", function () {
-  shuffle = !shuffle;
-  this.dataset.shuffle = shuffle ? "1" : "0";
-  this.title = shuffle ? "随机:开" : "随机:关";
+  playMode = modeOrder[(modeOrder.indexOf(playMode) + 1) % modeOrder.length];
+  applyPlayMode();
 });
 
 // ===== 标题栏按钮 =====
@@ -622,6 +665,9 @@ async function init() {
 
     // 绑定后端播放状态事件（播放/暂停/进度/结束）
     bindBackendEvents();
+
+    // 初始化播放模式按钮显示
+    applyPlayMode();
 
     // 监听 Wails 原生文件拖放事件
     if (Events && Events.On) {

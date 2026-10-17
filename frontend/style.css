@@ -30,12 +30,10 @@ html, body {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background:
-    radial-gradient(600px 500px at 20% 30%, transparent 0%, transparent 60%),
-    radial-gradient(500px 400px at 80% 80%, transparent 0%, transparent 60%);
-  filter: blur(0px);
-  opacity: 0.9;
-  transition: background 1s ease;
+  background: transparent; /* 实际光斑由 app.js 根据封面动态写入 */
+  filter: blur(60px); /* 高斯模糊：把光斑揉成一整片弥漫色，消除斑块感 */
+  transform: scale(1.15); /* 放大避免模糊后四边露底 */
+  transition: background 1.2s ease;
 }
 
 /* ---------- 标题栏 ---------- */
@@ -124,7 +122,8 @@ html, body {
 .now-playing {
   display: flex; flex-direction: column; align-items: center;
   justify-content: center; text-align: center;
-  background: var(--panel); border: 1px solid var(--border);
+  background: rgba(22, 22, 28, .5); /* 半透明，透出下方封面色光斑 */
+  border: 1px solid rgba(38, 38, 47, .55); /* 边框减淡，降低框感 */
   border-radius: var(--radius); overflow: hidden;
   box-shadow: 0 20px 60px rgba(0,0,0,.4);
   padding: 24px 20px;
@@ -187,42 +186,35 @@ body.playing .cover-hole { animation-duration: 0s; }
 .cbtn:hover { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
 .cbtn-big { width: 64px; height: 64px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; box-shadow: 0 8px 30px var(--glow); }
 .cbtn-big:hover { transform: scale(1.06); }
-.cbtn:before { content: ""; display: block; }
-#btnPrev:before { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-right: 8px solid currentColor; }
-#btnPrev:after { content: ""; width: 2px; height: 11px; background: currentColor; margin-left: 1px; }
-#btnNext:before { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid currentColor; }
-#btnNext:after { content: ""; width: 2px; height: 11px; background: currentColor; margin-left: -1px; }
-#btnPlay:before { width: 0; height: 0; border-left: 12px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; }
-body.playing #btnPlay:before { width: 6px; height: 14px; background: #fff; border: none; margin: 0; }
+.cbtn:before, .cbtn:after { content: ""; display: block; }
+#btnPrev:before { width: 3px; height: 12px; background: currentColor; margin-right: 4px; }
+#btnPrev:after { width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-right: 9px solid currentColor; }
+#btnNext:before { width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 9px solid currentColor; }
+#btnNext:after { width: 3px; height: 12px; background: currentColor; margin-left: 4px; }
+#btnPlay:before { width: 0; height: 0; border-left: 13px solid #fff; border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 3px; }
+body.playing #btnPlay:before { width: 5px; height: 14px; background: #fff; border: none; margin: 0; }
+body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin-left: 4px; }
 /* 停止按钮：实心方块 */
 #btnStop:before { width: 14px; height: 14px; border-radius: 3px; background: currentColor; }
 #btnStop.active { color: rgba(var(--accent), 1); box-shadow: 0 0 16px var(--glow); }
+/* 播放模式按钮（循环 + 随机合并，随机也是循环的一种）*/
 #btnLoop { font-size: 15px; }
-#btnLoop:before { content: "🔁"; font-size: 15px; }
-#btnLoop[data-loop="off"]:before { content: "⏹"; filter: grayscale(1); opacity: .5; }
-#btnLoop[data-loop="one"]:before { content: "1️⃣"; }
-#btnShuffle { font-size: 15px; }
-#btnShuffle:before { content: "🔀"; font-size: 15px; filter: grayscale(1); opacity: .5; }
-#btnShuffle[data-shuffle="1"]:before { filter: none; opacity: 1; color: rgba(var(--accent), 1); }
+#btnLoop:before { font-size: 15px; }
+#btnLoop[data-mode="off"]:before { content: "➡️"; filter: grayscale(1); opacity: .5; }      /* 顺序播放（未激活） */
+#btnLoop[data-mode="all"]:before { content: "🔁"; filter: none; opacity: 1; }              /* 列表循环 */
+#btnLoop[data-mode="one"]:before { content: "1️⃣"; }                                        /* 单曲循环 */
+#btnLoop[data-mode="shuffle"]:before { content: "🔀"; filter: none; opacity: 1; }          /* 随机播放 */
 
 .volume-row { width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-/* 喇叭图标：机身 + 左侧圆锥体 */
-.vol-icon { position: relative; width: 20px; height: 18px; flex-shrink: 0; }
-.vol-icon:before { /* 喇叭机身 */
-  content: ""; position: absolute; left: 1px; top: 3px;
-  width: 6px; height: 12px; border-radius: 2px; background: var(--muted);
-}
-.vol-icon:after { /* 圆锥体（顶角向左） */
-  content: ""; position: absolute; left: 6px; top: 4px;
-  width: 0; height: 0; opacity: 1;
-  border-top: 5px solid transparent; border-bottom: 5px solid transparent;
-  border-left: 8px solid var(--muted);
-}
+/* 喇叭图标（小喇叭 emoji） */
+.vol-icon { position: relative; width: 22px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.vol-icon:before { content: "🔊"; font-size: 16px; line-height: 1; filter: grayscale(1) brightness(1.1); opacity: .9; }
 
 /* ---------- 右侧 ---------- */
 .right-panel {
   display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--border);
+  background: rgba(22, 22, 28, .5); /* 半透明，透出下方封面色光斑 */
+  border: 1px solid rgba(38, 38, 47, .55); /* 边框减淡，降低框感 */
   border-radius: var(--radius); overflow: hidden;
   box-shadow: 0 20px 60px rgba(0,0,0,.4);
 }
