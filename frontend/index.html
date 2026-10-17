@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orin Player</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 动态环境光背景 -->
+  <div class="ambient-bg"></div>
+
+  <!-- 一体式自定义标题栏 -->
+  <header class="titlebar">
+    <div class="tb-brand">
+      <span class="tb-logo"></span>
+      <span class="tb-name">Orin</span>
+      <span class="tb-tag">音乐播放器</span>
+    </div>
+    <div class="tb-track">
+      <span id="tbTitle">未播放</span>
+      <span id="tbArtist"></span>
+    </div>
+    <div class="tb-menu">
+      <button class="tb-btn tb-hamburger" id="btnMenu" title="菜单">
+        <span class="hb"></span><span class="hb"></span><span class="hb"></span>
+      </button>
+      <div class="menu-dropdown" id="menuDropdown">
+        <button class="menu-item" id="miOpenFiles"><span class="mi-ico">🎵</span>打开文件<span class="mi-kbd">Ctrl+O</span></button>
+        <button class="menu-item" id="miOpenFolder"><span class="mi-ico">📁</span>打开文件夹<span class="mi-kbd">Ctrl+Shift+O</span></button>
+        <button class="menu-item" id="miClear"><span class="mi-ico">🗑</span>清空列表</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" id="miSettings"><span class="mi-ico">⚙</span>设置</button>
+      </div>
+    </div>
+    <div class="tb-controls">
+      <button class="tb-btn" id="btnMinimize" title="最小化"></button>
+      <button class="tb-btn" id="btnMaximize" title="最大化"></button>
+      <button class="tb-btn tb-close" id="btnClose" title="关闭"></button>
+    </div>
+  </header>
+
+  <main class="app">
+    <!-- 左侧：封面 + 正在播放 + 音波 -->
+    <section class="now-playing">
+      <div class="cover-wrap" id="coverWrap">
+        <div class="cover-hole">
+          <img id="coverImg" alt="封面" />
+        </div>
+        <div class="cover-vinyl"></div>
+        <canvas id="waveCanvas" class="wave-canvas"></canvas>
+      </div>
+      <div class="np-meta">
+        <div class="np-title" id="npTitle">—</div>
+        <div class="np-artist" id="npArtist">—</div>
+        <div class="np-album" id="npAlbum">—</div>
+      </div>
+      <div class="progress-row">
+        <span class="time" id="curTime">0:00</span>
+        <input type="range" id="seek" class="seek" min="0" max="100" value="0" />
+        <span class="time" id="totTime">0:00</span>
+      </div>
+      <div class="controls-row">
+        <button class="cbtn" id="btnPrev" title="上一首"></button>
+        <button class="cbtn" id="btnStop" title="停止"></button>
+        <button class="cbtn cbtn-big" id="btnPlay" title="播放"></button>
+        <button class="cbtn" id="btnNext" title="下一首"></button>
+        <button class="cbtn" id="btnShuffle" title="随机播放"></button>
+        <button class="cbtn" id="btnLoop" title="循环模式"></button>
+      </div>
+      <div class="volume-row">
+        <span class="vol-icon"></span>
+        <input type="range" id="vol" class="volume" min="0" max="100" value="80" />
+      </div>
+    </section>
+
+    <!-- 右侧：播放列表 + 歌词 -->
+    <section class="right-panel">
+      <div class="panel-tabs">
+        <button class="tab active" data-panel="list">播放列表</button>
+        <button class="tab" data-panel="lyrics">歌词</button>
+      </div>
+
+      <!-- 播放列表面板 -->
+      <div class="panel" id="panel-list">
+        <div class="list-toolbar">
+          <input type="text" id="searchBox" class="search" placeholder="搜索歌曲、艺术家、专辑…" />
+          <div class="list-info" id="listInfo">0 首</div>
+        </div>
+        <div class="queue" id="queue"></div>
+      </div>
+
+      <!-- 歌词面板 -->
+      <div class="panel hidden" id="panel-lyrics">
+        <div class="lyrics-src" id="lyricsMeta">暂无歌词</div>
+        <div class="lyrics" id="lyrics"></div>
+      </div>
+    </section>
+  </main>
+
+  <audio id="audio"></audio>
+
+  <!-- 设置窗口（模态） -->
+  <div class="modal-mask" id="settingsMask">
+    <div class="modal">
+      <div class="modal-titlebar">
+        <span class="modal-title">⚙ 设置</span>
+        <button class="modal-close" id="btnSettingsClose" title="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <!-- 布局设置 -->
+        <div class="set-group">
+          <div class="set-group-title">布局</div>
+          <div class="set-row">
+            <label class="set-label" for="setLeftWidth">左侧（正在播放）宽度</label>
+            <input type="range" id="setLeftWidth" class="set-range" min="26" max="50" value="40" />
+            <span class="set-val" id="setLeftVal">40%</span>
+          </div>
+          <div class="set-row">
+            <label class="set-label">封面下方显示歌词（自动）</label>
+            <div class="set-toggle-wrap"><button class="set-toggle" id="setAutoLyrics" data-on="1">开</button></div>
+          </div>
+          <div class="set-row">
+            <label class="set-label">添加 / 打开后自动播放</label>
+            <div class="set-toggle-wrap"><button class="set-toggle" id="setAutoPlay" data-on="0">关</button></div>
+          </div>
+        </div>
+        <!-- 声卡 / 声音设置 -->
+        <div class="set-group">
+          <div class="set-group-title">声卡 / 声音</div>
+          <div class="set-row">
+            <label class="set-label" for="setVolume">系统音量</label>
+            <input type="range" id="setVolume" class="set-range" min="0" max="100" value="80" />
+            <span class="set-val" id="setVolVal">80</span>
+          </div>
+          <div class="set-row set-note">
+            <span>音频输出设备由 Windows 系统控制。后续版本将支持声卡独占 / 偏好输出设备等高级设置。</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="set-done" id="btnSettingsDone">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

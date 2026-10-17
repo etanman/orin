@@ -1,0 +1,140 @@
+package libav
+
+import "syscall"
+
+// lib holds lazily-resolved functions from the bundled FFmpeg shared libraries
+// loaded with pure Go syscall — no cgo involved. The DLLs sit next to the
+// executable and are loaded by their ABI-versioned names (e.g. avcodec-63.dll
+// for FFmpeg 9.0). A set of candidate suffixes is tried so the build keeps
+// working across FFmpeg ABI bumps.
+type lib struct {
+	avcodec    *syscall.DLL
+	avformat   *syscall.DLL
+	avutil     *syscall.DLL
+	swresample *syscall.DLL
+
+	avformatOpenInput      *syscall.Proc
+	avformatFindStreamInfo *syscall.Proc
+	avformatCloseInput     *syscall.Proc
+	avformatFreeContext    *syscall.Proc
+	avReadFrame            *syscall.Proc
+	avSeekFrame            *syscall.Proc
+	avFindBestStream       *syscall.Proc
+
+	avcodecAllocContext3       *syscall.Proc
+	avcodecParametersToContext *syscall.Proc
+	avcodecOpen2               *syscall.Proc
+	avcodecFreeContext         *syscall.Proc
+	avcodecSendPacket          *syscall.Proc
+	avcodecReceiveFrame        *syscall.Proc
+	avcodecFindDecoder         *syscall.Proc
+	avcodecParametersAlloc     *syscall.Proc
+	avcodecFlushBuffers        *syscall.Proc
+
+	avFrameAlloc   *syscall.Proc
+	avFrameFree    *syscall.Proc
+	avPacketAlloc  *syscall.Proc
+	avPacketFree   *syscall.Proc
+	avPacketUnref  *syscall.Proc
+
+	swrAllocSetOpts *syscall.Proc
+	swrInit         *syscall.Proc
+	swrConvert      *syscall.Proc
+	swrFree         *syscall.Proc
+}
+
+var api lib
+
+// Enabled reports whether the libav DLLs loaded successfully.
+func Enabled() bool {
+	return api.avcodec != nil && api.avformat != nil && api.avutil != nil && api.swresample != nil
+}
+
+// loadDLL loads the first available DLL from a list of candidate names.
+func loadDLL(names ...string) (*syscall.DLL, error) {
+	var lastErr error
+	for _, n := range names {
+		d, err := syscall.LoadDLL(n)
+		if err == nil {
+			return d, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+// proc resolves a function from a DLL, returning nil if unavailable.
+func proc(d *syscall.DLL, name string) *syscall.Proc {
+	if d == nil {
+		return nil
+	}
+	p, err := d.FindProc(name)
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
+// init loads all four libav DLLs and resolves every function we need.
+func init() {
+	// FFmpeg 9.0 names first; fall back to older ABI suffixes.
+	codecNames := []string{"avcodec-63.dll", "libavcodec-63.dll", "libavcodec-61.dll", "avcodec.dll"}
+	formatNames := []string{"avformat-63.dll", "libavformat-63.dll", "libavformat-61.dll", "avformat.dll"}
+	utilNames := []string{"avutil-61.dll", "libavutil-61.dll", "libavutil-59.dll", "avutil.dll"}
+	resampleNames := []string{"swresample-7.dll", "libswresample-7.dll", "libswresample-5.dll", "swresample.dll"}
+
+	utilDll, errU := loadDLL(utilNames...)
+	if errU != nil {
+		return
+	}
+	codecDll, errC := loadDLL(codecNames...)
+	if errC != nil {
+		return
+	}
+	formatDll, errF := loadDLL(formatNames...)
+	if errF != nil {
+		return
+	}
+	resampleDll, errR := loadDLL(resampleNames...)
+	if errR != nil {
+		return
+	}
+
+	api.avutil = utilDll
+	api.avcodec = codecDll
+	api.avformat = formatDll
+	api.swresample = resampleDll
+
+	api.avformatOpenInput = proc(formatDll, "avformat_open_input")
+	api.avformatFindStreamInfo = proc(formatDll, "avformat_find_stream_info")
+	api.avformatCloseInput = proc(formatDll, "avformat_close_input")
+	api.avformatFreeContext = proc(formatDll, "avformat_free_context")
+	api.avReadFrame = proc(formatDll, "av_read_frame")
+	api.avSeekFrame = proc(formatDll, "av_seek_frame")
+	api.avFindBestStream = proc(formatDll, "av_find_best_stream")
+
+	api.avcodecAllocContext3 = proc(codecDll, "avcodec_alloc_context3")
+	api.avcodecParametersToContext = proc(codecDll, "avcodec_parameters_to_context")
+	api.avcodecOpen2 = proc(codecDll, "avcodec_open2")
+	api.avcodecFreeContext = proc(codecDll, "avcodec_free_context")
+	api.avcodecSendPacket = proc(codecDll, "avcodec_send_packet")
+	api.avcodecReceiveFrame = proc(codecDll, "avcodec_receive_frame")
+	api.avcodecFindDecoder = proc(codecDll, "avcodec_find_decoder")
+	api.avcodecParametersAlloc = proc(codecDll, "avcodec_parameters_alloc")
+	api.avcodecFlushBuffers = proc(codecDll, "avcodec_flush_buffers")
+
+	api.avFrameAlloc = proc(utilDll, "av_frame_alloc")
+	api.avFrameFree = proc(utilDll, "av_frame_free")
+	// AVPacket lives in libavcodec since FFmpeg 5.x.
+	api.avPacketAlloc = proc(codecDll, "av_packet_alloc")
+	api.avPacketFree = proc(codecDll, "av_packet_free")
+	api.avPacketUnref = proc(codecDll, "av_packet_unref")
+
+	api.swrAllocSetOpts = proc(resampleDll, "swr_alloc_set_opts2")
+	if api.swrAllocSetOpts == nil {
+		api.swrAllocSetOpts = proc(resampleDll, "swr_alloc_set_opts")
+	}
+	api.swrInit = proc(resampleDll, "swr_init")
+	api.swrConvert = proc(resampleDll, "swr_convert")
+	api.swrFree = proc(resampleDll, "swr_free")
+}

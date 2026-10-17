@@ -1,0 +1,193 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+)
+type LibraryService struct {
+	mu sync.Mutex
+}
+
+// OpenPaths scans the given file paths (files or folders) and returns playable tracks.
+// CUE sheets are expanded into sub-tracks referencing their source audio file.
+func (s *LibraryService) OpenPaths(paths []string) ([]Track, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var out []Track
+	for _, p := range paths {
+		p = filepath.Clean(p)
+		fi, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if fi.IsDir() {
+			out = append(out, s.scanDir(p)...)
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(p))
+		if ext == ".cue" {
+			out = append(out, s.expandCUE(p)...)
+			continue
+		}
+		if isAudioFile(p) {
+			out = append(out, safeScan(p))
+		}
+	}
+	return out, nil
+}
+
+// safeScan wraps scanAudioFile so a single malformed file can never panic the
+// whole app or block the entire batch of dropped/opened files.
+func safeScan(path string) (tr Track) {
+	defer func() {
+		if r := recover(); r != nil {
+			tr = Track{ID: trackID(path, 0), Path: path,
+				Title: filepath.Base(path), Format: strings.TrimPrefix(filepath.Ext(path), ".")}
+		}
+	}()
+	return scanAudioFile(path)
+}
+
+// ScanFolder recursively scans a folder for audio files.
+func (s *LibraryService) ScanFolder(path string) ([]Track, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.scanDir(path), nil
+}
+
+func (s *LibraryService) scanDir(dir string) []Track {
+	var out []Track
+	_ = filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
+		if err != nil || fi.IsDir() {
+			return nil
+		}
+		if isAudioFile(p) {
+			out = append(out, safeScan(p))
+		}
+		return nil
+	})
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Album == out[j].Album {
+			return out[i].TrackNo < out[j].TrackNo
+		}
+		return out[i].Album < out[j].Album
+	})
+	return out
+}
+
+// expandCUE parses a .cue file into sub-tracks.
+func (s *LibraryService) expandCUE(cuePath string) []Track {
+	// CUE 文件可能是 GB2312/GBK 或 UTF-8 编码，统一转成 UTF-8
+	// 保证中文曲目名、艺术家名以及 FILE 引用不因乱码而解析失败。
+	data, err := decodeTextFile(cuePath)
+	if err != nil {
+		return nil
+	}
+	tracks, ref := parseCUE(data)
+	if ref == "" || len(tracks) == 0 {
+		return nil
+	}
+	// resolve referenced audio file relative to the cue file
+	audioPath := filepath.Join(filepath.Dir(cuePath), filepath.FromSlash(ref))
+	if fi, err := os.Stat(audioPath); err != nil || fi.IsDir() {
+		// try basename only
+		audioPath = filepath.Join(filepath.Dir(cuePath), filepath.Base(ref))
+	}
+	base := scanAudioFile(audioPath)
+
+	var out []Track
+	for i, t := range tracks {
+		start := int64(t.Time)
+		var end int64
+		if i+1 < len(tracks) {
+			end = int64(tracks[i+1].Time)
+			if end <= start {
+				end = 0
+			}
+		}
+		tr := base
+		tr.ID = trackID(audioPath, start)
+		tr.CueOffset = start
+		tr.CueEnd = end
+		tr.Title = t.Title
+		if tr.Title == "" {
+			tr.Title = fmt.Sprintf("Track %02d", t.Index)
+		}
+		if t.Artist != "" {
+			tr.Artist = t.Artist
+		}
+		if t.Album != "" {
+			tr.Album = t.Album
+		}
+		if tr.Duration > 0 && end > 0 {
+			tr.Duration = end - start
+		}
+		tr.TrackNo = t.Index
+		tr.TrackTotal = len(tracks)
+		out = append(out, tr)
+	}
+	return out
+}
+
+// GetCover returns base64 data-url for a track's album art.
+func (s *LibraryService) GetCover(path string) (string, error) {
+	c, ok := extractCover(path)
+	if !ok {
+		return "", fmt.Errorf("no cover found")
+	}
+	return c, nil
+}
+
+// GetMetadata returns full tags for a single file (used when adding one file).
+func (s *LibraryService) GetMetadata(path string) (Track, error) {
+	return safeScan(path), nil
+}
+
+func libraryFile() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir, _ = os.UserHomeDir()
+	}
+	config := filepath.Join(dir, "orin")
+	_ = os.MkdirAll(config, 0o755)
+	return filepath.Join(config, "library.json")
+}
+
+// SaveLibrary persists the current playlist to disk so it survives restarts.
+func (s *LibraryService) SaveLibrary(tracks []Track) error {
+	b, err := json.Marshal(tracks)
+	if err != nil {
+		return err
+	}
+	tmp := libraryFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, libraryFile())
+}
+
+// LoadLibrary restores the previously saved playlist, skipping files that no
+// longer exist (keeping only paths still present on disk).
+func (s *LibraryService) LoadLibrary() ([]Track, error) {
+	b, err := os.ReadFile(libraryFile())
+	if err != nil {
+		return nil, err
+	}
+	var tracks []Track
+	if err := json.Unmarshal(b, &tracks); err != nil {
+		return nil, err
+	}
+	kept := tracks[:0]
+	for _, t := range tracks {
+		if _, err := os.Stat(t.Path); err == nil {
+			kept = append(kept, t)
+		}
+	}
+	return kept, nil
+}

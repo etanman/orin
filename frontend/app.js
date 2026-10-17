@@ -1,0 +1,819 @@
+// ===== Orin Player — 前端主逻辑 =====
+
+let Call, Events, Dialogs;
+let tracks = [];        // 完整播放列表（Go 返回顺序）
+let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）
+let current = -1;       // 当前播放索引（指向 tracks）
+let lyrics = [];        // [{time ms, text}]
+let lyricsSource = "";
+let loopMode = "off";   // off | all | one
+let shuffle = false;    // 随机播放
+let autoPlay = false;   // 添加 / 打开后是否自动播放
+let pendingInsertIdx = -1; // 外部文件拖到列表某位置时记录的插入点（-1=追加到末尾）
+let col1 = null, col2 = null;
+function randomIndex(exclude) {
+  if (tracks.length <= 1) return 0;
+  let r = Math.floor(Math.random() * tracks.length);
+  while (r === exclude && tracks.length > 1) r = Math.floor(Math.random() * tracks.length);
+  return r;
+}
+let audio = document.getElementById("audio");
+let playing = false;         // 播放引擎是否正在播放（由 playback-state 事件驱动）
+let currentVolume = 0.8;     // 最后设置的音量（0..1，本地缓存）
+
+// ===== Wails 绑定 ID 计算（fnv32a，与 Go hash/fnv 一致）=====
+function fnv32a(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+  }
+  return h >>> 0;
+}
+// FQN = "main.TypeName.MethodName"（methodID 需为数字，与 Go uint32 匹配）
+const MID = {
+  appMin: fnv32a("main.AppService.Minimize"),
+  appMax: fnv32a("main.AppService.Maximize"),
+  appClose: fnv32a("main.AppService.Close"),
+  appVer: fnv32a("main.AppService.GetAppVersion"),
+  open: fnv32a("main.LibraryService.OpenPaths"),
+  scan: fnv32a("main.LibraryService.ScanFolder"),
+  cover: fnv32a("main.LibraryService.GetCover"),
+  meta: fnv32a("main.LibraryService.GetMetadata"),
+  saveLib: fnv32a("main.LibraryService.SaveLibrary"),
+  loadLib: fnv32a("main.LibraryService.LoadLibrary"),
+  lyrics: fnv32a("main.LyricsService.GetLyrics"),
+  // 播放引擎（Go 后端 oto 直送声卡）
+  play: fnv32a("main.AudioService.Play"),
+  pause: fnv32a("main.AudioService.Pause"),
+  resume: fnv32a("main.AudioService.Resume"),
+  toggle: fnv32a("main.AudioService.TogglePlay"),
+  stop: fnv32a("main.AudioService.Stop"),
+  seek: fnv32a("main.AudioService.Seek"),
+  setVolume: fnv32a("main.AudioService.SetVolume"),
+  getVolume: fnv32a("main.AudioService.GetVolume"),
+};
+
+// ===== 工具函数 =====
+function fmtTime(s) {
+  s = Math.round(s || 0);
+  const m = Math.floor(s / 60), sec = s % 60;
+  return m + ":" + String(sec).padStart(2, "0");
+}
+function escapeHtml(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+function mediaURL(t) {
+  // 原生格式用 /media 全片 + Range 定位；转码格式（APE/AAC 等）用 off=<秒> 让 ffmpeg 从片段起点转码
+  let u = "/media?f=" + encodeURIComponent(t.path);
+  if (t.cueOffset && t.cueOffset > 0) u += "&off=" + Math.round(t.cueOffset);
+  return u;
+}
+// 与 Go media.go 一致：这些格式由 webview 原生解码（全片 + Range 定位）
+function isNativeAudio(t) {
+  const ext = String(t.path).toLowerCase().replace(/^.*\./, "");
+  return ["mp3", "mp2", "wav", "aiff", "aif", "flac", "ogg", "opus"].includes(ext);
+}
+// 是否为“转码 + 片段起点”流（CUE 且非原生格式，ffmpeg 已从 off 秒开始）
+function isOffStream(t) {
+  return !!(t.cueOffset && t.cueOffset > 0 && !isNativeAudio(t));
+}
+function setCSSVar(name, rgb) {
+  document.documentElement.style.setProperty(name, rgb || "124, 92, 255");
+}
+
+// ===== 动态环境色：从封面提取主色调 =====
+function extractColors(imgEl) {
+  if (!imgEl) {
+    const c1 = "124, 92, 255", c2 = "0, 212, 255";
+    col1 = c1; col2 = c2;
+    setCSSVar("--accent", c1);
+    setCSSVar("--accent2", c2);
+    setCSSVar("--glow", "rgba(" + c1 + ", .4)");
+    document.querySelector(".ambient-bg").style.background =
+      "radial-gradient(40% 40% at 22% 30%, rgba(" + c1 + ", .20), transparent 70%)," +
+      "radial-gradient(35% 35% at 80% 80%, rgba(" + c2 + ", .15), transparent 70%)";
+    return;
+  }
+  const c = document.createElement("canvas");
+  const size = 120;
+  c.width = c.height = size;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(imgEl, 0, 0, size, size);
+  let data;
+  try { data = ctx.getImageData(0, 0, size, size).data; } catch (e) { return; }
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const R = data[i], G = data[i + 1], B = data[i + 2];
+    const max = Math.max(R, G, B), min = Math.min(R, G, B);
+    if (max - min < 25) continue;      // skip gray
+    if (max < 40) continue;            // skip near black
+    r += R; g += G; b += B; n++;
+  }
+  if (n === 0) {
+    r = 124; g = 92; b = 255;
+  } else {
+    r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+    // 提高饱和度与亮度使之更炫
+    const mx = Math.max(r, g, b);
+    const f = 240 / Math.max(120, mx);
+    r = Math.min(255, Math.round(r * f));
+    g = Math.min(255, Math.round(g * f));
+    b = Math.min(255, Math.round(b * f));
+  }
+  const c1 = r + "," + g + "," + b;
+  const c2 = Math.min(255, r + 95) + "," + Math.min(255, g + 95) + "," + Math.min(255, b + 95);
+  col1 = c1; col2 = c2;
+  setCSSVar("--accent", c1);
+  setCSSVar("--accent2", c2);
+  setCSSVar("--glow", "rgba(" + c1 + ", .4)");
+  document.querySelector(".ambient-bg").style.background =
+    "radial-gradient(40% 40% at 22% 30%, rgba(" + c1 + ", .25), transparent 70%)," +
+    "radial-gradient(35% 35% at 80% 80%, rgba(" + c2 + ", .18), transparent 70%)";
+}
+
+// ===== 封面加载 =====
+async function loadCover(track) {
+  const img = document.getElementById("coverImg");
+  const thumb = document.querySelector('.track.playing .track-thumb img');
+  if (!track) { img.removeAttribute("src"); return; }
+  try {
+    if (track.hasCover) {
+      const dataUrl = await Call.ByID(MID.cover, track.path);
+      if (dataUrl) {
+        img.onload = () => {
+          if (track === tracks[current]) extractColors(img);
+        };
+        img.src = dataUrl;
+        if (thumb) { thumb.src = dataUrl; thumb.style.display = "block"; }
+        return;
+      }
+    }
+    // 无封面：用主题渐变占位
+    img.removeAttribute("src");
+    if (thumb) { thumb.removeAttribute("src"); thumb.style.display = "none"; }
+    extractColors(null);
+  } catch (e) {
+    img.removeAttribute("src");
+    if (thumb) { thumb.removeAttribute("src"); thumb.style.display = "none"; }
+  }
+}
+
+// ===== 音波动画（基于真实音频频谱的跳动柱形） =====
+const waveCvs = document.getElementById("waveCanvas");
+const waveCtx = waveCvs.getContext("2d");
+let analyser = null;       // AnalyserNode（响应真实音频）
+let audioCtx = null;
+const waveBars = 48;
+
+function resizeWave() {
+  const w = waveCvs.parentElement.clientWidth;
+  waveCvs.width = w * 2; waveCvs.height = 84 * 2;
+  waveCvs.style.width = w + "px"; waveCvs.style.height = "84px";
+}
+
+// 播放引擎已在 Go 后端，Web Audio 不再接入 <audio>。
+// analyser 保持为 null，drawWave 走伪随机跳动分支展示音波。
+function initAudioAnalyser() {
+  analyser = null;
+}
+
+function drawWave(t) {
+  const W = waveCvs.width, H = waveCvs.height;
+  waveCtx.clearRect(-100, 0, W + 200, H);
+  const playing = document.body.classList.contains("playing");
+  const freq = new Uint8Array(analyser ? analyser.frequencyBinCount : 0);
+  if (analyser) { try { analyser.getByteFrequencyData(freq); } catch (e) {} }
+
+  const bars = waveBars, gap = 4;
+  const bw = (W - gap * (bars - 1)) / bars;
+  for (let i = 0; i < bars; i++) {
+    let h;
+    if (analyser && freq.length) {
+      // 取频段（略过极低频，偏重中高频以更像音乐跳动）
+      const idx = Math.floor((i / bars) * freq.length * 0.72) + 2;
+      const v = (freq[idx] || 0) / 255;
+      // 归一化 + 平滑下限，让柱形始终有些许高度
+      h = Math.max(0.05, v * 1.15);
+    } else if (playing) {
+      // 无 analyser（初始化失败）时的降级：伪随机跳动
+      const s1 = Math.sin(i * 0.55 + t * 0.012);
+      const s2 = Math.sin(i * 1.8 + t * 0.02);
+      h = (Math.abs(s1) * 0.55 + Math.abs(s2) * 0.45 + 0.15);
+    } else {
+      h = 0.05 + Math.abs(Math.sin(i * 0.7)) * 0.05;
+    }
+    h *= H * 0.85;
+    const x = i * (bw + gap);
+    const y = (H - h) / 2;
+    const grad = waveCtx.createLinearGradient(0, y, 0, y + h);
+    grad.addColorStop(0, "rgba(" + (col1 || "124,92,255") + ", .95)");
+    grad.addColorStop(1, "rgba(" + (col2 || "0,212,255") + ", .4)");
+    waveCtx.fillStyle = grad;
+    const rad = Math.min(bw / 2, h / 2);
+    waveCtx.beginPath();
+    waveCtx.roundRect(x, y, bw, h, rad);
+    waveCtx.fill();
+  }
+  requestAnimationFrame(drawWave);
+}
+
+// ===== 播放控制 =====
+function playIndex(i) {
+  if (i < 0 || i >= tracks.length) return;
+  current = i;
+  const t = tracks[i];
+  renderNowPlaying();
+  document.body.classList.remove("playing");
+  // 即将加载新曲，先归零进度显示
+  document.getElementById("curTime").textContent = "0:00";
+  document.getElementById("totTime").textContent = "0:00";
+  document.getElementById("seek").value = 0;
+  setSeekFill(0, 1);
+  // 交由 Go 后端：libav 解码 + oto 直送声卡。cueOffset/cueEnd 由后端定位与限长。
+  Call.ByID(MID.play, t.path, t.cueOffset || 0, t.cueEnd || 0).then(err => {
+    if (err) {
+      document.body.classList.remove("playing");
+      document.getElementById("npTitle").textContent = "无法播放 — " + (t.title || t.path);
+    }
+  });
+  loadCover(t);
+  loadLyricsFor(t);
+  renderQueue();
+}
+
+function togglePlay() {
+  if (current < 0) { if (tracks.length) playIndex(0); return; }
+  Call.ByID(MID.toggle);
+}
+function next(auto = false) {
+  if (current < 0) return;
+  let n;
+  if (shuffle) {
+    n = randomIndex(current); // 随机下一曲（尽量避开当前曲）
+  } else if (loopMode === "one" && auto) { n = current; }
+  else if (loopMode === "all" && auto && current === tracks.length - 1) { n = 0; }
+  else n = current + 1;
+  if (n >= tracks.length) { if (loopMode === "all") n = 0; else { Call.ByID(MID.stop); return; } }
+  playIndex(n);
+}
+function prev() {
+  if (current <= 0) { Call.ByID(MID.seek, 0); return; }
+  playIndex(current - 1);
+}
+
+function setSeekFill(val, max) {
+  const pct = max ? (val / max) * 100 : 0;
+  document.getElementById("seek").style.setProperty("--val", pct + "%");
+}
+
+document.getElementById("seek").addEventListener("input", function () {
+  let target = parseFloat(this.value) || 0;
+  // 后端 Position 相对片段起点，进度条值即片段内相对秒，直接传送。
+  Call.ByID(MID.seek, target);
+});
+document.getElementById("vol").addEventListener("input", function () {
+  currentVolume = this.value / 100;
+  Call.ByID(MID.setVolume, currentVolume);
+  this.style.setProperty("--val", this.value + "%");
+});
+
+// ===== 后端事件回推 =====
+// playback-state：Go 播放引擎每 ~200ms 回推 {playing,pos,dur}（pos/dur 相对片段起点）。
+// playback-ended：整曲或 CUE 片段播完，前端据此跳下一首 / 循环。
+function bindBackendEvents() {
+  if (!Events || !Events.On) return;
+  Events.On("playback-state", (ev) => {
+    const d = (ev && ev.data) || {};
+    const isPlay = !!d.playing;
+    playing = isPlay;
+    document.body.classList.toggle("playing", isPlay);
+    document.getElementById("btnStop").classList.remove("active");
+    const cur = d.pos ? Number(d.pos) : 0;
+    const dur = d.dur ? Number(d.dur) : 0;
+    document.getElementById("curTime").textContent = fmtTime(cur);
+    document.getElementById("totTime").textContent = fmtTime(dur);
+    document.getElementById("seek").max = dur || 100;
+    document.getElementById("seek").value = Math.min(cur, dur || cur);
+    setSeekFill(cur, dur || 1);
+    updateLyrics(Math.max(0, cur) * 1000);
+  });
+  Events.On("playback-ended", () => {
+    document.body.classList.remove("playing");
+    next(true);
+  });
+}
+
+// ===== 渲染列表 =====
+function renderNowPlaying() {
+  const t = tracks[current];
+  if (!t) return;
+  document.getElementById("npTitle").textContent = t.title || t.pathName || t.path;
+  document.getElementById("npArtist").textContent = t.artist || "未知艺术家";
+  document.getElementById("npAlbum").textContent = t.album ? (t.album + (t.year ? " · " + t.year : "")) : "";
+  document.getElementById("tbTitle").textContent = t.title || "未播放";
+  document.getElementById("tbArtist").textContent = t.artist ? " — " + t.artist : "";
+}
+
+// 单击仅选中（不自动播放），双击才播放
+function selectTrack(i) {
+  if (i < 0 || i >= tracks.length) return;
+  current = i;
+  renderNowPlaying();
+  renderQueue();
+}
+
+const queueEl = document.getElementById("queue");
+let dragIndex = -1;
+
+// 插入位置指示线
+let dragLineEl = null;
+function ensureDragLine() {
+  if (!dragLineEl || !dragLineEl.isConnected) {
+    dragLineEl = document.createElement("div");
+    dragLineEl.className = "drag-line";
+    dragLineEl.id = "dragline";
+    queueEl.appendChild(dragLineEl);
+  }
+}
+function showDragLine(topPx) {
+  ensureDragLine();
+  dragLineEl.style.top = topPx + "px";
+  dragLineEl.style.display = "block";
+}
+function hideDragLine() {
+  if (dragLineEl) dragLineEl.style.display = "none";
+}
+
+// 依据鼠标纵坐标计算插入位置（返回在 tracks 数组中的索引）
+function computeInsertIdx(clientY, forViewIdx) {
+  const rows = Array.from(queueEl.querySelectorAll(".track"));
+  if (!rows.length) return 0;
+  for (const row of rows) {
+    const r = row.getBoundingClientRect();
+    if (clientY < r.top + r.height / 2) {
+      return parseInt(row.dataset.idx, 10);
+    }
+  }
+  // 低于所有行 → 追加到末尾
+  if (forViewIdx) return viewTracks.length; // 视图末尾
+  return tracks.length;
+}
+// 定位指示线到某个 tracks 索引处（顶部）
+function positionLineForIdx(idx) {
+  const rows = Array.from(queueEl.querySelectorAll(".track"));
+  // 找到第一个 dataset.idx >= idx 的行，画在其顶部
+  for (const row of rows) {
+    if (parseInt(row.dataset.idx, 10) >= idx) {
+      showDragLine(row.offsetTop);
+      return;
+    }
+  }
+  // 没有更靠后的行 → 画在列表内容末尾
+  const last = rows[rows.length - 1];
+  showDragLine(last ? last.offsetTop + last.offsetHeight : 0);
+}
+
+// 外部文件（Wails 原生拦截）在列表上悬浮时，记录/显示插入位置
+// 说明：HTML5 dragover 会在 webview 中触发（只是 files 为空），借它拿到坐标
+queueEl.addEventListener("dragover", (e) => {
+  if (dragIndex >= 0) return; // 内部重排走 row 事件
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+  const insert = computeInsertIdx(e.clientY);
+  pendingInsertIdx = insert;
+  positionLineForIdx(insert);
+});
+queueEl.addEventListener("dragleave", (e) => {
+  if (dragIndex >= 0) return;
+  if (!e.relatedTarget || !queueEl.contains(e.relatedTarget)) hideDragLine();
+});
+
+function filteredTracks() {
+  const q = document.getElementById("searchBox").value.trim().toLowerCase();
+  if (!q) return tracks.map((t, i) => ({ t, i }));
+  return tracks.map((t, i) => ({ t, i })).filter(x =>
+    (x.t.title || "").toLowerCase().includes(q) ||
+    (x.t.artist || "").toLowerCase().includes(q) ||
+    (x.t.album || "").toLowerCase().includes(q));
+}
+
+function renderQueue() {
+  viewTracks = filteredTracks();
+  queueEl.innerHTML = "";
+  document.getElementById("listInfo").textContent = viewTracks.length + " 首";
+  if (viewTracks.length === 0) {
+    queueEl.innerHTML = '<div class="empty">将歌曲或文件夹<br>拖入窗口即可播放<br><br><strong>也支持 CUE 与专辑封面</strong></div>';
+    return;
+  }
+  // 按专辑自动分组（相邻且专辑相同的轨道归为一组；无专辑归入独立组）
+  let lastAlbum = null;
+  let lastArtist = null;
+  let groupCoverEl = null;
+  for (let k = 0; k < viewTracks.length; k++) {
+    const { t, i } = viewTracks[k];
+    const grpKey = (t.album || "").trim();
+    if (grpKey !== lastAlbum) {
+      // 新专辑组，插入分组头
+      lastAlbum = grpKey;
+      lastArtist = (t.albumArtist || t.artist || "").trim();
+      groupCoverEl = document.createElement("div");
+      groupCoverEl.className = "track-group";
+      groupCoverEl.innerHTML =
+        '<div class="g-thumb"></div>' +
+        '<div class="g-meta">' +
+        '<span class="g-title">' + escapeHtml(t.album || "未知专辑") + '</span>' +
+        '<span class="g-sub">' + escapeHtml(lastArtist || (t.artist || "") || "未知艺术家") + '</span>' +
+        '</div>';
+      // 异步加载该组首曲封面
+      if (t.hasCover) {
+        (function (coverEl, tPath, tRef) {
+          Call.ByID(MID.cover, tPath).then(d => {
+            if (d && coverEl && coverEl.isConnected) {
+              const img = document.createElement("img");
+              img.onload = () => { img.style.display = "block"; };
+              img.src = d;
+              coverEl.appendChild(img);
+            }
+          }).catch(() => {});
+        })(groupCoverEl.querySelector(".g-thumb"), t.path, t);
+      }
+      queueEl.appendChild(groupCoverEl);
+    }
+    const row = document.createElement("div");
+    row.className = "track" + (i === current ? " playing" : "");
+    row.draggable = true;
+    row.dataset.idx = i;
+    row.innerHTML =
+      '<span class="track-num">' + (t.trackNo ? String(t.trackNo).padStart(2, "0") : "··") + '</span>' +
+      '<div class="track-thumb' + (t.hasCover ? " has" : "") + '"></div>' +
+      '<div class="track-info">' +
+        '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
+        '<div class="track-artist">' + escapeHtml(t.artist || "未知艺术家") + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
+      '</div>' +
+      '<span class="track-dur">' + fmtTime(t.duration) + '</span>';
+    row.addEventListener("click", () => selectTrack(i));
+    row.addEventListener("dblclick", () => playIndex(i));
+    row.addEventListener("dragstart", (e) => {
+      dragIndex = i; row.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
+    });
+    row.addEventListener("dragover", (e) => {
+      e.preventDefault(); e.dataTransfer.dropEffect = "move";
+      queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over"));
+      const insert = computeInsertIdx(e.clientY); // 依据鼠标位置算插入点
+      positionLineForIdx(insert);
+    });
+    row.addEventListener("dragleave", (e) => {
+      if (!e.relatedTarget) hideDragLine();
+    });
+    row.addEventListener("drop", (e) => {
+      e.preventDefault();
+      queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over", "dragging"));
+      hideDragLine();
+      if (dragIndex < 0) return; // 外部文件拖入由 files-dropped 处理
+      reorder(dragIndex, computeInsertIdx(e.clientY));
+    });
+    row.addEventListener("dragend", () => { row.classList.remove("dragging"); hideDragLine(); });
+    queueEl.appendChild(row);
+  }
+}
+
+function reorder(from, toIdx) {
+  if (from === toIdx) return;
+  const [moved] = tracks.splice(from, 1);
+  // 若目标位置在移除项之后，需先减一
+  let insert = toIdx;
+  if (from < toIdx) insert = toIdx - 1;
+  tracks.splice(Math.max(0, insert), 0, moved);
+  // 修正 current 指向
+  if (current === from) current = tracks.indexOf(moved);
+  else if (from < current && current <= insert) current--;
+  renderQueue();
+  persistTracks();
+}
+
+// ===== 歌词 =====
+async function loadLyricsFor(t) {
+  const meta = document.getElementById("lyricsMeta");
+  const box = document.getElementById("lyrics");
+  box.innerHTML = '<div class="lyric-empty">加载歌词…</div>';
+  meta.textContent = "正在获取歌词";
+  try {
+    const res = await Call.ByID(MID.lyrics, t.artist || "", t.title || "", t.lyricPath || "");
+    lyrics = res.lines || [];
+    lyricsSource = res.source || "none";
+    if (lyrics.length === 0) {
+      box.innerHTML = '<div class="lyric-empty">暂无歌词</div>';
+      meta.textContent = "未找到歌词（" + (t.title || "") + "）";
+      return;
+    }
+    box.innerHTML = "";
+    lyrics.forEach((l, idx) => {
+      const d = document.createElement("div");
+      d.className = "lyric-line";
+      d.textContent = l.text;
+      d.dataset.i = idx;
+      box.appendChild(d);
+    });
+    meta.textContent = (lyricsSource === "file" ? "© 本地歌词文件" : lyricsSource === "online" ? "© 在线歌词 · LRCLIB" : "") + " — " + (t.title || "") + " / " + (t.artist || "");
+    // 找到歌词：若开启“自动歌词”，播放时自动切到歌词页显示
+    if (autoLyrics) showPanel("lyrics");
+  } catch (e) {
+    box.innerHTML = '<div class="lyric-empty">歌词获取失败</div>';
+  }
+}
+
+function showPanel(name) {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.dataset.panel === name));
+  document.querySelectorAll(".panel").forEach(x => x.classList.toggle("hidden", x.id !== "panel-" + name));
+}
+
+function updateLyrics(ms) {
+  if (!lyrics.length) return;
+  let idx = -1;
+  for (let i = 0; i < lyrics.length; i++) {
+    if (lyrics[i].time <= ms) idx = i; else break;
+  }
+  if (idx < 0) return;
+  const lines = document.querySelectorAll(".lyric-line");
+  lines.forEach((d, i) => d.classList.toggle("active", i === idx));
+  if (idx >= 0) {
+    const active = lines[idx];
+    if (active && lines.length > 4) active.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+}
+
+// ===== 标签页 =====
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(x => x.classList.add("hidden"));
+    tab.classList.add("active");
+    document.getElementById("panel-" + tab.dataset.panel).classList.remove("hidden");
+  });
+});
+
+// ===== 搜索 =====
+document.getElementById("searchBox").addEventListener("input", renderQueue);
+
+// ===== 循环模式 =====
+document.getElementById("btnLoop").addEventListener("click", function () {
+  loopMode = loopMode === "off" ? "all" : loopMode === "all" ? "one" : "off";
+  this.dataset.loop = loopMode;
+  this.title = loopMode === "off" ? "循环:关" : loopMode === "all" ? "循环:全部" : "循环:单曲";
+});
+
+// ===== 随机播放 =====
+document.getElementById("btnShuffle").addEventListener("click", function () {
+  shuffle = !shuffle;
+  this.dataset.shuffle = shuffle ? "1" : "0";
+  this.title = shuffle ? "随机:开" : "随机:关";
+});
+
+// ===== 标题栏按钮 =====
+document.getElementById("btnMinimize").addEventListener("click", () => Call.ByID(MID.appMin));
+document.getElementById("btnMaximize").addEventListener("click", () => Call.ByID(MID.appMax));
+document.getElementById("btnClose").addEventListener("click", () => Call.ByID(MID.appClose));
+
+// ===== 播放器按钮 =====
+document.getElementById("btnPlay").addEventListener("click", togglePlay);
+document.getElementById("btnStop").addEventListener("click", stopPlayback);
+function stopPlayback() {
+  Call.ByID(MID.stop);
+  playing = false;
+  document.body.classList.remove("playing");
+  document.getElementById("btnStop").classList.add("active");
+  document.getElementById("curTime").textContent = "0:00";
+  document.getElementById("seek").value = 0;
+  setSeekFill(0, 1);
+  updateLyrics(0);
+}
+const stopBtn = document.getElementById("btnStop");
+document.getElementById("btnNext").addEventListener("click", () => next(false));
+document.getElementById("btnPrev").addEventListener("click", prev);
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+  if (e.code === "ArrowRight") next(false);
+  if (e.code === "ArrowLeft") prev();
+});
+
+// ===== 文件拖放（Wails 原生拦截外部文件，触发 files-dropped 事件）=====
+// 说明：启用 EnableFileDrop 后，外部文件拖放由 Wails 原生处理，
+// 并触发 "files-dropped" 事件，event.data.files 为路径数组。
+// （HTML5 drop 事件不会携带真实文件，因此不在此处理。）
+document.body.setAttribute("data-file-drop-target", "");
+
+async function addLocalPaths(files) {
+  const paths = [];
+  for (const f of files) paths.push(f.path);
+  if (!paths.length) return;
+  await doAddPaths(paths);
+}
+
+// ===== 初始化 =====
+async function init() {
+  try {
+    const mod = await import('/wails/runtime.js');
+    Call = mod.Call;
+    Events = mod.Events;
+    Dialogs = mod.Dialogs;
+
+    // 绑定后端播放状态事件（播放/暂停/进度/结束）
+    bindBackendEvents();
+
+    // 监听 Wails 原生文件拖放事件
+    if (Events && Events.On) {
+      Events.On("files-dropped", (ev) => {
+        const data = (ev && ev.data) || {};
+        const files = data.files || [];
+        if (files.length) doAddPaths(files);
+      });
+    }
+
+    // 版本
+    Call.ByID(MID.appVer).then(v => { document.title = "Orin " + v; }).catch(() => {});
+
+    // 读取设置（自动播放 / 自动歌词）——需在 loadSaved 之前，因为加载列表时据此决定是否自动播放
+    autoPlay = localStorage.getItem("orin.autoPlay") !== "1"; // 默认不自动播放
+    autoLyrics = localStorage.getItem("orin.autoLyrics") !== "0";
+
+    // 恢复上次保存的播放列表
+    await loadSaved();
+
+    // 初始化音频频谱分析
+    initAudioAnalyser();
+
+    resizeWave();
+    window.addEventListener("resize", resizeWave);
+    requestAnimationFrame(drawWave);
+
+    // 启动时若正在播放，自动载入歌词
+    if (current >= 0 && tracks[current]) loadLyricsFor(tracks[current]);
+  } catch (e) {
+    console.error("init failed", e);
+  }
+}
+
+async function doAddPaths(paths) {
+  try {
+    const added = await Call.ByID(MID.open, paths);
+    if (added && added.length) {
+      // 若用户把文件拖到列表中间，则插入到该位置而非末尾
+      const insertAt = (pendingInsertIdx >= 0 && pendingInsertIdx <= tracks.length) ? pendingInsertIdx : tracks.length;
+      pendingInsertIdx = -1; // 用后即复位
+      const before = tracks.slice(0, insertAt);
+      const after = tracks.slice(insertAt);
+      const playingTrack = (current >= 0 && current < tracks.length) ? tracks[current] : null;
+      tracks = before.concat(added, after);
+      // 修正当前播放项索引（对象重定位）
+      if (playingTrack) current = tracks.indexOf(playingTrack);
+      renderQueue();
+      await persistTracks(); // 等保存完成，避免关闭窗口时丢失
+      // 注释：添加文件后不自动播放（自动播放仅用于“打开软件时”加载已保存列表）
+    }
+  } catch (e) {
+    console.error("open failed", e);
+  }
+}
+
+// ===== 播放列表持久化 =====
+function persistTracks() {
+  return Call.ByID(MID.saveLib, tracks).catch((e) => {
+    console.error("save failed", e);
+  });
+}
+async function loadSaved() {
+  try {
+    const saved = await Call.ByID(MID.loadLib);
+    if (saved && saved.length) {
+      tracks = saved;
+      renderQueue();
+      if (current < 0 && tracks.length && autoPlay) playIndex(0);
+    }
+  } catch (e) { /* no saved library yet */ }
+}
+
+// ===== 菜单：打开文件 / 打开文件夹 / 清空 =====
+async function pickAndOpenFiles() {
+  const files = await Dialogs.OpenFile({
+    CanChooseFiles: true,
+    CanChooseDirectories: false,
+    AllowsMultipleSelection: true,
+    Title: "选择音频文件",
+  });
+  if (files && files.length) doAddPaths(files);
+}
+async function pickAndOpenFolder() {
+  const dir = await Dialogs.OpenFile({
+    CanChooseFiles: false,
+    CanChooseDirectories: true,
+    Title: "选择音频文件夹",
+  });
+  if (dir) doAddPaths([dir]);
+}
+function clearList() {
+  tracks = [];
+  current = -1;
+  Call.ByID(MID.stop);
+  playing = false;
+  renderQueue();
+  persistTracks();
+  document.getElementById("npTitle").textContent = "—";
+  document.getElementById("npArtist").textContent = "—";
+  document.getElementById("npAlbum").textContent = "—";
+  document.getElementById("tbTitle").textContent = "未播放";
+  document.getElementById("tbArtist").textContent = "";
+  document.getElementById("curTime").textContent = "0:00";
+  document.getElementById("totTime").textContent = "0:00";
+  document.getElementById("seek").value = 0;
+  setSeekFill(0, 1);
+  document.getElementById("lyrics").innerHTML = '<div class="lyric-empty">暂无歌词</div>';
+  document.getElementById("lyricsMeta").textContent = "暂无歌词";
+  lyrics = [];
+}
+
+// ===== 汉堡菜单（三条横线）下拉：打开文件 / 打开文件夹 / 清空 / 设置 =====
+function toggleMenu(open) {
+  const d = document.getElementById("menuDropdown");
+  const b = document.getElementById("btnMenu");
+  const show = open === undefined ? !d.classList.contains("open") : open;
+  d.classList.toggle("open", show);
+  b.classList.toggle("open", show);
+}
+document.getElementById("btnMenu").addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleMenu();
+});
+document.getElementById("miOpenFiles").addEventListener("click", () => { toggleMenu(false); pickAndOpenFiles(); });
+document.getElementById("miOpenFolder").addEventListener("click", () => { toggleMenu(false); pickAndOpenFolder(); });
+document.getElementById("miClear").addEventListener("click", () => { toggleMenu(false); clearList(); });
+document.getElementById("miSettings").addEventListener("click", () => { toggleMenu(false); openSettings(); });
+document.addEventListener("click", (e) => {
+  if (!document.getElementById("menuDropdown").contains(e.target)) toggleMenu(false);
+});
+
+// ===== 设置窗口（模态） =====
+const settingsMask = document.getElementById("settingsMask");
+let autoLyrics = true; // 是否在播放时自动切到歌词页
+function openSettings() {
+  // 载入当前设置到控件
+  document.getElementById("setLeftWidth").value = currentLeftW;
+  document.getElementById("setLeftVal").textContent = currentLeftW + "%";
+  document.getElementById("setVolume").value = Math.round((currentVolume || 0.8) * 100);
+  document.getElementById("setVolVal").textContent = Math.round((currentVolume || 0.8) * 100);
+  document.getElementById("setAutoLyrics").dataset.on = autoLyrics ? "1" : "0";
+  document.getElementById("setAutoLyrics").textContent = autoLyrics ? "开" : "关";
+  document.getElementById("setAutoPlay").dataset.on = autoPlay ? "1" : "0";
+  document.getElementById("setAutoPlay").textContent = autoPlay ? "开" : "关";
+  settingsMask.classList.add("open");
+}
+function closeSettings() { settingsMask.classList.remove("open"); }
+
+document.getElementById("btnSettingsClose").addEventListener("click", closeSettings);
+document.getElementById("btnSettingsDone").addEventListener("click", closeSettings);
+settingsMask.addEventListener("mousedown", (e) => { if (e.target === settingsMask) closeSettings(); });
+
+// 布局：左侧宽度
+let currentLeftW = parseInt(localStorage.getItem("orin.leftW") || "40", 10);
+document.documentElement.style.setProperty("--left-w", currentLeftW + "%");
+document.getElementById("setLeftWidth").addEventListener("input", function () {
+  currentLeftW = parseInt(this.value, 10);
+  document.getElementById("setLeftVal").textContent = currentLeftW + "%";
+  document.documentElement.style.setProperty("--left-w", currentLeftW + "%");
+  localStorage.setItem("orin.leftW", currentLeftW);
+  resizeWave();
+});
+// 音量（同步到设置窗口）
+document.getElementById("setVolume").addEventListener("input", function () {
+  const v = parseInt(this.value, 10);
+  document.getElementById("setVolVal").textContent = v;
+  currentVolume = v / 100;
+  Call.ByID(MID.setVolume, currentVolume);
+  const vol = document.getElementById("vol");
+  vol.value = v; vol.style.setProperty("--val", v + "%");
+});
+// 自动歌词开关
+document.getElementById("setAutoLyrics").addEventListener("click", function () {
+  autoLyrics = !autoLyrics;
+  this.dataset.on = autoLyrics ? "1" : "0";
+  this.textContent = autoLyrics ? "开" : "关";
+  localStorage.setItem("orin.autoLyrics", autoLyrics ? "1" : "0");
+});
+// 自动播放开关（打开程序后自动开始播放）
+document.getElementById("setAutoPlay").addEventListener("click", function () {
+  autoPlay = !autoPlay;
+  this.dataset.on = autoPlay ? "1" : "0";
+  this.textContent = autoPlay ? "开" : "关";
+  localStorage.setItem("orin.autoPlay", autoPlay ? "1" : "0");
+});
+
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyO") {
+    e.preventDefault();
+    if (e.shiftKey) pickAndOpenFolder(); else pickAndOpenFiles();
+  }
+});
+
+init();

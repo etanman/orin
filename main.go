@@ -1,0 +1,97 @@
+package main
+
+import (
+	"embed"
+	"log"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+)
+
+//go:embed all:frontend
+var assets embed.FS
+
+//go:embed orin.png
+var iconBytes []byte
+
+//go:embed orin-mini.png
+var miniIconBytes []byte
+
+func main() {
+	app := application.New(application.Options{
+		Name:        "Orin Player",
+		Description: "A modern music player replacing foobar2000",
+		Icon:        iconBytes,
+		Assets: application.AssetOptions{
+			Handler: application.BundledAssetFileServer(assets),
+		},
+		Services: []application.Service{
+			application.NewService(&LibraryService{}),
+			application.NewService(&LyricsService{}),
+			application.NewService(&AppService{}),
+			application.NewService(&AudioService{}),
+			application.NewServiceWithOptions(&MediaService{}, application.ServiceOptions{
+				Route: "/media",
+			}),
+		},
+		Windows: application.WindowsOptions{
+			DisableQuitOnLastWindowClosed: true,
+		},
+	})
+
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:          "main",
+		Title:         "Orin Player",
+		Width:         1280,
+		Height:        800,
+		MinWidth:      900,
+		MinHeight:     600,
+		Frameless:     true,
+		URL:           "/",
+		EnableFileDrop: true,
+		Windows: application.WindowsWindow{
+			Theme:                  application.Dark,
+			DisableFramelessWindowDecorations: true,
+			NonClientRegionSupport: true,
+		},
+		BackgroundColour: application.NewRGB(18, 18, 22),
+		StartState:       application.WindowStateNormal,
+	})
+
+	// 接收系统级文件拖放，把文件路径转发给前端
+	win.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		files := event.Context().DroppedFiles()
+		if len(files) > 0 {
+			application.Get().Event.Emit("files-dropped", map[string]any{
+				"files": files,
+			})
+		}
+	})
+
+	// 窗口首次显示时：覆盖窗口/任务栏图标为 orin-mini，并应用系统窗口圆角
+	win.OnWindowEvent(events.Common.WindowShow, func(event *application.WindowEvent) {
+		applyWindowChrome(win, miniIconBytes)
+	})
+
+	// 系统托盘：图标（orin-mini）、右键菜单（显示主窗口 / 退出）、双击还原窗口
+	menu := application.NewMenu()
+	menu.Add("显示主窗口").OnClick(func(*application.Context) {
+		win.Show().Focus()
+	})
+	menu.AddSeparator()
+	menu.Add("退出").OnClick(func(*application.Context) {
+		app.Quit()
+	})
+	tray := app.SystemTray.New()
+	tray.SetIcon(miniIconBytes).SetTooltip("Orin Player")
+	tray.SetMenu(menu)
+	tray.AttachWindow(win) // 左键单击切换显示 / 隐藏
+	tray.OnDoubleClick(func() {
+		win.Show().Focus()
+	})
+
+	err := app.Run()
+	if err != nil {
+		log.Fatal(err)
+	}
+}
