@@ -190,7 +190,7 @@ function extractColors(imgEl) {
 // ===== 封面加载 =====
 async function loadCover(track) {
   const img = document.getElementById("coverImg");
-  if (!track) { img.removeAttribute("src"); return; }
+  if (!track) { img.src = "/orin.png"; return; }
   try {
     // 总是尝试取封面（内嵌或同目录 cover.jpg 均可），不再依赖 hasCover 标志，避免旧库漏显
     const dataUrl = await Call.ByID(MID.cover, track.path);
@@ -202,8 +202,8 @@ async function loadCover(track) {
       return;
     }
   } catch (e) { /* 无封面 */ }
-  // 无封面：用主题渐变占位
-  img.removeAttribute("src");
+  // 无封面：用 Orin 默认封面占位
+  img.src = "/orin.png";
   extractColors(null);
 }
 
