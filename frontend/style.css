@@ -212,9 +212,9 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 #btnVol.active { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
 .vol-wrap { position: relative; display: flex; align-items: center; }
 .vol-pop {
-  position: absolute; right: -24px; bottom: calc(100% + 10px);
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px);
   display: none; align-items: center; gap: 8px;
-  padding: 10px 12px; border-radius: 12px;
+  padding: 10px 14px; border-radius: 12px;
   background: var(--panel2); border: 1px solid var(--border);
   box-shadow: 0 8px 26px rgba(0,0,0,.5);
   width: 180px; z-index: 500;
