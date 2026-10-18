@@ -93,7 +93,7 @@ function isOffStream(t) {
   return !!(t.cueOffset && t.cueOffset > 0 && !isNativeAudio(t));
 }
 function setCSSVar(name, rgb) {
-  document.documentElement.style.setProperty(name, rgb || "124, 92, 255");
+  document.documentElement.style.setProperty(name, rgb || "255, 255, 255");
 }
 
 // ===== 动态环境色：从封面提取主色调 =====
@@ -144,7 +144,7 @@ function ambientBackground(c1, c2) {
 }
 function extractColors(imgEl) {
   if (!imgEl) {
-    const c1 = "124, 92, 255", c2 = "0, 212, 255";
+    const c1 = "255, 255, 255", c2 = "255, 255, 255";
     col1 = c1; col2 = c2;
     setCSSVar("--accent", c1);
     setCSSVar("--accent2", c2);
@@ -168,7 +168,7 @@ function extractColors(imgEl) {
     r += R; g += G; b += B; n++;
   }
   if (n === 0) {
-    r = 124; g = 92; b = 255;
+    r = 255; g = 255; b = 255;
   } else {
     r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
     // 提高饱和度与亮度使之更炫
@@ -254,8 +254,8 @@ function drawWave(t) {
     const x = i * (bw + gap);
     const y = (H - h) / 2;
     const grad = waveCtx.createLinearGradient(0, y, 0, y + h);
-    grad.addColorStop(0, "rgba(" + (col1 || "124,92,255") + ", .95)");
-    grad.addColorStop(1, "rgba(" + (col2 || "0,212,255") + ", .4)");
+    grad.addColorStop(0, "rgba(" + (col1 || "255,255,255") + ", .95)");
+    grad.addColorStop(1, "rgba(" + (col2 || "255,255,255") + ", .4)");
     waveCtx.fillStyle = grad;
     const rad = Math.min(bw / 2, h / 2);
     waveCtx.beginPath();
@@ -432,7 +432,7 @@ function stopFill(i, v) {
     fill.style.top = "50%";
     fill.style.bottom = "auto";
     fill.style.height = pct / 2 + "%";
-    fill.style.background = "#7a4a5c";
+    fill.style.background = "rgba(255,255,255,.75)";
     knob.style.top = "calc(" + (50 + pct / 2) + "% - 7px)";
   }
 }

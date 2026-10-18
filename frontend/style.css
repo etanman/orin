@@ -1,7 +1,7 @@
 :root {
-  --accent: #7c5cff;
-  --accent2: #00d4ff;
-  --accent3: #ff4fa3;
+  --accent: #ffffff;
+  --accent2: #ffffff;
+  --accent3: #ffffff;
   --bg: #101014;
   --panel: #16161c;
   --panel2: #1d1d26;
@@ -9,7 +9,7 @@
   --muted: #8a8a97;
   --border: #26262f;
   --radius: 16px;
-  --glow: rgba(124, 92, 255, 0.35);
+  --glow: rgba(255, 255, 255, 0.28);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
