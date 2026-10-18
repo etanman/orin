@@ -442,6 +442,12 @@ body.playing .track-thumb.now::before {
 .track-artist { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track-dur { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+/* 五星评级：固定位于时间前，行宽不足时歌名区(flex:1)自动截断 */
+.track-stars { flex-shrink: 0; white-space: nowrap; line-height: 1; user-select: none; }
+.track-stars .star { font-size: 13px; color: #45454f; cursor: pointer; padding: 0 1px; transition: color .12s; }
+.track-stars .star.on { color: #a08c5a; }
+.track-stars .star:hover { color: #bfa977; }
+
 /* 播放列表：专辑分组头 */
 .track-group {
   display: flex; align-items: center; gap: 10px; padding: 10px 8px 4px;
@@ -472,7 +478,7 @@ body.playing .track-thumb.now::before {
   padding: 2px 8px; border-radius: 10px; background: rgba(255,255,255,.05);
 }
 .track-group.collapsed { opacity: .75; }
-.track-group.collapsed .g-count::after { content: "（已收纳）"; }
+.track-group.collapsed .g-count::after { content: "（已折叠）"; }
 .track-group:not(:first-child) { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; }
 
 .empty { padding: 40px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.8; }

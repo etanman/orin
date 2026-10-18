@@ -22,6 +22,7 @@ type Track struct {
 	Channels   int    `json:"channels"`
 	HasCover   bool   `json:"hasCover"`
 	LyricPath  string `json:"lyricPath"` // bundled .lrc if found
+	Rating     int    `json:"rating"`    // user star rating 0-5 (0 = none)
 }
 
 // PlayState is emitted to the frontend on every playback change.

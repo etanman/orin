@@ -805,7 +805,19 @@ function renderQueue() {
         '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
         '<div class="track-artist">' + escapeHtml(t.artist || "未知艺术家") + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
       '</div>' +
+      '<div class="track-stars">' + [1, 2, 3, 4, 5].map((n) => '<span class="star' + ((t.rating | 0) >= n ? " on" : "") + '" data-n="' + n + '">★</span>').join("") + '</div>' +
       '<span class="track-dur">' + fmtTime(t.duration) + '</span>';
+    // 五星评级：点击设置 1-5 星，再点同级星清除为 0；不触发行选中/播放
+    const starsEl = row.querySelector(".track-stars");
+    starsEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const n = +(e.target.dataset.n || 0);
+      if (!n) return;
+      t.rating = (t.rating | 0) === n ? 0 : n;
+      starsEl.querySelectorAll(".star").forEach((s, idx) => s.classList.toggle("on", idx < t.rating));
+      persistTracks();
+    });
+    starsEl.addEventListener("dblclick", (e) => e.stopPropagation());
     row.addEventListener("click", () => selectTrack(i));
     row.addEventListener("dblclick", () => playIndex(i));
     row.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCtxMenu(e, i); });
