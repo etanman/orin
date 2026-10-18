@@ -574,6 +574,22 @@ body.dragging .drop-hint { display: flex; }
 .ctx-item.danger { color: #ff7a7a; }
 .ctx-item.danger:hover { background: rgba(255,90,90,.14); }
 
+/* ===== 轻量提示气泡（toast） ===== */
+.toast {
+  position: fixed; left: 50%; top: 14%; z-index: 1100;
+  transform: translateX(-50%);
+  max-width: min(70vw, 460px);
+  padding: 9px 18px;
+  background: rgba(28,28,36,.96); color: var(--text);
+  border: 1px solid var(--border); border-radius: 20px;
+  font-size: 13px; line-height: 1.5; text-align: center;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  opacity: 0; pointer-events: none;
+  transition: opacity .3s ease;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.toast.show { opacity: 1; }
+
 /* ===== 属性对话框 ===== */
 .props-modal { width: min(620px, 94vw); }
 .props-grid { display: flex; gap: 18px; padding: 16px 18px 6px; }
