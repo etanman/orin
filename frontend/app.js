@@ -1164,6 +1164,7 @@ function closeCtxMenu() { if (ctxMenuEl) ctxMenuEl.classList.add("hidden"); ctxT
 
 // ===== 歌词右键菜单 =====
 const lyrMenuEl = document.getElementById("lyrMenu");
+const lyrCopyBtn = document.getElementById("lyrCopy");
 const lyrSaveBtn = document.getElementById("lyrSave");
 const lyricsPanel = document.getElementById("panel-lyrics");
 
@@ -1184,6 +1185,45 @@ lyricsPanel.addEventListener("contextmenu", (e) => {
   e.stopPropagation(); // 阻止全局 handler 关闭我们刚打开的歌词菜单
   closeCtxMenu();
   openLyrMenu(e);
+});
+
+// 复制整页歌词文本到剪贴板
+function copyLyricsToClipboard() {
+  const text = lyrics.map(l => l.text).join("\n");
+  if (!text) return false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => OK(),
+      () => { if (!fallbackCopy(text)) OK(); }
+    );
+  } else if (!fallbackCopy(text)) {
+    return false;
+  }
+  return true;
+}
+function fallbackCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+function OK() {
+  if (typeof notify === "function") notify("歌词已复制到剪贴板");
+  else alert("歌词已复制到剪贴板");
+}
+
+lyrCopyBtn.addEventListener("click", () => {
+  closeLyrMenu();
+  if (!copyLyricsToClipboard()) {
+    if (typeof notify === "function") notify("复制失败");
+    else alert("复制失败");
+  }
 });
 
 lyrSaveBtn.addEventListener("click", async () => {
