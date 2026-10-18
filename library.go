@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -147,6 +149,34 @@ func (s *LibraryService) GetCover(path string) (string, error) {
 // GetMetadata returns full tags for a single file (used when adding one file).
 func (s *LibraryService) GetMetadata(path string) (Track, error) {
 	return safeScan(path), nil
+}
+
+// RevealInExplorer 在系统文件管理器中定位到该文件（跨平台）。
+func (s *LibraryService) RevealInExplorer(path string) error {
+	path = filepath.Clean(path)
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("file not found: %s", path)
+	}
+	switch runtime.GOOS {
+	case "windows":
+		return exec.Command("explorer", "/select,", path).Start()
+	case "darwin":
+		return exec.Command("open", "-R", path).Start()
+	default: // linux
+		return exec.Command("xdg-open", filepath.Dir(path)).Start()
+	}
+}
+
+// GetFileInfo 返回文件大小与修改时间（供“属性”对话框使用）。
+func (s *LibraryService) GetFileInfo(path string) (map[string]any, error) {
+	fi, err := os.Stat(filepath.Clean(path))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"sizeBytes": fi.Size(),
+		"modTime":   fi.ModTime().Format("2006-01-02 15:04:05"),
+	}, nil
 }
 
 func libraryFile() string {

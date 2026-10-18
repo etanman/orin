@@ -116,10 +116,6 @@
             <span class="set-val" id="setLeftVal">40%</span>
           </div>
           <div class="set-row">
-            <label class="set-label">封面下方显示歌词（自动）</label>
-            <div class="set-toggle-wrap"><button class="set-toggle" id="setAutoLyrics" data-on="1">开</button></div>
-          </div>
-          <div class="set-row">
             <label class="set-label">添加 / 打开后自动播放</label>
             <div class="set-toggle-wrap"><button class="set-toggle" id="setAutoPlay" data-on="0">关</button></div>
           </div>
@@ -141,6 +137,48 @@
         <button class="set-done" id="btnSettingsDone">完成</button>
       </div>
     </div>
+  </div>
+
+  <!-- 属性对话框 -->
+  <div class="modal-mask" id="propsMask">
+    <div class="modal props-modal">
+      <div class="modal-titlebar">
+        <span class="modal-title">属性</span>
+        <button class="modal-close" id="btnPropsClose" title="关闭">✕</button>
+      </div>
+      <div class="props-grid">
+        <img id="propsCover" class="props-cover" alt="" />
+        <div class="props-info">
+          <div class="props-row"><span class="props-k">标题</span><span class="props-v" id="pTitle">—</span></div>
+          <div class="props-row"><span class="props-k">艺术家</span><span class="props-v" id="pArtist">—</span></div>
+          <div class="props-row"><span class="props-k">专辑</span><span class="props-v" id="pAlbum">—</span></div>
+          <div class="props-row"><span class="props-k">专辑艺术家</span><span class="props-v" id="pAlbumArtist">—</span></div>
+          <div class="props-row"><span class="props-k">流派</span><span class="props-v" id="pGenre">—</span></div>
+          <div class="props-row"><span class="props-k">音轨</span><span class="props-v" id="pTrackNo">—</span></div>
+          <div class="props-row"><span class="props-k">年份</span><span class="props-v" id="pYear">—</span></div>
+          <div class="props-row"><span class="props-k">时长</span><span class="props-v" id="pDuration">—</span></div>
+          <div class="props-row"><span class="props-k">格式 / 编码</span><span class="props-v" id="pFormat">—</span></div>
+          <div class="props-row"><span class="props-k">比特率</span><span class="props-v" id="pBitrate">—</span></div>
+          <div class="props-row"><span class="props-k">采样率</span><span class="props-v" id="pSample">—</span></div>
+          <div class="props-row"><span class="props-k">声道</span><span class="props-v" id="pChannels">—</span></div>
+          <div class="props-row"><span class="props-k">文件大小</span><span class="props-v" id="pSize">—</span></div>
+          <div class="props-row"><span class="props-k">修改时间</span><span class="props-v" id="pModTime">—</span></div>
+        </div>
+      </div>
+      <div class="props-path" id="pPath"></div>
+      <div class="modal-footer">
+        <button class="set-done" id="btnPropsDone">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右键菜单：歌曲列表 -->
+  <div id="ctxMenu" class="ctx-menu hidden">
+    <div class="ctx-item" id="ctxProps">属性</div>
+    <div class="ctx-item" id="ctxSetPlaying">设为正在播放</div>
+    <div class="ctx-item" id="ctxPlayNext">下一首播放</div>
+    <div class="ctx-item" id="ctxReveal">打开所在文件夹</div>
+    <div class="ctx-item danger" id="ctxRemove">从列表中移除</div>
   </div>
 
   <script type="module" src="app.js"></script>

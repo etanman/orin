@@ -6,6 +6,9 @@ let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）
 let collapsedGroups = new Set(); // 已折叠（收纳）的专辑分组 key 集合
 let current = -1;       // 当前播放索引（指向 tracks）
 let selected = -1;      // 列表中高亮选中的曲目索引（单击只改变高亮，不改播放信息）
+let ctxTarget = -1;     // 右键菜单指向的曲目索引
+let ambientEpoch = 0;   // 每次生成背景自增，让同一封面每次播放光斑布局也不同
+let ctxMenuEl, ctxRemoveBtn, ctxRevealBtn, ctxPropsBtn, ctxPlayNextBtn, ctxSetPlayingBtn;
 let lyrics = [];        // [{time ms, text}]
 let lyricsSource = "";
 let playMode = "off";   // off | all | one | shuffle（随机也是循环的一种，合并为一个按钮）
@@ -41,6 +44,8 @@ const MID = {
   scan: fnv32a("main.LibraryService.ScanFolder"),
   cover: fnv32a("main.LibraryService.GetCover"),
   meta: fnv32a("main.LibraryService.GetMetadata"),
+  reveal: fnv32a("main.LibraryService.RevealInExplorer"),
+  fileInfo: fnv32a("main.LibraryService.GetFileInfo"),
   saveLib: fnv32a("main.LibraryService.SaveLibrary"),
   loadLib: fnv32a("main.LibraryService.LoadLibrary"),
   lyrics: fnv32a("main.LyricsService.GetLyrics"),
@@ -101,12 +106,14 @@ function seededRand(seed) {
 }
 // 生成多个不规则、若隐若现的封面色光斑，让颜色在背景里蔓延
 function ambientBackground(c1, c2) {
-  const rand = seededRand(hashCode(c1 + "|" + c2));
+  // 种子混入每次自增的 epoch：同一封面每次播放也会得到不同的布局
+  ambientEpoch = (ambientEpoch + 1) >>> 0;
+  const rand = seededRand((hashCode(c1 + "|" + c2) + ambientEpoch * 2654435761) >>> 0);
   const a = c1.split(","), b = c2.split(",");
   const r1 = +a[0], g1 = +a[1], bl1 = +a[2];
   const r2 = +b[0], g2 = +b[1], bl2 = +b[2];
   const stops = [];
-  const N = 15; // 光斑数量
+  const N = 10 + Math.floor(rand() * 7); // 光斑数量 10~16 随机，每次不一样
   for (let i = 0; i < N; i++) {
     // 光斑往左右两侧打，避开中间面板接缝（44%..56% 中缝尽量少打）
     const side = rand();
@@ -507,6 +514,7 @@ function renderQueue() {
       '<span class="track-dur">' + fmtTime(t.duration) + '</span>';
     row.addEventListener("click", () => selectTrack(i));
     row.addEventListener("dblclick", () => playIndex(i));
+    row.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCtxMenu(e, i); });
     row.addEventListener("dragstart", (e) => {
       dragIndex = i; row.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
     });
@@ -573,8 +581,6 @@ async function loadLyricsFor(t) {
       box.appendChild(d);
     });
     meta.textContent = (lyricsSource === "file" ? "© 本地歌词文件" : lyricsSource === "online" ? "© 在线歌词 · LRCLIB" : "") + " — " + (t.title || "") + " / " + (t.artist || "");
-    // 找到歌词：若开启“自动歌词”，播放时自动切到歌词页显示
-    if (autoLyrics) showPanel("lyrics");
   } catch (e) {
     box.innerHTML = '<div class="lyric-empty">歌词获取失败</div>';
   }
@@ -698,9 +704,8 @@ async function init() {
     // 版本
     Call.ByID(MID.appVer).then(v => { document.title = "Orin " + v; }).catch(() => {});
 
-    // 读取设置（自动播放 / 自动歌词）——需在 loadSaved 之前，因为加载列表时据此决定是否自动播放
+    // 读取设置（自动播放）——需在 loadSaved 之前，因为加载列表时据此决定是否自动播放
     autoPlay = localStorage.getItem("orin.autoPlay") !== "1"; // 默认不自动播放
-    autoLyrics = localStorage.getItem("orin.autoLyrics") !== "0";
 
     // 恢复上次保存的播放列表
     await loadSaved();
@@ -820,17 +825,153 @@ document.addEventListener("click", (e) => {
   if (!document.getElementById("menuDropdown").contains(e.target)) toggleMenu(false);
 });
 
+// ===== 歌曲列表右键菜单 =====
+ctxMenuEl = document.getElementById("ctxMenu");
+ctxRemoveBtn = document.getElementById("ctxRemove");
+ctxRevealBtn = document.getElementById("ctxReveal");
+ctxPropsBtn = document.getElementById("ctxProps");
+ctxPlayNextBtn = document.getElementById("ctxPlayNext");
+ctxSetPlayingBtn = document.getElementById("ctxSetPlaying");
+
+function openCtxMenu(e, idx) {
+  ctxTarget = idx;
+  ctxMenuEl.classList.remove("hidden");
+  const mw = ctxMenuEl.offsetWidth, mh = ctxMenuEl.offsetHeight;
+  let x = e.clientX, y = e.clientY;
+  if (x + mw > window.innerWidth - 8) x = window.innerWidth - mw - 8;
+  if (y + mh > window.innerHeight - 8) y = window.innerHeight - mh - 8;
+  ctxMenuEl.style.left = x + "px";
+  ctxMenuEl.style.top = y + "px";
+}
+function closeCtxMenu() { if (ctxMenuEl) ctxMenuEl.classList.add("hidden"); ctxTarget = -1; }
+
+function removeTrack() {
+  const i = ctxTarget;
+  closeCtxMenu();
+  if (i < 0 || i >= tracks.length) return;
+  const removedCurrent = (i === current);
+  tracks.splice(i, 1);
+  if (removedCurrent) {
+    // 移除的是正在播放的曲目 → 停止播放并复位显示
+    current = -1; selected = -1;
+    Call.ByID(MID.stop); playing = false;
+    document.getElementById("npTitle").textContent = "—";
+    document.getElementById("npArtist").textContent = "—";
+    document.getElementById("npAlbum").textContent = "—";
+    document.getElementById("tbTitle").textContent = "未播放";
+    document.getElementById("tbArtist").textContent = "";
+    document.getElementById("curTime").textContent = "0:00";
+    document.getElementById("totTime").textContent = "0:00";
+    document.getElementById("seek").value = 0; setSeekFill(0, 1);
+    loadCover(null);
+  } else {
+    if (i < current) current--;
+    if (i === selected) selected = (i > 0 ? i - 1 : -1);
+    else if (i < selected) selected--;
+  }
+  renderQueue();
+  persistTracks();
+}
+
+ctxRemoveBtn.addEventListener("click", removeTrack);
+ctxRevealBtn.addEventListener("click", revealInExplorer);
+
+function revealInExplorer() {
+  const i = ctxTarget;
+  closeCtxMenu();
+  if (i < 0 || i >= tracks.length) return;
+  Call.ByID(MID.reveal, tracks[i].path).catch(() => {});
+}
+
+// 设为正在播放：立即播放该曲目（current 与 selected 同步到 i）
+function setAsPlaying() {
+  const i = ctxTarget;
+  closeCtxMenu();
+  if (i < 0 || i >= tracks.length) return;
+  playIndex(i);
+}
+
+// 下一首播放：把该曲目移动到当前正在播放的下一首位置，不打断播放
+function playNextReady() {
+  const i = ctxTarget;
+  closeCtxMenu();
+  if (i < 0 || i >= tracks.length || current < 0 || i === current) return;
+  const cur = current;
+  const wasSel = (selected === i);
+  const t = tracks[i];
+  tracks.splice(i, 1);                                  // 取出该曲
+  let c = cur; if (i < c) c--;                          // 移除后 current 的新位置
+  let s = selected === -1 ? -1 : (selected - (i < selected ? 1 : 0)); // 移除后 selected 的新位置
+  const p = c + 1;                                      // 插到当前播放之后
+  tracks.splice(p, 0, t);
+  if (wasSel) s = p;
+  else if (s >= p) s++;
+  current = c;
+  selected = s;
+  renderQueue();
+  persistTracks();
+}
+
+ctxSetPlayingBtn.addEventListener("click", setAsPlaying);
+ctxPlayNextBtn.addEventListener("click", playNextReady);
+
+// ===== 属性对话框 =====
+const propsMask = document.getElementById("propsMask");
+function setProp(id, val) { document.getElementById(id).textContent = val || "—"; }
+function fmtBytes(n) {
+  if (n == null) return "—";
+  const units = ["B", "KB", "MB", "GB"];
+  let v = n, u = 0;
+  while (v >= 1024 && u < units.length - 1) { v /= 1024; u++; }
+  return (u === 0 ? v : v.toFixed(1)) + " " + units[u];
+}
+function openProps() {
+  const i = ctxTarget;
+  closeCtxMenu();
+  if (i < 0 || i >= tracks.length) return;
+  const t = tracks[i];
+  setProp("pTitle", t.title);
+  setProp("pArtist", t.artist);
+  setProp("pAlbum", t.album);
+  setProp("pAlbumArtist", t.albumArtist);
+  setProp("pGenre", t.genre);
+  setProp("pTrackNo", t.trackNo ? (t.trackNo + (t.trackTotal ? " / " + t.trackTotal : "")) : "");
+  setProp("pYear", t.year ? String(t.year) : "");
+  setProp("pDuration", fmtTime(t.duration));
+  setProp("pFormat", t.format ? t.format.toUpperCase() : "");
+  setProp("pBitrate", t.bitrate ? t.bitrate + " kbps" : "");
+  setProp("pSample", t.sampleRate ? (Math.round(t.sampleRate / 100) / 10) + " kHz" : "");
+  setProp("pChannels", t.channels === 2 ? "立体声" : (t.channels === 1 ? "单声道" : (t.channels ? t.channels + " 声道" : "")));
+  setProp("pSize", "");
+  setProp("pModTime", "");
+  document.getElementById("pPath").textContent = (t.path || "") + (t.cueOffset ? "  [CUE 偏移 +" + t.cueOffset + "s]" : "");
+  const coverImg = document.getElementById("propsCover");
+  coverImg.removeAttribute("src");
+  Call.ByID(MID.cover, t.path).then(d => { if (d) coverImg.src = d; }).catch(() => {});
+  Call.ByID(MID.fileInfo, t.path).then(info => {
+    if (info) { setProp("pSize", fmtBytes(info.sizeBytes)); setProp("pModTime", info.modTime); }
+  }).catch(() => {});
+  propsMask.classList.add("open");
+}
+function closeProps() { propsMask.classList.remove("open"); }
+ctxPropsBtn.addEventListener("click", openProps);
+document.getElementById("btnPropsClose").addEventListener("click", closeProps);
+document.getElementById("btnPropsDone").addEventListener("click", closeProps);
+propsMask.addEventListener("click", (e) => { if (e.target === propsMask) closeProps(); });
+document.addEventListener("click", (e) => {
+  if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
+});
+document.addEventListener("contextmenu", () => closeCtxMenu());
+window.addEventListener("blur", closeCtxMenu);
+
 // ===== 设置窗口（模态） =====
 const settingsMask = document.getElementById("settingsMask");
-let autoLyrics = true; // 是否在播放时自动切到歌词页
 function openSettings() {
   // 载入当前设置到控件
   document.getElementById("setLeftWidth").value = currentLeftW;
   document.getElementById("setLeftVal").textContent = currentLeftW + "%";
   document.getElementById("setVolume").value = Math.round((currentVolume || 0.8) * 100);
   document.getElementById("setVolVal").textContent = Math.round((currentVolume || 0.8) * 100);
-  document.getElementById("setAutoLyrics").dataset.on = autoLyrics ? "1" : "0";
-  document.getElementById("setAutoLyrics").textContent = autoLyrics ? "开" : "关";
   document.getElementById("setAutoPlay").dataset.on = autoPlay ? "1" : "0";
   document.getElementById("setAutoPlay").textContent = autoPlay ? "开" : "关";
   settingsMask.classList.add("open");
@@ -859,13 +1000,6 @@ document.getElementById("setVolume").addEventListener("input", function () {
   Call.ByID(MID.setVolume, currentVolume);
   const vol = document.getElementById("vol");
   vol.value = v; vol.style.setProperty("--val", v + "%");
-});
-// 自动歌词开关
-document.getElementById("setAutoLyrics").addEventListener("click", function () {
-  autoLyrics = !autoLyrics;
-  this.dataset.on = autoLyrics ? "1" : "0";
-  this.textContent = autoLyrics ? "开" : "关";
-  localStorage.setItem("orin.autoLyrics", autoLyrics ? "1" : "0");
 });
 // 自动播放开关（打开程序后自动开始播放）
 document.getElementById("setAutoPlay").addEventListener("click", function () {
