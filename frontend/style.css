@@ -206,10 +206,22 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 #btnLoop[data-mode="one"]:before { content: "1️⃣"; }                                        /* 单曲循环 */
 #btnLoop[data-mode="shuffle"]:before { content: "🔀"; filter: none; opacity: 1; }          /* 随机播放 */
 
-.volume-row { width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-/* 喇叭图标（小喇叭 emoji） */
-.vol-icon { position: relative; width: 22px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-.vol-icon:before { content: "🔊"; font-size: 16px; line-height: 1; filter: grayscale(1) brightness(1.1); opacity: .9; }
+/* 音量按钮 + 弹出调节条（Windows 媒体播放器风格：按钮在播放键一排，点击弹出） */
+#btnVol { font-size: 15px; }
+#btnVol:before { content: "🔊"; font-size: 16px; line-height: 1; filter: grayscale(1) brightness(1.1); opacity: .9; }
+#btnVol.active { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
+.vol-wrap { position: relative; display: flex; align-items: center; }
+.vol-pop {
+  position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%);
+  display: none; align-items: center; gap: 10px;
+  padding: 12px 14px; border-radius: 12px;
+  background: var(--panel2); border: 1px solid var(--border);
+  box-shadow: 0 8px 26px rgba(0,0,0,.5);
+  width: 180px; z-index: 50;
+}
+.vol-pop.open { display: flex; }
+.vol-pop .vol-icon { position: relative; width: 22px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.vol-pop .vol-icon:before { content: "🔊"; font-size: 16px; line-height: 1; filter: grayscale(1) brightness(1.1); opacity: .9; }
 
 /* ---------- 右侧 ---------- */
 .right-panel {

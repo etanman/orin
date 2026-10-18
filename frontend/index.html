@@ -66,10 +66,13 @@
         <button class="cbtn cbtn-big" id="btnPlay" title="播放"></button>
         <button class="cbtn" id="btnNext" title="下一首"></button>
         <button class="cbtn" id="btnLoop" title="循环模式"></button>
-      </div>
-      <div class="volume-row">
-        <span class="vol-icon"></span>
-        <input type="range" id="vol" class="volume" min="0" max="100" value="80" />
+        <div class="vol-wrap">
+          <button class="cbtn" id="btnVol" title="音量"></button>
+          <div class="vol-pop" id="volPop">
+            <span class="vol-icon"></span>
+            <input type="range" id="vol" class="volume" min="0" max="100" value="80" />
+          </div>
+        </div>
       </div>
     </section>
 

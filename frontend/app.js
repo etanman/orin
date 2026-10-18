@@ -322,6 +322,21 @@ document.getElementById("vol").addEventListener("input", function () {
   this.style.setProperty("--val", this.value + "%");
 });
 
+// 音量按钮：点击弹出/收起音量调节条，点击其它处自动收起
+const btnVol = document.getElementById("btnVol");
+const volPop = document.getElementById("volPop");
+btnVol.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const open = volPop.classList.toggle("open");
+  btnVol.classList.toggle("active", open);
+});
+document.addEventListener("click", (e) => {
+  if (!volPop.contains(e.target) && e.target !== btnVol) {
+    volPop.classList.remove("open");
+    btnVol.classList.remove("active");
+  }
+});
+
 // ===== 后端事件回推 =====
 // playback-state：Go 播放引擎每 ~200ms 回推 {playing,pos,dur}（pos/dur 相对片段起点）。
 // playback-ended：整曲或 CUE 片段播完，前端据此跳下一首 / 循环。
