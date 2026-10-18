@@ -1213,17 +1213,23 @@ function fallbackCopy(text) {
   document.body.removeChild(ta);
   return ok;
 }
+// 轻量提示气泡：显示 2 秒后自动渐隐消失（替代浏览器原生 alert 大框）
+let toastTimer = null;
+function notify(msg) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = String(msg).replace(/\s*\n\s*/g, " ");
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+}
 function OK() {
-  if (typeof notify === "function") notify("歌词已复制到剪贴板");
-  else alert("歌词已复制到剪贴板");
+  notify("歌词已复制到剪贴板");
 }
 
 lyrCopyBtn.addEventListener("click", () => {
   closeLyrMenu();
-  if (!copyLyricsToClipboard()) {
-    if (typeof notify === "function") notify("复制失败");
-    else alert("复制失败");
-  }
+  if (!copyLyricsToClipboard()) notify("复制失败");
 });
 
 lyrSaveBtn.addEventListener("click", async () => {
@@ -1232,14 +1238,12 @@ lyrSaveBtn.addEventListener("click", async () => {
   const res = await Call.ByID(MID.saveLyrics, artist || "", title || "", lyrics);
   // res 为绝对路径字符串（成功）或错误消息（以“失败”等中文提示开头）
   if (res && typeof res === "string" && !/失败|没有|无法/.test(res)) {
-    if (typeof notify === "function") notify("歌词已保存到本地\n" + res);
-    else alert("歌词已保存到本地\n" + res);
+    notify("歌词已保存到本地");
     // 已写入本地库，重新加载以便来源标签更新为“本地歌词库”
     const t = lyricTrack;
     if (t) loadLyricsFor(t);
   } else {
-    if (typeof notify === "function") notify(res || "保存失败");
-    else alert(res || "保存失败");
+    notify(res || "保存失败");
   }
 });
 
