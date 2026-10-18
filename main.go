@@ -17,6 +17,9 @@ var iconBytes []byte
 //go:embed orin-mini.png
 var miniIconBytes []byte
 
+// mainWin 保存主窗口引用，供"打开Orin"/第二实例唤起时使用
+var mainWin *application.WebviewWindow
+
 func main() {
 	app := application.New(application.Options{
 		Name:        "Orin Player",
@@ -36,6 +39,15 @@ func main() {
 		},
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
+		},
+		// 单实例：窗口与托盘只允许一个程序实例；二次启动时唤起已运行窗口并退出
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "com.orin.player",
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if mainWin != nil {
+					mainWin.Show().Focus()
+				}
+			},
 		},
 	})
 
@@ -57,6 +69,7 @@ func main() {
 		BackgroundColour: application.NewRGB(18, 18, 22),
 		StartState:       application.WindowStateNormal,
 	})
+	mainWin = win
 
 	// 接收系统级文件拖放，把文件路径转发给前端
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
@@ -73,9 +86,9 @@ func main() {
 		applyWindowChrome(win, miniIconBytes)
 	})
 
-	// 系统托盘：图标（orin-mini）、右键菜单（显示主窗口 / 退出）、双击还原窗口
+	// 系统托盘：图标（orin-mini）、右键菜单（打开Orin / 退出）、双击还原窗口
 	menu := application.NewMenu()
-	menu.Add("显示主窗口").OnClick(func(*application.Context) {
+	menu.Add("打开Orin").OnClick(func(*application.Context) {
 		win.Show().Focus()
 	})
 	menu.AddSeparator()
