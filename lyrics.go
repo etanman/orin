@@ -6,8 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/dhowden/tag"
 )
 
 type LyricsService struct{}
@@ -20,11 +24,24 @@ type LyricsResult struct {
 	Artist string      `json:"artist"`
 }
 
-// GetLyrics returns lyrics for a track from its bundled .lrc file first, then
-// from online sources (NetEase → QQ Music → LRCLIB). NetEase / QQ music cover
-// Chinese songs far better than LRCLIB alone, so they are tried first.
-func (s *LyricsService) GetLyrics(artist, title, lyricPath string) LyricsResult {
-	// 1) bundled .lrc file (always the most accurate)
+// GetLyrics returns lyrics for a track with the following priority:
+//  1. local lyrics library in the program's "lyrics" subdirectory
+//  2. lyrics embedded in the audio file metadata
+//  3. bundled sibling .lrc file
+//  4. online sources (NetEase → QQ Music → LRCLIB). NetEase / QQ music cover
+//     Chinese songs far better than LRCLIB alone, so they are tried first.
+func (s *LyricsService) GetLyrics(artist, title, lyricPath, audioPath string) LyricsResult {
+	// 1) local lyrics library: <程序目录>/lyrics/*
+	if res := lookupLibraryLyrics(artist, title); res.Source != "none" {
+		return res
+	}
+	// 2) lyrics embedded in the audio metadata
+	if audioPath != "" {
+		if res := readEmbeddedLyrics(audioPath); res.Source != "none" {
+			return res
+		}
+	}
+	// 3) bundled .lrc sibling file
 	if lyricPath != "" {
 		if b, err := decodeTextFile(lyricPath); err == nil {
 			lines := parseLRC(b)
@@ -33,7 +50,7 @@ func (s *LyricsService) GetLyrics(artist, title, lyricPath string) LyricsResult 
 			}
 		}
 	}
-	// 2) online sources
+	// 4) online sources
 	if title != "" {
 		keyword := strings.TrimSpace(title)
 		if artist != "" {
@@ -48,6 +65,81 @@ func (s *LyricsService) GetLyrics(artist, title, lyricPath string) LyricsResult 
 		return s.fromLRCLIB(artist, title)
 	}
 	return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+}
+
+// programLyricsDir returns the "lyrics" subdirectory next to the running
+// executable, or "" if the executable directory cannot be determined.
+func programLyricsDir() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(exe), "lyrics")
+}
+
+// lookupLibraryLyrics searches the program's "lyrics" subdirectory for the best
+// matching .lrc file against the artist/title. Higher scores win (title match
+// weighted more than artist match); a file matching both is preferred.
+func lookupLibraryLyrics(artist, title string) LyricsResult {
+	if artist == "" && title == "" {
+		return LyricsResult{Source: "none"}
+	}
+	dir := programLyricsDir()
+	if dir == "" {
+		return LyricsResult{Source: "none"}
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.lrc"))
+	if err != nil || len(files) == 0 {
+		return LyricsResult{Source: "none"}
+	}
+	an, tn := strings.ToLower(strings.TrimSpace(artist)), strings.ToLower(strings.TrimSpace(title))
+	bestPath, bestScore := "", 0
+	for _, p := range files {
+		base := strings.ToLower(filepath.Base(p))
+		score := 0
+		if an != "" && strings.Contains(base, an) {
+			score += 2
+		}
+		if tn != "" && strings.Contains(base, tn) {
+			score += 3
+		}
+		if score > bestScore {
+			bestScore, bestPath = score, p
+		}
+	}
+	if bestScore == 0 || bestPath == "" {
+		return LyricsResult{Source: "none"}
+	}
+	if b, err := decodeTextFile(bestPath); err == nil {
+		lines := parseLRC(b)
+		if len(lines) > 0 {
+			return LyricsResult{Lines: lines, Source: "library", Title: title, Artist: artist}
+		}
+	}
+	return LyricsResult{Source: "none"}
+}
+
+// readEmbeddedLyrics reads lyrics embedded in the audio file metadata.
+func readEmbeddedLyrics(audioPath string) LyricsResult {
+	f, err := os.Open(audioPath)
+	if err != nil {
+		return LyricsResult{Source: "none"}
+	}
+	defer f.Close()
+	m, err := tag.ReadFrom(f)
+	if err != nil || m == nil {
+		return LyricsResult{Source: "none"}
+	}
+	lrc := strings.TrimSpace(m.Lyrics())
+	if lrc == "" {
+		return LyricsResult{Source: "none"}
+	}
+	lines := parseLRC(lrc)
+	if len(lines) == 0 {
+		// 无时间戳的纯文本歌词：作为单行显示
+		lines = []LyricLine{{Time: 0, Text: lrc}}
+	}
+	return LyricsResult{Lines: lines, Source: "embedded", Title: m.Title(), Artist: m.Artist()}
 }
 
 // ===== HTTP 辅助 =====

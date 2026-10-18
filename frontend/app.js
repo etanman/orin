@@ -600,6 +600,7 @@ function bindBackendEvents() {
     const isPlay = !!d.playing;
     playing = isPlay;
     document.body.classList.toggle("playing", isPlay);
+    setLyricFollow(isPlay); // 播放时跟随歌词，暂停/停止后解除跟随以便自由翻看
     document.getElementById("btnStop").classList.remove("active");
     if (Array.isArray(d.wave) && d.wave.length) lastWave = d.wave;
     const cur = d.pos ? Number(d.pos) : 0;
@@ -853,7 +854,7 @@ async function loadLyricsFor(t) {
   box.innerHTML = '<div class="lyric-empty">加载歌词…</div>';
   meta.textContent = "正在获取歌词";
   try {
-    const res = await Call.ByID(MID.lyrics, t.artist || "", t.title || "", t.lyricPath || "");
+    const res = await Call.ByID(MID.lyrics, t.artist || "", t.title || "", t.lyricPath || "", t.path || "");
     lyrics = res.lines || [];
     lyricsSource = res.source || "none";
     if (lyrics.length === 0) {
@@ -869,7 +870,9 @@ async function loadLyricsFor(t) {
       d.dataset.i = idx;
       box.appendChild(d);
     });
-    meta.textContent = (lyricsSource === "file" ? "© 本地歌词文件" : lyricsSource === "online" ? "© 在线歌词 · LRCLIB" : "") + " — " + (t.title || "") + " / " + (t.artist || "");
+    meta.textContent = (lyricsSource === "library" ? "© 本地歌词库" : lyricsSource === "embedded" ? "© 音频内嵌歌词" : lyricsSource === "file" ? "© 本地歌词文件" : lyricsSource === "online" ? "© 在线歌词 · LRCLIB" : "") + " — " + (t.title || "") + " / " + (t.artist || "");
+    lyricFollow = !!playing; // 新曲目恢复跟随（若正在播放）
+    updateLyrics(Number(document.getElementById("seek").value) * 1000 || 0);
   } catch (e) {
     box.innerHTML = '<div class="lyric-empty">歌词获取失败</div>';
   }
@@ -878,6 +881,21 @@ async function loadLyricsFor(t) {
 function showPanel(name) {
   document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.dataset.panel === name));
   document.querySelectorAll(".panel").forEach(x => x.classList.toggle("hidden", x.id !== "panel-" + name));
+}
+
+// lyricFollow: 是否让歌词自动跟随当前唱到的那句。
+// 播放时跟随；暂停/停止后解除跟随，允许用户自由上下翻看任意段落，恢复播放后再跟随。
+let lyricFollow = true;
+
+function setLyricFollow(follow) {
+  follow = !!follow;
+  if (follow === lyricFollow) return; // 状态未变（如播放中的每次进度推送）不重复处理
+  lyricFollow = follow;
+  if (follow) {
+    // 恢复跟随：立即滚到当前句
+    const cur = Number(document.getElementById("seek").value) * 1000 || 0;
+    updateLyrics(cur);
+  }
 }
 
 function updateLyrics(ms) {
@@ -889,7 +907,7 @@ function updateLyrics(ms) {
   if (idx < 0) return;
   const lines = document.querySelectorAll(".lyric-line");
   lines.forEach((d, i) => d.classList.toggle("active", i === idx));
-  if (idx >= 0) {
+  if (idx >= 0 && lyricFollow) {
     const active = lines[idx];
     if (active && lines.length > 4) active.scrollIntoView({ block: "center", behavior: "smooth" });
   }
