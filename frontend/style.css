@@ -520,14 +520,22 @@ body.dragging .drop-hint { display: flex; }
   transition: all .2s;
 }
 .set-toggle[data-on="1"] { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
-.set-seg { flex: 2; display: flex; gap: 6px; justify-content: flex-start; }
-.set-seg-btn {
-  min-width: 44px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border);
-  background: var(--panel2); color: var(--muted); cursor: pointer; font-size: 13px;
-  transition: all .2s;
+.set-tickbox { flex: 2; display: flex; flex-direction: column; gap: 6px; }
+.set-range-tick { width: 100%; }
+.set-ticks {
+  display: flex; justify-content: space-between; padding: 0 3px;
 }
-.set-seg-btn:hover { color: var(--text); border-color: #555; }
-.set-seg-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; box-shadow: 0 0 12px var(--glow); }
+.set-ticks span {
+  position: relative; font-size: 11px; color: var(--muted); cursor: pointer;
+  padding-top: 12px; transition: color .2s;
+}
+/* 刻度圆点 */
+.set-ticks span::before {
+  content: ""; position: absolute; top: -4px; left: 50%; transform: translateX(-50%);
+  width: 4px; height: 4px; border-radius: 50%; background: var(--border);
+}
+.set-ticks span.active { color: var(--text); }
+.set-ticks span.active::before { background: var(--accent); box-shadow: 0 0 8px var(--glow); }
 .modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 .set-done {
   padding: 9px 26px; border: none; border-radius: 10px; cursor: pointer;

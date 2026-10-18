@@ -1278,6 +1278,8 @@ document.getElementById("setLeftWidth").addEventListener("input", function () {
 });
 // 窗口大小（界面尺寸）三档选择——整体缩放界面（图片/字体/控件/间距等比缩放）
 const WIN_SCALE = { small: 0.9, medium: 1.0, large: 1.1 };
+const WIN_VALS = { small: 0, medium: 1, large: 2 };
+const WIN_NAMES = { small: "小", medium: "中", large: "大" };
 function applyUiScale(size) {
   const s = WIN_SCALE[size] || 1;
   document.documentElement.style.setProperty("--ui-scale", s);
@@ -1285,14 +1287,28 @@ function applyUiScale(size) {
   requestAnimationFrame(() => resizeWave && resizeWave());
 }
 function reflectWinSize(size) {
-  document.querySelectorAll("#setWinSize .set-seg-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.size === size);
+  const slider = document.getElementById("setWinSize");
+  if (slider) slider.value = WIN_VALS[size] ?? 1;
+  document.querySelectorAll("#setWinSize .set-ticks span").forEach((s) => {
+    s.classList.toggle("active", s.dataset.size === size);
   });
+  const valEl = document.getElementById("setWinVal");
+  if (valEl) valEl.textContent = WIN_NAMES[size] || "中";
   applyUiScale(size);
 }
-document.querySelectorAll("#setWinSize .set-seg-btn").forEach((btn) => {
-  btn.addEventListener("click", function () {
+const winSlider = document.getElementById("setWinSize");
+if (winSlider) {
+  winSlider.addEventListener("input", function () {
+    const size = Object.keys(WIN_VALS).find((k) => WIN_VALS[k] === +this.value) || "medium";
+    reflectWinSize(size);
+    Call.ByID(MID.setWinSize, size);
+  });
+}
+document.querySelectorAll("#setWinSize .set-ticks span").forEach((s) => {
+  s.addEventListener("click", function () {
     const size = this.dataset.size;
+    const slider = document.getElementById("setWinSize");
+    if (slider) slider.value = WIN_VALS[size];
     reflectWinSize(size);
     Call.ByID(MID.setWinSize, size);
   });

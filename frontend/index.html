@@ -164,11 +164,14 @@
             <span class="set-val" id="setLeftVal">40%</span>
           </div>
           <div class="set-row">
-            <label class="set-label">界面大小（整体缩放）</label>
-            <div class="set-seg" id="setWinSize">
-              <button class="set-seg-btn" data-size="small">小</button>
-              <button class="set-seg-btn active" data-size="medium">中</button>
-              <button class="set-seg-btn" data-size="large">大</button>
+            <label class="set-label">界面大小（整体缩放）<span class="set-val" id="setWinVal">中</span></label>
+            <div class="set-tickbox">
+              <input type="range" id="setWinSize" class="set-range set-range-tick" min="0" max="2" step="1" value="1" />
+              <div class="set-ticks">
+                <span data-size="small">小</span>
+                <span data-size="medium">中</span>
+                <span data-size="large">大</span>
+              </div>
             </div>
           </div>
           <div class="set-row">
