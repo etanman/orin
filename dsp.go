@@ -282,6 +282,9 @@ func newTimeStretcher() *TimeStretcher {
 		inHold: make([]float32, (wsolaWin*3)*2),
 		outAcc: make([]float32, (wsolaWin*3)*2),
 	}
+	// 首个分析窗中心从 win/2 起，使窗起点 ws=0 对齐输入开头；
+	// 若从 0 起则 ws=-win/2 永远 < inBase，窗永远放不下、输出恒为 0（无声/耗尽源）
+	t.readPos = wsolaWin / 2
 	// Hann 窗取半幅（叠加后 4 窗重叠、DC=2，除以 2 使 OLA 恒增益≈1，避免输出翻倍削波）
 	for i := 0; i < wsolaWin; i++ {
 		w := float32(0.25 - 0.25*math.Cos(2*math.Pi*float64(i)/(wsolaWin-1)))
@@ -311,7 +314,7 @@ func (t *TimeStretcher) setRatio(r float64) {
 
 // reset 清空所有状态（改变 ratio / 换轨 / seek 时调用）。
 func (t *TimeStretcher) reset() {
-	t.readPos = 0
+	t.readPos = wsolaWin / 2 // 与构造一致：首窗中心从 win/2 起
 	t.synPos = 0
 	t.inBase, t.inEnd = 0, 0
 	t.outBase, t.outEnd = 0, 0

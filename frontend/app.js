@@ -562,11 +562,16 @@ presetSel.addEventListener("change", () => {
   applyEq();
 });
 
-// ---- 重置：回到“普通”预设 ----
+// ---- 重置：全部归零（10段推子 + 低/中/高音旋钮 + 速度 + 变调）----
 document.getElementById("btnFxReset").addEventListener("click", (e) => {
   e.stopPropagation();
   presetSel.value = "1"; // 普通
-  presetSel.dispatchEvent(new Event("change"));
+  presetSel.dispatchEvent(new Event("change")); // 归零推子 + 速度
+  // 预设不含 tone/变调，这里一并归零并刷新旋钮与后端
+  TONE.bass = 0; TONE.mid = 0; TONE.treble = 0; TONE.pitch = 0;
+  ["bass", "mid", "treble", "pitch"].forEach(refreshKnob);
+  applyTone();
+  applyPitch();
 });
 
 // ---- 音效按钮：弹出/收起面板 ----

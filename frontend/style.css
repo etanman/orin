@@ -74,12 +74,9 @@ body {
 .tb-track #tbTitle { color: var(--text); }
 .tb-menu { position: relative; display: flex; align-items: center; margin-right: 8px; -webkit-app-region: no-drag; app-region: no-drag; }
 /* 三条横线菜单按钮 */
-.tb-hamburger { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 40px; height: 32px; }
-.tb-hamburger .hb { display: block; width: 16px; height: 2px; background: currentColor; border-radius: 1px; transition: all .2s; }
+.tb-hamburger { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 40px; height: 32px; }
+.tb-hamburger .hb-ic { width: 18px; height: 18px; }
 .tb-hamburger:hover { color: var(--text); }
-.tb-hamburger.open .hb:nth-child(1) { transform: translateY(6px) rotate(45deg); }
-.tb-hamburger.open .hb:nth-child(2) { opacity: 0; }
-.tb-hamburger.open .hb:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
 /* 下拉菜单 */
 .menu-dropdown {
   position: absolute; top: 38px; right: 0; z-index: 50;
