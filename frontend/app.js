@@ -427,7 +427,7 @@ function stopFill(i, v) {
     fill.style.bottom = "50%";
     fill.style.height = pct / 2 + "%";
     fill.style.background = "var(--accent)";
-    knob.style.top = "calc(" + (100 - pct / 2) + "% - 7px)";
+    knob.style.top = "calc(" + (50 - pct / 2) + "% - 7px)";
   } else {
     fill.style.top = "50%";
     fill.style.bottom = "auto";
