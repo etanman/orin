@@ -336,6 +336,18 @@ document.addEventListener("click", (e) => {
     btnVol.classList.remove("active");
   }
 });
+// 音量 - / + 微调
+function stepVolume(d) {
+  const inp = document.getElementById("vol");
+  let v = Math.round(currentVolume * 100) + d;
+  v = Math.max(0, Math.min(100, v));
+  currentVolume = v / 100;
+  Call.ByID(MID.setVolume, currentVolume);
+  inp.value = v;
+  inp.style.setProperty("--val", v + "%");
+}
+document.getElementById("volMinus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(-5); });
+document.getElementById("volPlus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(5); });
 
 // ===== 后端事件回推 =====
 // playback-state：Go 播放引擎每 ~200ms 回推 {playing,pos,dur}（pos/dur 相对片段起点）。

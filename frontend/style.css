@@ -164,20 +164,20 @@ body.playing .cover-hole { animation-duration: 0s; }
 .wave-canvas {
   position: absolute; z-index: 5;
   top: 100%;
-  left: 0; right: 0; height: 46px; margin-top: 16px;
+  left: 0; right: 0; height: 46px; margin-top: 8px;
 }
 
-.np-meta { margin-top: 70px; width: 100%; }
+.np-meta { margin-top: 46px; width: 100%; }
 .np-title { font-size: 26px; font-weight: 700; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 24px var(--glow); }
 .np-artist { font-size: 16px; color: var(--accent2); margin-top: 6px; }
 .np-album { font-size: 13px; color: var(--muted); margin-top: 4px; }
 
-.progress-row { width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 20px; }
+.progress-row { width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 40px; }
-.seek, .volume { -webkit-appearance: none; appearance: none; flex: 1; height: 5px; border-radius: 4px; background: linear-gradient(to right, var(--accent) 0%, var(--accent2) var(--val,0%), var(--border) var(--val,0%)); outline: none; cursor: pointer; }
+.seek, .volume { -webkit-appearance: none; appearance: none; flex: 1; height: 5px; border-radius: 4px; background: linear-gradient(to right, #888 0%, #b0b0b8 var(--val,0%), var(--border) var(--val,0%)); outline: none; cursor: pointer; }
 .seek::-webkit-slider-thumb, .volume::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px var(--glow); border: none; }
 
-.controls-row { display: flex; align-items: center; gap: 22px; margin-top: 14px; }
+.controls-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .cbtn {
   width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--border);
   background: var(--panel2); color: var(--text); font-size: 16px; cursor: pointer;
@@ -212,16 +212,21 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 #btnVol.active { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
 .vol-wrap { position: relative; display: flex; align-items: center; }
 .vol-pop {
-  position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%);
-  display: none; align-items: center; gap: 10px;
-  padding: 12px 14px; border-radius: 12px;
+  position: absolute; right: 0; bottom: calc(100% + 10px);
+  display: none; align-items: center; gap: 8px;
+  padding: 10px 12px; border-radius: 12px;
   background: var(--panel2); border: 1px solid var(--border);
   box-shadow: 0 8px 26px rgba(0,0,0,.5);
-  width: 180px; z-index: 50;
+  width: 180px; z-index: 500;
 }
 .vol-pop.open { display: flex; }
-.vol-pop .vol-icon { position: relative; width: 22px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-.vol-pop .vol-icon:before { content: "🔊"; font-size: 16px; line-height: 1; filter: grayscale(1) brightness(1.1); opacity: .9; }
+.vol-pop .vol-btn {
+  width: 24px; height: 24px; flex-shrink: 0; border-radius: 6px;
+  border: 1px solid var(--border); background: transparent; color: #cfcfd6;
+  font-size: 15px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.vol-pop .vol-btn:hover { background: #2a2a34; }
+.vol-pop .volume { flex: 1; }
 
 /* ---------- 右侧 ---------- */
 .right-panel {
