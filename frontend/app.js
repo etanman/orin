@@ -849,6 +849,57 @@ function reorder(from, toIdx) {
   persistTracks();
 }
 
+// ===== 整个分组的拖动排序 =====
+let dragGroup = null; // 正在被拖动的分组 {a, b}（tracks 区间，含 a 不含 b）
+// 计算以 start 为起点的连续同专辑区间（分组在 tracks 中是连续的）
+function groupStartEnd(start) {
+  const album = (tracks[start].album || "").trim();
+  let end = start + 1;
+  while (end < tracks.length && (tracks[end].album || "").trim() === album) end++;
+  return { a: start, b: end };
+}
+// 按鼠标纵坐标计算“插到哪个分组之前”，返回 tracks 索引（某组第一首，或末尾）
+function computeGroupInsertIdx(clientY) {
+  const heads = Array.from(queueEl.querySelectorAll(".track-group"));
+  for (const h of heads) {
+    const r = h.getBoundingClientRect();
+    if (clientY < r.top + r.height / 2) return parseInt(h.dataset.start, 10);
+  }
+  return tracks.length;
+}
+// 整段移动分组 [a,b)，插入到 tracks 的 toIdx（绝对位置）处
+function reorderGroup(a, b, toIdx) {
+  const len = b - a;
+  if (toIdx >= a && toIdx <= b) return; // 拖进自身区间无意义
+  // 用对象引用稳健地重定位播放/选中标记
+  const curTrack = current >= 0 ? tracks[current] : null;
+  const selTrack = selected >= 0 ? tracks[selected] : null;
+  const seg = tracks.splice(a, len);
+  let insert = toIdx;
+  if (a < toIdx) insert = toIdx - len; // 目标在段之后，删除段后需减 len
+  tracks.splice(Math.max(0, insert), 0, ...seg);
+  current = curTrack ? tracks.indexOf(curTrack) : -1;
+  selected = selTrack ? tracks.indexOf(selTrack) : -1;
+  renderQueue();
+  persistTracks();
+}
+// 拖拽分组经过时的指示 / 放下逻辑（供分组头与曲目行共用）
+function handleGroupDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  queueEl.querySelectorAll(".track-group, .track").forEach(r => r.classList.remove("drag-over"));
+  if (!dragGroup) return;
+  positionLineForIdx(computeGroupInsertIdx(e.clientY));
+}
+function handleGroupDrop(e) {
+  e.preventDefault();
+  queueEl.querySelectorAll(".track-group, .track").forEach(r => r.classList.remove("drag-over", "dragging"));
+  hideDragLine();
+  if (!dragGroup) return;
+  reorderGroup(dragGroup.a, dragGroup.b, computeGroupInsertIdx(e.clientY));
+  dragGroup = null;
+}
+
 // ===== 歌词 =====
 async function loadLyricsFor(t) {
   const meta = document.getElementById("lyricsMeta");
