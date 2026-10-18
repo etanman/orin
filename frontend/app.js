@@ -432,23 +432,24 @@ function onFader(i) {
 }
 
 // 更新单个推子的填充条位置（0 为中间），并移动滑块圆点到当前值
+// 行程映射到滑轨实际范围（轨道上下各留 12%，即 12%..88% 满行程）
 function stopFill(i, v) {
   const track = faderEls[i].closest(".fx-fader-track");
   const fill = track.querySelector(".fx-fader-fill");
   const knob = track.querySelector(".fx-fader-knob");
-  const pct = Math.abs(v) / 24 * 100; // 0..100%（相对整条，中间 0 为 ±0% 半高度内）
+  const half = Math.abs(v) / 24 * 76; // 0..38（半行程百分比，满程 76%）
   if (v >= 0) {
     fill.style.top = "auto";
     fill.style.bottom = "50%";
-    fill.style.height = pct / 2 + "%";
+    fill.style.height = half + "%";
     fill.style.background = "var(--accent)";
-    knob.style.top = "calc(" + (50 - pct / 2) + "% - 7px)";
+    knob.style.top = "calc(" + (50 - half) + "% - 7px)";
   } else {
     fill.style.top = "50%";
     fill.style.bottom = "auto";
-    fill.style.height = pct / 2 + "%";
+    fill.style.height = half + "%";
     fill.style.background = "rgba(255,255,255,.75)";
-    knob.style.top = "calc(" + (50 + pct / 2) + "% - 7px)";
+    knob.style.top = "calc(" + (50 + half) + "% - 7px)";
   }
 }
 
@@ -473,24 +474,13 @@ function refreshKnob(band) {
   }
 }
 
-// 把鼠标拖动（竖直）映射到数值
+// 把鼠标拖动（竖直/横向均可）映射到数值；滚轮也可微调
 document.querySelectorAll(".knob").forEach((knob) => {
   const band = knob.dataset.band;
   const r = KNOB_RANGE[band];
   const pxPerUnit = band === "speed" ? 160 : 24; // 速度 1.0 满程约 160px；EQ 满程 24dB 约 576px
-  let dragging = false, startY = 0, startVal = 0;
-  knob.addEventListener("pointerdown", (e) => {
-    if (knob.closest(".fx-knob")?.classList.contains("disabled")) return; // EQ开时音调钮禁用
-    e.preventDefault();
-    knob.setPointerCapture(e.pointerId);
-    dragging = true;
-    startY = e.clientY;
-    startVal = TONE[band];
-  });
-  knob.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    const delta = (startY - e.clientY) / pxPerUnit;
-    let v = startVal + delta;
+  let dragging = false, startY = 0, startX = 0, startVal = 0;
+  const setVal = (v) => {
     if (band === "speed") {
       v = Math.round(v * 20) / 20; // 0.05 步进
       v = Math.max(r[0], Math.min(r[1], v));
@@ -509,17 +499,38 @@ document.querySelectorAll(".knob").forEach((knob) => {
       applyTone();
     }
     refreshKnob(band);
+  };
+  knob.addEventListener("pointerdown", (e) => {
+    if (knob.closest(".fx-knob")?.classList.contains("disabled")) return; // EQ开时音调钮禁用
+    e.preventDefault();
+    knob.setPointerCapture(e.pointerId);
+    dragging = true;
+    startY = e.clientY;
+    startX = e.clientX;
+    startVal = TONE[band];
+  });
+  knob.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    // 上拉/右拉增大，下拉/左拉减小（两轴位移叠加，哪个顺手用哪个）
+    const delta = ((startY - e.clientY) + (e.clientX - startX)) / pxPerUnit;
+    setVal(startVal + delta);
   });
   knob.addEventListener("pointerup", (e) => { dragging = false; });
   knob.addEventListener("pointercancel", (e) => { dragging = false; });
+  // 滚轮微调：向上滚增大
+  knob.addEventListener("wheel", (e) => {
+    if (knob.closest(".fx-knob")?.classList.contains("disabled")) return;
+    e.preventDefault();
+    const step = band === "speed" ? 0.05 : 1;
+    setVal(TONE[band] + (e.deltaY < 0 ? step : -step));
+  }, { passive: false });
 });
 
 // ---- EQ 模式开关：开=图形EQ生效（音调钮置灰禁用）；关=音调钮生效（图形EQ不生效）----
 const eqModeToggle = document.getElementById("btnEQMode");
 const fxKnobsEl = document.querySelector(".fx-knobs");
-function applyEQMode() {
-  const on = eqModeToggle.checked;
-  Call.ByID(MID.setEQMode, on);
+// 仅刷新界面（不触后端，供启动时 Call 未就绪前调用）
+function applyEQModeUI(on) {
   // 音调钮：EQ开时置灰禁用
   document.querySelectorAll(".fx-knob").forEach((k) => k.classList.toggle("disabled", on));
   // 图形EQ推子：EQ关时置灰禁用
@@ -527,7 +538,17 @@ function applyEQMode() {
   fxEqEl.classList.toggle("fx-eq-off", !on);
   fxKnobsEl.classList.toggle("fx-knobs-off", on);
 }
+function applyEQMode() {
+  const on = eqModeToggle.checked;
+  try { localStorage.setItem("fx_eqmode", on ? "1" : "0"); } catch (_) {} // 持久化，默认关
+  if (Call) Call.ByID(MID.setEQMode, on);
+  applyEQModeUI(on);
+}
 eqModeToggle.addEventListener("change", applyEQMode);
+// 启动时恢复上次状态（默认关）；此时 Call 尚未就绪，仅刷新界面，后端同步在 init 中完成
+const _eqModeOn = localStorage.getItem("fx_eqmode") === "1";
+eqModeToggle.checked = _eqModeOn;
+applyEQModeUI(_eqModeOn);
 
 // ---- 发送到后端 ----
 function applyEq() {
@@ -1100,6 +1121,8 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
   if (e.code === "ArrowRight") next(false);
   if (e.code === "ArrowLeft") prev();
+  // Del：从列表移除当前选中（高亮）的歌曲
+  if (e.code === "Delete" && selected >= 0) { ctxTarget = selected; removeTrack(); }
 });
 
 // ===== 文件拖放（Wails 原生拦截外部文件，触发 files-dropped 事件）=====
@@ -1128,6 +1151,9 @@ async function init() {
 
     // 初始化播放模式按钮显示
     applyPlayMode();
+
+    // 同步 EQ 模式开关到后端（启动时仅刷了界面）
+    Call.ByID(MID.setEQMode, eqModeToggle.checked);
 
     // 监听 Wails 原生文件拖放事件
     if (Events && Events.On) {
