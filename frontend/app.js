@@ -108,6 +108,8 @@ function applyTheme(c1, c2) {
   setCSSVar("--accent", c1);
   setCSSVar("--accent2", c2);
   setCSSVar("--glow", "rgba(" + c1 + ", .4)");
+  setCSSVar("--line-accent", "rgba(" + c1 + ", .3)");
+  setCSSVar("--line-glow", "rgba(" + c1 + ", .3)");
   const p = c1.split(",");
   const lum = 0.299 * +p[0] + 0.587 * +p[1] + 0.114 * +p[2];
   setCSSVar("--on-accent", lum > 170 ? "20, 20, 26" : "250, 250, 250");
@@ -693,23 +695,29 @@ function computeInsertIdx(clientY, forViewIdx) {
 }
 // 定位指示线到某个 tracks 索引处（顶部）
 function positionLineForIdx(idx) {
-  const rows = Array.from(queueEl.querySelectorAll(".track"));
-  // 找到第一个 dataset.idx >= idx 的行，画在其顶部
-  for (const row of rows) {
-    if (parseInt(row.dataset.idx, 10) >= idx) {
-      showDragLine(row.offsetTop);
+  // 分组头与曲目行都参与定位：这样插入线可以出现在分组头上方（两组之间）
+  const els = Array.from(queueEl.querySelectorAll(".track-group, .track"));
+  for (const el of els) {
+    const n = parseInt(el.dataset.idx !== undefined ? el.dataset.idx : el.dataset.start, 10);
+    if (n >= idx) {
+      showDragLine(el.offsetTop);
       return;
     }
   }
-  // 没有更靠后的行 → 画在列表内容末尾
-  const last = rows[rows.length - 1];
+  // 没有更靠后的元素 → 画在列表内容末尾
+  const last = els[els.length - 1];
   showDragLine(last ? last.offsetTop + last.offsetHeight : 0);
 }
 
 // 外部文件（Wails 原生拦截）在列表上悬浮时，记录/显示插入位置
 // 说明：HTML5 dragover 会在 webview 中触发（只是 files 为空），借它拿到坐标
 queueEl.addEventListener("dragover", (e) => {
-  if (dragIndex >= 0) return; // 内部重排走 row 事件
+  if (dragGroup) { handleGroupDragOver(e); return; }
+  if (dragIndex >= 0) { // 内部单曲重排：容器空白区也允许放置（追加到末尾）
+    e.preventDefault(); e.dataTransfer.dropEffect = "move";
+    positionLineForIdx(computeInsertIdx(e.clientY));
+    return;
+  }
   e.preventDefault();
   e.dataTransfer.dropEffect = "copy";
   const insert = computeInsertIdx(e.clientY);
@@ -717,8 +725,18 @@ queueEl.addEventListener("dragover", (e) => {
   positionLineForIdx(insert);
 });
 queueEl.addEventListener("dragleave", (e) => {
-  if (dragIndex >= 0) return;
+  if (dragIndex >= 0 || dragGroup) return;
   if (!e.relatedTarget || !queueEl.contains(e.relatedTarget)) hideDragLine();
+});
+queueEl.addEventListener("drop", (e) => {
+  if (dragGroup) { handleGroupDrop(e); return; }
+  if (dragIndex >= 0) { // 内部单曲落在容器空白区
+    e.preventDefault();
+    queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over", "dragging"));
+    hideDragLine();
+    reorder(dragIndex, computeInsertIdx(e.clientY));
+  }
+  // 外部文件拖入由 Wails files-dropped 处理，此处不拦截
 });
 
 function filteredTracks() {
@@ -789,6 +807,37 @@ function renderQueue() {
           renderQueue();
         });
       })(grpKey);
+      // 整组操作：拖拽排序 / 右键整组移除
+      (function (el, start) {
+        el.addEventListener("dragstart", (e) => {
+          if (viewTracks.length !== tracks.length) { e.preventDefault(); return; }
+          const g = groupStartEnd(start);
+          dragGroup = { a: g.a, b: g.b };
+          el.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          try { e.dataTransfer.setData("text/plain", ""); } catch (_) {}
+        });
+        el.addEventListener("dragover", (e) => {
+          if (dragGroup) { handleGroupDragOver(e); return; }
+          if (dragIndex >= 0) { // 单曲拖过分组头：同样显示插入线
+            e.preventDefault(); e.dataTransfer.dropEffect = "move";
+            positionLineForIdx(computeInsertIdx(e.clientY));
+          }
+        });
+        el.addEventListener("dragleave", (e) => { if (!e.relatedTarget) hideDragLine(); el.classList.remove("drag-over"); });
+        el.addEventListener("drop", (e) => {
+          e.stopPropagation(); // 防止冒泡到容器 drop 造成重复 reorder
+          if (dragGroup) { handleGroupDrop(e); return; }
+          if (dragIndex >= 0) { // 单曲落在分组头上
+            e.preventDefault();
+            queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over", "dragging"));
+            hideDragLine();
+            reorder(dragIndex, computeInsertIdx(e.clientY));
+          }
+        });
+        el.addEventListener("dragend", () => { el.classList.remove("dragging"); hideDragLine(); dragGroup = null; });
+        el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); grpTarget = start; openGrpMenu(e); });
+      })(groupCoverEl, i);
       queueEl.appendChild(groupCoverEl);
     }
     grpCount++;
@@ -826,6 +875,7 @@ function renderQueue() {
       dragIndex = i; row.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
     });
     row.addEventListener("dragover", (e) => {
+      if (dragGroup) { handleGroupDragOver(e); return; }
       e.preventDefault(); e.dataTransfer.dropEffect = "move";
       queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over"));
       const insert = computeInsertIdx(e.clientY); // 依据鼠标位置算插入点
@@ -835,6 +885,8 @@ function renderQueue() {
       if (!e.relatedTarget) hideDragLine();
     });
     row.addEventListener("drop", (e) => {
+      e.stopPropagation(); // 防止冒泡到容器 drop 造成重复 reorder
+      if (dragGroup) { handleGroupDrop(e); return; }
       e.preventDefault();
       queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over", "dragging"));
       hideDragLine();
@@ -1473,15 +1525,17 @@ ctxPropsBtn.addEventListener("click", openProps);
 document.getElementById("btnPropsClose").addEventListener("click", closeProps);
 propsMask.addEventListener("click", (e) => { if (e.target === propsMask) closeProps(); });
 document.addEventListener("click", (e) => {
+  if (grpMenuEl && !grpMenuEl.contains(e.target)) closeGrpMenu();
   if (lyrMenuEl && !lyrMenuEl.contains(e.target)) closeLyrMenu();
   if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
 });
 document.addEventListener("contextmenu", (e) => {
-  e.preventDefault(); // 阻止浏览器原生右键菜单（列表行已在行级处理器 stopPropagation 并打开自定义菜单）
+  e.preventDefault(); // 阻止浏览器原生右键菜单（行/分组已在元素级 stopPropagation 并打开自定义菜单）
+  closeGrpMenu();
   closeCtxMenu();
   closeLyrMenu();
 });
-window.addEventListener("blur", () => { closeCtxMenu(); closeLyrMenu(); });
+window.addEventListener("blur", () => { closeGrpMenu(); closeCtxMenu(); closeLyrMenu(); });
 
 // ===== 设置窗口（模态） =====
 const settingsMask = document.getElementById("settingsMask");

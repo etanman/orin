@@ -2,6 +2,8 @@
   --accent: #ffffff;
   --accent2: #ffffff;
   --accent3: #ffffff;
+  --line-accent: rgba(255, 255, 255, .3);
+  --line-glow: rgba(255, 255, 255, .3);
   --bg: #101014;
   --panel: #16161c;
   --panel2: #1d1d26;
@@ -413,8 +415,8 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 .track.drag-over { border-top: 2px solid var(--accent); }
 /* 拖入/重排的插入位置指示线 */
 .drag-line {
-  position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px;
-  background: var(--accent); box-shadow: 0 0 8px var(--glow); pointer-events: none;
+  position: absolute; left: 4px; right: 4px; height: 1px; border-radius: 1px;
+  background: var(--line-accent); box-shadow: 0 0 8px 1.5px var(--line-glow); pointer-events: none;
   display: none; z-index: 5;
 }
 .track-num { width: 26px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
