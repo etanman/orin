@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/dhowden/tag"
+	"orin-player/libav"
 )
 
 var audioExts = map[string]bool{
@@ -77,6 +78,9 @@ func scanAudioFile(path string) Track {
 		t.Duration = probeDuration(path, nil)
 	}
 
+	// 标签库未提供采样率/声道/码率时，用 libav 精确探测补齐
+	fillAudioParams(&t, path)
+
 	if t.Title == "" {
 		t.Title = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	}
@@ -87,6 +91,32 @@ func scanAudioFile(path string) Track {
 	// look for a sibling .lrc file（同名优先，其次按 艺术家/标题 匹配目录下其它 .lrc）
 	t.LyricPath = findLyricFile(path, t.Artist, t.Title)
 	return t
+}
+
+// fillAudioParams 标签库未提供采样率/声道/码率时，用 libav 精确探测补齐。
+func fillAudioParams(t *Track, path string) {
+	if t.SampleRate != 0 && t.Channels != 0 && t.Bitrate != 0 {
+		return
+	}
+	if !libav.Enabled() {
+		return
+	}
+	info, err := libav.Probe(path)
+	if err != nil {
+		return
+	}
+	if t.SampleRate == 0 {
+		t.SampleRate = info.SampleRate
+	}
+	if t.Channels == 0 {
+		t.Channels = info.Channels
+	}
+	if t.Bitrate == 0 && info.DurationSec > 0 {
+		if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
+			// 平均码率(kbps) = 文件字节*8 / 时长秒 / 1000
+			t.Bitrate = int(fi.Size() * 8 / int64(info.DurationSec) / 1000)
+		}
+	}
 }
 
 // findLyricFile 定位歌曲对应的本地歌词文件。
@@ -322,8 +352,23 @@ func msort(lines []LyricLine) {
 	}
 }
 
-// probeDuration attempts a lightweight duration estimate per format.
+// probeDuration 先尝试按格式轻量解析时长，失败时回退到 libav 精确探测。
 func probeDuration(path string, m tag.Metadata) int64 {
+	dur := probeDurationLight(path, m)
+	if dur > 0 {
+		return dur
+	}
+	// 轻量解析失败（如部分 APE / 非常规 MP3）时，回退到 libav 精确探测。
+	if !libav.Enabled() {
+		return 0
+	}
+	if info, err := libav.Probe(path); err == nil && info.DurationSec > 0 {
+		return int64(info.DurationSec)
+	}
+	return 0
+}
+
+func probeDurationLight(path string, m tag.Metadata) int64 {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
 	case ".wav":
@@ -438,22 +483,32 @@ func flacDuration(path string) int64 {
 	return 0
 }
 
-// mp3Duration: parse ID3v2 header + Xing/VBR header + frame estimates.
+// mp3Duration 返回 MP3 时长（秒）。
+// 处理 ID3v2 头、"Xing/Info" VBR 头，以及 CBR 的按字节/码率估算；
+// 传统实现因只扫前两帧就返回而导致时长≈0。
 func mp3Duration(path string) int64 {
 	f, err := os.Open(path)
 	if err != nil {
 		return 0
 	}
 	defer f.Close()
-	// skip ID3v2
+	fi, err := f.Stat()
+	if err != nil {
+		return 0
+	}
+	fileSize := fi.Size()
+
+	// 1) 跳过 ID3v2 头，得到音频数据起始位置
+	audioStart := int64(0)
 	head := make([]byte, 10)
 	if _, err := io.ReadFull(f, head); err == nil && string(head[0:3]) == "ID3" {
 		size := int(head[6])<<21 | int(head[7])<<14 | int(head[8])<<7 | int(head[9])
-		rest := size
+		rest := int64(size)
 		if head[5]&0x10 != 0 { // footer present
 			rest += 10
 		}
-		if _, err := f.Seek(int64(rest), io.SeekCurrent); err != nil {
+		audioStart = 10 + rest
+		if _, err := f.Seek(audioStart, io.SeekStart); err != nil {
 			return 0
 		}
 	} else {
@@ -461,40 +516,27 @@ func mp3Duration(path string) int64 {
 			return 0
 		}
 	}
-	return mp3ScanDuration(f, nil)
-}
 
-var mp3Bitrate = [2][16]int{
-	{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0},    // MPEG1
-	{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0},       // MPEG2/2.5
-}
-var mp3SampleRate = [3][4]int{
-	{44100, 48000, 32000, 0},
-	{22050, 24000, 16000, 0},
-	{11025, 12000, 8000, 0},
-}
+	// 2) 尾部 ID3v1 标签（末尾 128 字节以 "TAG" 开头）应排除在音频数据之外
+	audioEnd := fileSize
+	if fileSize-audioStart >= 128 {
+		tagv1 := make([]byte, 128)
+		if _, err := f.ReadAt(tagv1, fileSize-128); err == nil && string(tagv1[0:3]) == "TAG" {
+			audioEnd = fileSize - 128
+		}
+	}
 
-func mp3ScanDuration(r io.Reader, info *os.File) int64 {
-	// Attempt to find Xing/Info header in first frame for VBR accuracy.
-	// Fallback: byte-scan frame headers on first ~2MB sample.
-	br := bufio.NewReaderSize(r, 1<<20)
-	buf := make([]byte, 4)
-	// record first frame's bitrate/samplerate to estimate if VBR header missing
-	var totalBytes int64
-	var frameBitrate, frameSamplerate, framelength int
-	headerCount := 0
+	// 3) 定位第一个合法的 Layer III 帧头，取码率/采样率，并探测 Xing/Info 头
+	br := bufio.NewReaderSize(f, 1<<16)
+	var frameBitrate, frameSamplerate, spf int
 	seen := 0
-	start := true
-	var stx []byte
-	var firstHeader uint32
+	xingFrames := int64(0)
 	for {
-		// read frame header
-		h := buf[:4]
+		h := make([]byte, 4)
 		if _, err := io.ReadFull(br, h); err != nil {
 			break
 		}
 		if h[0] != 0xFF || h[1]&0xE0 != 0xE0 {
-			// not a sync; the byte was already consumed by io.ReadFull above
 			seen++
 			if seen > 3000000 {
 				break
@@ -505,58 +547,92 @@ func mp3ScanDuration(r io.Reader, info *os.File) int64 {
 		layer := (h[1] >> 1) & 0x3
 		bitrateIdx := (h[2] >> 4) & 0x0F
 		srIdx := (h[2] >> 2) & 0x3
-		// layer III only
 		if layer != 1 || bitrateIdx == 0 || bitrateIdx == 15 || srIdx == 3 {
 			continue
 		}
 		vi := 0
-		if ver == 0 { // 2.5
+		if ver == 0 { // MPEG 2.5
 			vi = 1
-		} else if ver == 2 { // 2
+		} else if ver == 2 { // MPEG 2
 			vi = 1
+		} else if ver == 3 { // MPEG 1
+			vi = 0
+		} else {
+			continue
 		}
-		bitrate := mp3Bitrate[vi][bitrateIdx] * 1000
-		sr := mp3SampleRate[vi][srIdx]
-		spf := 1152
-		if vi != 0 {
+		frameBitrate = mp3Bitrate[vi][bitrateIdx] * 1000
+		frameSamplerate = mp3SampleRate[verIdxToLayer(ver)][srIdx]
+		spf = 1152
+		if ver == 3 {
+			spf = 1152
+		} else {
 			spf = 576
 		}
-		_ = spf
-		padding := int(h[2]>>1) & 1
-		flen := int(144*bitrate/sr) + padding
-		if flen <= 4 {
-			break
+		if frameSamplerate <= 0 || frameBitrate <= 0 {
+			continue
 		}
-		if start {
-			start = false
-			firstHeader = uint32(h[0])<<24 | uint32(h[1])<<16 | uint32(h[2])<<8 | uint32(h[3])
-			frameBitrate, frameSamplerate, framelength = bitrate, sr, flen
-			stx = append([]byte(nil), h...)
-		}
-		// Advance to end of frame, reading side data bytes to detect Xing
-		rest := flen - 4
-		_, _ = io.CopyN(io.Discard, br, int64(rest))
-		totalBytes += int64(flen)
-		headerCount++
-		if headerCount == 1 {
-			// check for Xing header after the first frame's side info (32 or 17 bytes)
-			if len(stx) >= 4 {
-				// we already consumed the frame; better approach: skip
+		// 读取首帧剩余部分（含 side info / Xing 区），探测 Xing/Info
+		flen := int(144*frameBitrate/frameSamplerate) + (int(h[2]>>1)&1)
+		if flen > 0 {
+			payload := make([]byte, flen)
+			payload[0], payload[1], payload[2], payload[3] = h[0], h[1], h[2], h[3]
+			if _, err := io.ReadFull(br, payload[4:]); err == nil {
+				// Xing/Info 位于 side info 之后：MPEG1 为 32 字节，MPEG2/2.5 为 17 字节
+				off := 36
+				if ver != 3 {
+					off = 21
+				}
+				if len(payload) >= off+8 {
+					label := string(payload[off : off+4])
+					if label == "Xing" || label == "Info" {
+						vbrFlag := payload[off+7]
+						if vbrFlag&0x01 != 0 && len(payload) >= off+12 {
+							xingFrames = int64(binary.BigEndian.Uint32(payload[off+8 : off+12]))
+						}
+					}
+				}
 			}
 		}
-		if headerCount >= 2 && frameBitrate == bitrate {
-			break
-		}
-		if totalBytes > int64(frameBitrate/4) {
-			break
-		}
+		break
 	}
-	if headerCount > 0 && frameSamplerate > 0 && totalBytes > 0 {
-		return int64(totalBytes*8) / int64(frameBitrate)
+
+	if frameBitrate <= 0 || frameSamplerate <= 0 {
+		return 0
 	}
-	_ = firstHeader
-	_ = framelength
-	return 0
+
+	// 4) 有 Xing/Info 的帧数 → 精确时长
+	if xingFrames > 0 {
+		return int64(float64(xingFrames) * float64(spf) / float64(frameSamplerate))
+	}
+
+	// 5) CBR 兜底：(音频字节数) * 8 / 码率
+	audioBytes := audioEnd - audioStart
+	if audioBytes <= 0 {
+		return 0
+	}
+	return int64(audioBytes) * 8 / int64(frameBitrate)
+}
+
+// verIdxToLayer maps the MPEG verification bits to the mp3SampleRate layer index.
+func verIdxToLayer(ver byte) int {
+	switch ver {
+	case 0: // MPEG 2.5
+		return 2
+	case 2: // MPEG 2
+		return 1
+	default: // MPEG 1
+		return 0
+	}
+}
+
+var mp3Bitrate = [2][16]int{
+	{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0},    // MPEG1
+	{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0},       // MPEG2/2.5
+}
+var mp3SampleRate = [3][4]int{
+	{44100, 48000, 32000, 0},
+	{22050, 24000, 16000, 0},
+	{11025, 12000, 8000, 0},
 }
 
 func aacDuration(path string) int64 {

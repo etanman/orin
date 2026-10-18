@@ -112,6 +112,9 @@ func (s *LibraryService) expandCUE(cuePath string) []Track {
 			if end <= start {
 				end = 0
 			}
+		} else {
+			// 最后一曲：以整张音频文件的总时长为结束点
+			end = base.Duration
 		}
 		tr := base
 		tr.ID = trackID(audioPath, start)
@@ -219,5 +222,66 @@ func (s *LibraryService) LoadLibrary() ([]Track, error) {
 			kept = append(kept, t)
 		}
 	}
+	// 旧库中可能存在时长未解析（00:00）的记录（如早期 MP3/APE），
+	// 启动时自动用最新逻辑重新探测，并把修正结果写回库，一次即可自愈。
+	if refreshDurations(kept) {
+		s.mu.Lock()
+		_ = s.SaveLibrary(kept)
+		s.mu.Unlock()
+	}
 	return kept, nil
+}
+
+// refreshDurations 对库中信息缺失的记录（时长/采样率/声道/码率）重新探测并更新；
+// 返回是否有任何修改。仅处理仍缺失的字段，一次即可自愈。
+func refreshDurations(tracks []Track) bool {
+	changed := false
+	for i := range tracks {
+		// CUE 末曲修复：旧库中末曲记录 CueEnd=0、Duration 是整张专辑总时长。
+		// 正确时长 = 总时长 - 末曲起始偏移，据此就地修正并持久化。
+		if t := &tracks[i]; t.CueOffset > 0 && t.CueEnd <= t.CueOffset && t.Duration > t.CueOffset {
+			t.Duration = t.Duration - t.CueOffset
+			changed = true
+		}
+		needDur := tracks[i].Duration <= 0
+		needParams := tracks[i].SampleRate == 0 || tracks[i].Channels == 0 || tracks[i].Bitrate == 0
+		if !needDur && !needParams {
+			continue
+		}
+		if needDur {
+			nt := scanAudioFile(tracks[i].Path)
+			if nt.Duration > 0 {
+				tracks[i].Duration = nt.Duration
+				changed = true
+			}
+			// 也把同一文件探测到的音频参数一并补齐
+			if needParams {
+				if nt.SampleRate != 0 {
+					tracks[i].SampleRate = nt.SampleRate
+				}
+				if nt.Channels != 0 {
+					tracks[i].Channels = nt.Channels
+				}
+				if nt.Bitrate != 0 {
+					tracks[i].Bitrate = nt.Bitrate
+					changed = true
+				}
+			}
+		} else {
+			// 时长正确但参数缺失：仅补齐参数
+			var t Track
+			fillAudioParams(&t, tracks[i].Path)
+			if t.SampleRate != 0 {
+				tracks[i].SampleRate = t.SampleRate
+			}
+			if t.Channels != 0 {
+				tracks[i].Channels = t.Channels
+			}
+			if t.Bitrate != 0 {
+				tracks[i].Bitrate = t.Bitrate
+			}
+			changed = changed || t.SampleRate != 0 || t.Channels != 0 || t.Bitrate != 0
+		}
+	}
+	return changed
 }

@@ -977,7 +977,6 @@ function openProps() {
 function closeProps() { propsMask.classList.remove("open"); }
 ctxPropsBtn.addEventListener("click", openProps);
 document.getElementById("btnPropsClose").addEventListener("click", closeProps);
-document.getElementById("btnPropsDone").addEventListener("click", closeProps);
 propsMask.addEventListener("click", (e) => { if (e.target === propsMask) closeProps(); });
 document.addEventListener("click", (e) => {
   if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
