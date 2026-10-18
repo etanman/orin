@@ -56,8 +56,8 @@ func main() {
 		Title:         "Orin Player",
 		Width:         1180,
 		Height:        760,
-		MinWidth:      1180,
-		MinHeight:     760,
+		MinWidth:      1100,
+		MinHeight:     700,
 		Frameless:     true,
 		URL:           "/",
 		EnableFileDrop: true,
@@ -70,6 +70,13 @@ func main() {
 		StartState:       application.WindowStateNormal,
 	})
 	mainWin = win
+
+	// 应用上次保存的窗口尺寸档位（若用户在设置中选择过小/中/大）
+	if size := loadConfig().WindowSize; size != "" && size != defaultWindowSize {
+		if wh, ok := windowSizes[size]; ok {
+			win.SetSize(wh[0], wh[1])
+		}
+	}
 
 	// 接收系统级文件拖放，把文件路径转发给前端
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {

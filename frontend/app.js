@@ -41,6 +41,8 @@ const MID = {
   appMax: fnv32a("main.AppService.Maximize"),
   appClose: fnv32a("main.AppService.Close"),
   appVer: fnv32a("main.AppService.GetAppVersion"),
+  getWinSize: fnv32a("main.AppService.GetWindowSize"),
+  setWinSize: fnv32a("main.AppService.SetWindowSize"),
   open: fnv32a("main.LibraryService.OpenPaths"),
   scan: fnv32a("main.LibraryService.ScanFolder"),
   cover: fnv32a("main.LibraryService.GetCover"),
@@ -1251,6 +1253,8 @@ function openSettings() {
   document.getElementById("setVolVal").textContent = Math.round((currentVolume || 0.8) * 100);
   document.getElementById("setAutoPlay").dataset.on = autoPlay ? "1" : "0";
   document.getElementById("setAutoPlay").textContent = autoPlay ? "开" : "关";
+  // 窗口尺寸档位回显
+  Call.ByID(MID.getWinSize).then((size) => reflectWinSize(size || "medium"));
   settingsMask.classList.add("open");
 }
 function closeSettings() { settingsMask.classList.remove("open"); }
@@ -1268,6 +1272,19 @@ document.getElementById("setLeftWidth").addEventListener("input", function () {
   document.documentElement.style.setProperty("--left-w", currentLeftW + "%");
   localStorage.setItem("orin.leftW", currentLeftW);
   resizeWave();
+});
+// 窗口大小（界面尺寸）三档选择
+function reflectWinSize(size) {
+  document.querySelectorAll("#setWinSize .set-seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.size === size);
+  });
+}
+document.querySelectorAll("#setWinSize .set-seg-btn").forEach((btn) => {
+  btn.addEventListener("click", function () {
+    const size = this.dataset.size;
+    reflectWinSize(size);
+    Call.ByID(MID.setWinSize, size);
+  });
 });
 // 音量（同步到设置窗口）
 document.getElementById("setVolume").addEventListener("input", function () {

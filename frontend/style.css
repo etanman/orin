@@ -518,6 +518,14 @@ body.dragging .drop-hint { display: flex; }
   transition: all .2s;
 }
 .set-toggle[data-on="1"] { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
+.set-seg { flex: 2; display: flex; gap: 6px; justify-content: flex-start; }
+.set-seg-btn {
+  min-width: 44px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel2); color: var(--muted); cursor: pointer; font-size: 13px;
+  transition: all .2s;
+}
+.set-seg-btn:hover { color: var(--text); border-color: #555; }
+.set-seg-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; box-shadow: 0 0 12px var(--glow); }
 .modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 .set-done {
   padding: 9px 26px; border: none; border-radius: 10px; cursor: pointer;
