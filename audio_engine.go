@@ -26,6 +26,13 @@ type s16Reader struct {
 	blk int    // f32 中当前可读字节数
 	pos int    // f32 读取游标
 
+	// DSP 输出缓冲：EQ 处理 + 速度重采样（可选，nil 时直接透传 f32）
+	outF32    []float32 // 重采样输出缓冲
+	outBytes  []byte    // outF32 的字节视图，供 Read 拷贝
+	outBlk    int       // outBytes 中当前可读字节数
+	outPos    int       // outBytes 读取游标
+	dsp       *DSP      // 效果处理链（可为 nil）
+
 	remainingFrames atomic.Int64 // 剩余可输出样本帧（双声道）；<0 表示整曲无限制
 	producedFrames  atomic.Int64 // 已输出样本帧数，用于进度
 	eof             atomic.Bool  // 源已读完（Read 返回 io.EOF）
@@ -34,13 +41,19 @@ type s16Reader struct {
 }
 
 // newS16Reader 构造读取器。limitSec<0 表示整曲无限制；否则为 CUE 片段时长（秒）。
-func newS16Reader(dec *libav.Decoder, limitSec float64, sp *Spectrum) *s16Reader {
+// dsp 可为 nil，表示不做 EQ/速度处理。
+func newS16Reader(dec *libav.Decoder, limitSec float64, sp *Spectrum, dsp *DSP) *s16Reader {
 	block := 4096 * 2 * 2 // 4096 帧双声道 s16 -> 8192 字节
 	r := &s16Reader{
 		dec:      dec,
 		s16:      make([]byte, block),
 		f32:      make([]byte, block*2), // 每 s16 样本转 float32(4B)
 		spectrum: sp,
+		dsp:      dsp,
+	}
+	if dsp != nil {
+		r.outF32 = make([]float32, block)          // 每 s16 样本(2) -> 最多 1 个 float32
+		r.outBytes = unsafe.Slice((*byte)(unsafe.Pointer(&r.outF32[0])), len(r.outF32)*4)
 	}
 	if limitSec >= 0 {
 		r.remainingFrames.Store(int64(limitSec * engineSampleRate))
@@ -52,8 +65,14 @@ func newS16Reader(dec *libav.Decoder, limitSec float64, sp *Spectrum) *s16Reader
 
 // Read 填充 float32 LE 交错立体声。数据耗尽后返回 io.EOF。
 func (r *s16Reader) Read(p []byte) (int, error) {
-	// 先消费已转换缓冲
-	if r.blk > r.pos {
+	// 先消费已转换缓冲（若有 DSP，先读 outBytes，否则读 f32）
+	if r.dsp != nil {
+		if r.outBlk > r.outPos {
+			n := copy(p, r.outBytes[r.outPos:r.outBlk])
+			r.outPos += n
+			return n, nil
+		}
+	} else if r.blk > r.pos {
 		n := copy(p, r.f32[r.pos:r.blk])
 		r.pos += n
 		return n, nil
@@ -81,6 +100,22 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 			}
 			r.producedFrames.Add(int64(frames))
 			r.blk = c
+			r.pos = 0
+
+			if r.dsp != nil {
+				// 在 float32 域注入 DSP：EQ + 速度重采样
+				inF32 := unsafe.Slice((*float32)(unsafe.Pointer(&r.f32[0])), c/4)
+				outN := r.dsp.Process(inF32, r.outF32)
+				r.outBlk = outN * 4
+				r.outPos = 0
+				if r.outBlk > 0 {
+					n := copy(p, r.outBytes[:r.outBlk])
+					r.outPos += n
+					return n, nil
+				}
+				continue // 重采样输出为空（理论上不会），继续读下一块
+			}
+
 			r.pos = copy(p, r.f32[:c])
 			return r.pos, nil
 		}
@@ -114,6 +149,8 @@ type AudioEngine struct {
 
 	sp *Spectrum // 实时频谱（当前轨道）
 
+	dsp *DSP // 音频效果处理链（EQ + 速度）
+
 	volume float64 // 音量 0..1（受 e.mu 保护）
 
 	stopCh  chan struct{}
@@ -122,7 +159,7 @@ type AudioEngine struct {
 }
 
 func newAudioEngine(onEnd func()) *AudioEngine {
-	e := &AudioEngine{onEnd: onEnd, volume: 0.8}
+	e := &AudioEngine{onEnd: onEnd, volume: 0.8, dsp: newDSP()}
 	return e
 }
 
@@ -185,7 +222,8 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 		}
 		e.mu.Unlock()
 	}
-	src := newS16Reader(dec, limit, e.sp)
+	e.dsp.Reset() // 新轨道：清空滤波器与重采样状态
+	src := newS16Reader(dec, limit, e.sp, e.dsp)
 
 	e.mu.Lock()
 	e.dec = dec
@@ -324,12 +362,64 @@ func (e *AudioEngine) Seek(seconds float64) {
 	}
 	src.eof.Store(false)
 	src.blk, src.pos = 0, 0
+	src.outBlk, src.outPos = 0, 0
+	e.dsp.Reset() // Seek 后清空滤波器与重采样中间状态
 	src.producedFrames.Store(int64(seconds * engineSampleRate))
 	if limit >= 0 {
 		src.remainingFrames.Store(int64((limit - seconds) * engineSampleRate))
 	}
 	ply.Reset()
 	ply.Play()
+}
+
+// SetEQ 设置 10 段图形均衡器增益（dB，-12..+12），作用于当前及后续播放。
+func (e *AudioEngine) SetEQ(g [dspBandCount]float64) {
+	e.dsp.SetEQ(g)
+}
+
+// SetTone 设置三段 tone 均衡器增益（dB，-12..+12），旋钮独立调节。
+func (e *AudioEngine) SetTone(low, mid, high float64) {
+	e.dsp.SetTone(low, mid, high)
+}
+
+// SetSpeed 设置播放速度/倍率（0.5x..2.0x，变速不变调）。
+func (e *AudioEngine) SetSpeed(tempo float64) {
+	e.dsp.SetTempo(tempo)
+}
+
+// SetPitch 设置变调（半音，-12..+12，变调不变速）。
+func (e *AudioEngine) SetPitch(pitch int) {
+	e.dsp.SetPitch(pitch)
+}
+
+// EQ 返回当前 10 段图形 EQ 增益（dB）。
+func (e *AudioEngine) EQ() [dspBandCount]float64 {
+	return e.dsp.EQ()
+}
+
+// Tone 返回当前三段 tone 增益（dB）。
+func (e *AudioEngine) Tone() (lo, mo, hi float64) {
+	return e.dsp.Tone()
+}
+
+// SetEQMode 设置 EQ 模式开关：true=图形EQ生效（tone 失效），false=tone 生效（图形EQ失效）。
+func (e *AudioEngine) SetEQMode(on bool) {
+	e.dsp.SetEQMode(on)
+}
+
+// EQMode 返回当前 EQ 模式开关状态。
+func (e *AudioEngine) EQMode() bool {
+	return e.dsp.EQMode()
+}
+
+// Tempo 返回当前速度倍率。
+func (e *AudioEngine) Tempo() float64 {
+	return e.dsp.Tempo()
+}
+
+// Pitch 返回当前变调半音数。
+func (e *AudioEngine) Pitch() int {
+	return e.dsp.Pitch()
 }
 
 // SetVolume 设置音量（0..1）。

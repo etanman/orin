@@ -124,7 +124,7 @@ html, body {
   justify-content: center; text-align: center;
   background: rgba(22, 22, 28, .5); /* 半透明，透出下方封面色光斑 */
   border: 1px solid rgba(38, 38, 47, .55); /* 边框减淡，降低框感 */
-  border-radius: var(--radius); overflow: hidden;
+  border-radius: var(--radius);
   box-shadow: 0 20px 60px rgba(0,0,0,.4);
   padding: 24px 20px;
 }
@@ -164,10 +164,10 @@ body.playing .cover-hole { animation-duration: 0s; }
 .wave-canvas {
   position: absolute; z-index: 5;
   top: 100%;
-  left: 0; right: 0; height: 46px; margin-top: 8px;
+  left: 0; right: 0; height: 40px; margin-top: 4px;
 }
 
-.np-meta { margin-top: 46px; width: 100%; }
+.np-meta { margin-top: 72px; width: 100%; }
 .np-title { font-size: 26px; font-weight: 700; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 24px var(--glow); }
 .np-artist { font-size: 16px; color: var(--accent2); margin-top: 6px; }
 .np-album { font-size: 13px; color: var(--muted); margin-top: 4px; }
@@ -212,7 +212,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 #btnVol.active { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
 .vol-wrap { position: relative; display: flex; align-items: center; }
 .vol-pop {
-  position: absolute; right: 0; bottom: calc(100% + 10px);
+  position: absolute; right: -24px; bottom: calc(100% + 10px);
   display: none; align-items: center; gap: 8px;
   padding: 10px 12px; border-radius: 12px;
   background: var(--panel2); border: 1px solid var(--border);
@@ -226,7 +226,124 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   font-size: 15px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
 }
 .vol-pop .vol-btn:hover { background: #2a2a34; }
-.vol-pop .volume { flex: 1; }
+.vol-pop .volume { flex: 1; min-width: 0; }
+
+/* 音效调节按钮 + 弹出面板（均衡器预设 + 四旋钮）*/
+#btnFx { font-size: 15px; }
+#btnFx:before { content: "🎚️"; font-size: 15px; line-height: 1; filter: grayscale(1) brightness(1.1); opacity: .9; }
+#btnFx.active { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
+.fx-wrap { position: relative; display: flex; align-items: center; }
+.fx-pop {
+  position: absolute; left: 0; bottom: calc(100% + 10px);
+  display: none; flex-direction: column;
+  padding: 14px 16px 12px; border-radius: 12px;
+  background: var(--panel2); border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0,0,0,.55);
+  width: 360px; z-index: 500;
+}
+.fx-pop.open { display: flex; }
+.fx-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.fx-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.fx-close { width: 26px; height: 26px; border: none; background: transparent; color: var(--muted); font-size: 14px; border-radius: 6px; cursor: pointer; }
+.fx-close:hover { background: rgba(255,255,255,.1); color: var(--text); }
+
+/* EQ 模式开关 */
+.fx-eqswitch { display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
+.fx-eqswitch input { display: none; }
+.fx-eqswitch-label { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 1px; }
+.fx-eqswitch-track {
+  width: 36px; height: 20px; border-radius: 10px;
+  background: rgba(255,255,255,.12); border: 1px solid var(--border);
+  position: relative; transition: background .2s;
+}
+.fx-eqswitch-thumb {
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: #fff; transition: transform .2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,.4);
+}
+.fx-eqswitch input:checked + .fx-eqswitch-track { background: var(--accent); border-color: var(--accent); }
+.fx-eqswitch input:checked + .fx-eqswitch-track .fx-eqswitch-thumb { transform: translateX(16px); }
+
+/* EQ 开关控制下的置灰/禁用状态 */
+.fx-knob.disabled, .fx-knob.disabled .knob { opacity: .4; cursor: not-allowed; }
+.fx-knob.disabled .knob-ind, .fx-knob.disabled .knob-dot { background: #666; box-shadow: none; }
+.fx-knobs-off { opacity: .45; }
+.fx-fader.disabled, .fx-fader.disabled .fx-fader-inp { opacity: .4; }
+.fx-eq-off { opacity: .45; }
+.fx-preset-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.fx-preset-label { font-size: 13px; color: var(--muted); flex-shrink: 0; }
+.fx-preset {
+  flex: 1; padding: 6px 8px; border-radius: 8px;
+  background: var(--panel); border: 1px solid var(--border); color: var(--text);
+  font-size: 13px; cursor: pointer; outline: none;
+}
+.fx-preset:focus { border-color: var(--accent); }
+.fx-knobs { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.fx-knob { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 64px; }
+.knob {
+  --ang: -135deg;
+  width: 56px; height: 56px; border-radius: 50%;
+  position: relative; cursor: pointer; flex-shrink: 0;
+  background: radial-gradient(circle at 35% 30%, #3a3a46, #1c1c22 70%);
+  border: 1px solid #33333f; box-shadow: inset 0 -4px 10px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4);
+}
+.knob::before {
+  content: ""; position: absolute; inset: 6px; border-radius: 50%;
+  background: radial-gradient(circle, #2a2a34, #16161c);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.08);
+}
+.knob-ind {
+  position: absolute; left: 50%; top: 8px; width: 3px; height: 14px;
+  margin-left: -1.5px; border-radius: 2px; background: #fff;
+  transform-origin: 50% 20px; transform: rotate(var(--ang));
+  box-shadow: 0 0 5px rgba(255,255,255,.6);
+}
+.knob-dot {
+  position: absolute; left: 50%; top: 50%; width: 5px; height: 5px;
+  margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #fff;
+}
+
+/* 10 段图形 EQ 推子区 */
+.fx-eq {
+  display: flex; justify-content: space-between; align-items: flex-end;
+  height: 150px; margin-bottom: 12px; padding: 0 2px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(0,0,0,.18); overflow: hidden;
+}
+.fx-fader { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: 1; min-width: 0; }
+.fx-fader-track {
+  position: relative; width: 100%; height: 120px;
+  display: flex; align-items: center; justify-content: center;
+}
+/* 中间 0dB 参考线 */
+.fx-fader-track::after {
+  content: ""; position: absolute; left: 15%; right: 15%; top: 50%; height: 1px;
+  background: rgba(255,255,255,.16);
+}
+.fx-fader-fill {
+  position: absolute; left: 50%; width: 4px; margin-left: -2px;
+  bottom: 50%; height: 0; border-radius: 2px; background: var(--accent);
+  transition: height .03s linear;
+}
+/* 透明滑杆：仅接受交互，视觉由 fill 呈现；竖向(writing-mode)使上下拖动改变数值 */
+.fx-fader-inp {
+  -webkit-appearance: none; appearance: none;
+  position: absolute; inset: 0; margin: 0; padding: 0;
+  width: 100%; height: 100%; opacity: 0; cursor: ns-resize;
+  writing-mode: vertical-lr; direction: rtl;
+}
+.fx-fader-freq { font-size: 9.5px; color: var(--muted); user-select: none; }
+
+.fx-knobs { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.fx-knob { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 64px; }
+.knob-name { font-size: 11px; color: var(--muted); }
+.knob-val { font-size: 12px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.fx-foot { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.fx-reset {
+  padding: 5px 14px; border-radius: 8px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; transition: all .2s;
+}
+.fx-reset:hover { color: var(--text); background: rgba(255,255,255,.06); }
 
 /* ---------- 右侧 ---------- */
 .right-panel {

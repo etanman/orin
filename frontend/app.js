@@ -59,6 +59,11 @@ const MID = {
   seek: fnv32a("main.AudioService.Seek"),
   setVolume: fnv32a("main.AudioService.SetVolume"),
   getVolume: fnv32a("main.AudioService.GetVolume"),
+  setEQ: fnv32a("main.AudioService.SetEQ"),
+  setTone: fnv32a("main.AudioService.SetTone"),
+  setEQMode: fnv32a("main.AudioService.SetEQMode"),
+  setSpeed: fnv32a("main.AudioService.SetSpeed"),
+  setPitch: fnv32a("main.AudioService.SetPitch"),
 };
 
 // ===== 工具函数 =====
@@ -349,6 +354,227 @@ function stepVolume(d) {
 document.getElementById("volMinus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(-5); });
 document.getElementById("volPlus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(5); });
 
+// ===== 音效调节（均衡器 + 播放速度）=====
+// ===== 音效面板：10 段图形 EQ（推子）+ 高频/中频/低频/速度 旋钮 =====
+// EQ 频段（Hz）
+const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+// 图形 EQ 预设：{名称, eq:[10 段 dB], speed:百分比}
+// 参考常见播放器（foobar/winamp 等）的经典曲线
+const FX_PRESETS = [
+  { name: "（自定义）", eq: [0,0,0,0,0,0,0,0,0,0], speed: 100 },
+  { name: "普通", eq: [0,0,0,0,0,0,0,0,0,0], speed: 100 },
+  { name: "流行", eq: [-1,-1,0,1,2,1,1,0,-1,-1], speed: 100 },
+  { name: "摇滚", eq: [4,3,1,0,-1,0,1,2,3,4], speed: 100 },
+  { name: "爵士", eq: [3,2,1,1,0,-1,0,1,2,2], speed: 100 },
+  { name: "古典", eq: [4,3,1,-1,-2,-1,1,3,4,4], speed: 100 },
+  { name: "电子", eq: [5,3,2,1,0,0,1,3,4,5], speed: 100 },
+  { name: "重低音", eq: [8,6,4,3,1,0,-1,-2,-2,-3], speed: 100 },
+  { name: "人声增强", eq: [-3,-2,-1,2,4,4,1,1,2,2], speed: 100 },
+  { name: "超高音", eq: [-2,-2,-1,0,1,1,2,3,5,7], speed: 100 },
+  { name: "舞曲", eq: [6,5,3,1,0,-1,-1,1,3,4], speed: 100 },
+];
+
+// 填充预设下拉
+const presetSel = document.getElementById("fxPreset");
+FX_PRESETS.forEach((p, i) => {
+  const opt = document.createElement("option");
+  opt.value = i;
+  opt.textContent = p.name;
+  presetSel.appendChild(opt);
+});
+
+// 当前图形 EQ 增益（dB）
+let fxEQ = [0,0,0,0,0,0,0,0,0,0];
+// 旋钮（tone）状态：低/中/高(dB) + 速度 + 变调(半音)
+const TONE = { bass: 0, mid: 0, treble: 0, speed: 1.0, pitch: 0 };
+
+// ---- 渲染 10 段推子 ----
+const fxEqEl = document.getElementById("fxEq");
+const faderEls = [];
+EQ_BANDS.forEach((f, i) => {
+  const wrap = document.createElement("div");
+  wrap.className = "fx-fader";
+  wrap.innerHTML =
+    '<div class="fx-fader-track">' +
+    '  <div class="fx-fader-fill" data-stop="0"></div>' +
+    '  <input type="range" class="fx-fader-inp" min="-12" max="12" value="0" step="1" data-i="' + i + '" />' +
+    '</div>' +
+    '<div class="fx-fader-freq">' + (f >= 1000 ? (f / 1000) + "k" : f) + '</div>';
+  const inp = wrap.querySelector(".fx-fader-inp");
+  inp.addEventListener("input", () => onFader(i));
+  faderEls.push(inp);
+  fxEqEl.appendChild(wrap);
+});
+
+// 推子输入：更新 fxEQ 并发送后端
+function onFader(i) {
+  fxEQ[i] = parseFloat(faderEls[i].value);
+  stopFill(i, fxEQ[i]);
+  presetSel.value = "0"; // 手动 -> 自定义
+  applyEq();
+}
+
+// 更新单个推子的填充条位置（0 为中间）
+function stopFill(i, v) {
+  const track = faderEls[i].closest(".fx-fader-track");
+  const fill = track.querySelector(".fx-fader-fill");
+  const pct = Math.abs(v) / 24 * 100; // 0..100%（相对整条，中间 0 为 ±0% 半高度内）
+  if (v >= 0) {
+    fill.style.top = "auto";
+    fill.style.bottom = "50%";
+    fill.style.height = pct / 2 + "%";
+    fill.style.background = "var(--accent)";
+  } else {
+    fill.style.top = "50%";
+    fill.style.bottom = "auto";
+    fill.style.height = pct / 2 + "%";
+    fill.style.background = "#7a4a5c";
+  }
+}
+
+// ---- 旋钮：鼠标直接在旋钮上竖直拖动 ----
+const KNOB_RANGE = { bass: [-12, 12], mid: [-12, 12], treble: [-12, 12], speed: [0.5, 2.0], pitch: [-12, 12] };
+const KNOB_LABEL = { bass: "fxBassVal", mid: "fxMidVal", treble: "fxTrebleVal", speed: "fxSpeedVal", pitch: "fxPitchVal" };
+// 展示用角度映射（-135..+135）
+function setKnobAngle(band, v) {
+  const r = KNOB_RANGE[band];
+  const p = (v - r[0]) / (r[1] - r[0]);
+  const el = document.querySelector('.knob[data-band="' + band + '"]');
+  if (el) el.style.setProperty("--ang", (-135 + p * 270) + "deg");
+}
+// 更新旋钮数值显示 + 角度
+function refreshKnob(band) {
+  const v = TONE[band];
+  setKnobAngle(band, v);
+  if (band === "speed") {
+    document.getElementById(KNOB_LABEL[band]).textContent = v.toFixed(1) + "×";
+  } else {
+    document.getElementById(KNOB_LABEL[band]).textContent = (v > 0 ? "+" : "") + v;
+  }
+}
+
+// 把鼠标拖动（竖直）映射到数值
+document.querySelectorAll(".knob").forEach((knob) => {
+  const band = knob.dataset.band;
+  const r = KNOB_RANGE[band];
+  const pxPerUnit = band === "speed" ? 160 : 24; // 速度 1.0 满程约 160px；EQ 满程 24dB 约 576px
+  let dragging = false, startY = 0, startVal = 0;
+  knob.addEventListener("pointerdown", (e) => {
+    if (knob.closest(".fx-knob")?.classList.contains("disabled")) return; // EQ开时音调钮禁用
+    e.preventDefault();
+    knob.setPointerCapture(e.pointerId);
+    dragging = true;
+    startY = e.clientY;
+    startVal = TONE[band];
+  });
+  knob.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const delta = (startY - e.clientY) / pxPerUnit;
+    let v = startVal + delta;
+    if (band === "speed") {
+      v = Math.round(v * 20) / 20; // 0.05 步进
+      v = Math.max(r[0], Math.min(r[1], v));
+      TONE.speed = v;
+      presetSel.value = "0";
+      applySpeed();
+    } else if (band === "pitch") {
+      v = Math.round(v); // 1 半音 = 1 步进
+      v = Math.max(r[0], Math.min(r[1], v));
+      TONE.pitch = v;
+      applyPitch();
+    } else {
+      v = Math.round(v);
+      v = Math.max(r[0], Math.min(r[1], v));
+      TONE[band] = v;
+      applyTone();
+    }
+    refreshKnob(band);
+  });
+  knob.addEventListener("pointerup", (e) => { dragging = false; });
+  knob.addEventListener("pointercancel", (e) => { dragging = false; });
+});
+
+// ---- EQ 模式开关：开=图形EQ生效（音调钮置灰禁用）；关=音调钮生效（图形EQ不生效）----
+const eqModeToggle = document.getElementById("btnEQMode");
+const fxKnobsEl = document.querySelector(".fx-knobs");
+function applyEQMode() {
+  const on = eqModeToggle.checked;
+  Call.ByID(MID.setEQMode, on);
+  // 音调钮：EQ开时置灰禁用
+  document.querySelectorAll(".fx-knob").forEach((k) => k.classList.toggle("disabled", on));
+  // 图形EQ推子：EQ关时置灰禁用
+  document.querySelectorAll(".fx-fader").forEach((f) => f.classList.toggle("disabled", !on));
+  fxEqEl.classList.toggle("fx-eq-off", !on);
+  fxKnobsEl.classList.toggle("fx-knobs-off", on);
+}
+eqModeToggle.addEventListener("change", applyEQMode);
+
+// ---- 发送到后端 ----
+function applyEq() {
+  Call.ByID(MID.setEQ,
+    fxEQ[0], fxEQ[1], fxEQ[2], fxEQ[3], fxEQ[4],
+    fxEQ[5], fxEQ[6], fxEQ[7], fxEQ[8], fxEQ[9]);
+}
+function applyTone() {
+  Call.ByID(MID.setTone, TONE.bass, TONE.mid, TONE.treble);
+}
+function applySpeed() {
+  Call.ByID(MID.setSpeed, TONE.speed);
+}
+function applyPitch() {
+  Call.ByID(MID.setPitch, TONE.pitch);
+}
+
+// ---- 预设选择：只影响图形 EQ + 速度，旋钮(tone)独立不变 ----
+presetSel.addEventListener("change", () => {
+  const p = FX_PRESETS[parseInt(presetSel.value, 10)];
+  if (!p) return;
+  fxEQ = p.eq.slice();
+  faderEls.forEach((inp, i) => {
+    inp.value = fxEQ[i];
+    stopFill(i, fxEQ[i]);
+  });
+  if (p.speed !== undefined) {
+    TONE.speed = p.speed / 100;
+    refreshKnob("speed");
+    applySpeed();
+  }
+  applyEq();
+});
+
+// ---- 重置：回到“普通”预设 ----
+document.getElementById("btnFxReset").addEventListener("click", (e) => {
+  e.stopPropagation();
+  presetSel.value = "1"; // 普通
+  presetSel.dispatchEvent(new Event("change"));
+});
+
+// ---- 音效按钮：弹出/收起面板 ----
+const btnFx = document.getElementById("btnFx");
+const fxPop = document.getElementById("fxPop");
+btnFx.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const open = fxPop.classList.toggle("open");
+  btnFx.classList.toggle("active", open);
+  if (open) {
+    ["bass", "mid", "treble", "speed", "pitch"].forEach(refreshKnob);
+  }
+});
+document.getElementById("btnFxClose").addEventListener("click", (e) => {
+  e.stopPropagation();
+  fxPop.classList.remove("open");
+  btnFx.classList.remove("active");
+});
+document.addEventListener("click", (e) => {
+  if (!fxPop.contains(e.target) && e.target !== btnFx) {
+    fxPop.classList.remove("open");
+    btnFx.classList.remove("active");
+  }
+});
+// 初始化推子填充与旋钮角度
+faderEls.forEach((inp, i) => stopFill(i, fxEQ[i]));
+["bass", "mid", "treble", "speed"].forEach(refreshKnob);
 // ===== 后端事件回推 =====
 // playback-state：Go 播放引擎每 ~200ms 回推 {playing,pos,dur}（pos/dur 相对片段起点）。
 // playback-ended：整曲或 CUE 片段播完，前端据此跳下一首 / 循环。

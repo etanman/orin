@@ -86,3 +86,34 @@ func (s *AudioService) SetVolume(v float64) {
 func (s *AudioService) GetVolume() float64 {
 	return audioEngine.Volume()
 }
+
+// SetEQ 设置 10 段图形均衡器增益（dB，-12..+12）。
+func (s *AudioService) SetEQ(g0, g1, g2, g3, g4, g5, g6, g7, g8, g9 float64) {
+	g := [dspBandCount]float64{g0, g1, g2, g3, g4, g5, g6, g7, g8, g9}
+	audioEngine.SetEQ(g)
+}
+
+// SetTone 设置三段 tone 均衡器增益（dB，-12..+12），旋钮独立调节。
+func (s *AudioService) SetTone(low, mid, high float64) {
+	audioEngine.SetTone(low, mid, high)
+}
+
+// SetEQMode 设置 EQ 模式开关（true=图形EQ生效，tone 失效；false=反之）。
+func (s *AudioService) SetEQMode(on bool) {
+	audioEngine.SetEQMode(on)
+}
+
+// EQMode 返回当前 EQ 模式开关状态。
+func (s *AudioService) EQMode() bool {
+	return audioEngine.EQMode()
+}
+
+// SetSpeed 设置播放速度（0.5x..2.0x，变速不变调）。
+func (s *AudioService) SetSpeed(speed float64) {
+	audioEngine.SetSpeed(speed)
+}
+
+// SetPitch 设置变调（半音，-12..+12，变调不变速）。
+func (s *AudioService) SetPitch(pitch int) {
+	audioEngine.SetPitch(pitch)
+}
