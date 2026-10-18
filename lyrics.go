@@ -119,6 +119,84 @@ func lookupLibraryLyrics(artist, title string) LyricsResult {
 	return LyricsResult{Source: "none"}
 }
 
+// SaveLyricsToLibrary writes the given lyric lines (restored to LRC format)
+// into the program's "lyrics" subdirectory as "<artist> - <title>.lrc".
+// Returns the absolute saved path, or an error message on failure.
+func (s *LyricsService) SaveLyricsToLibrary(artist, title string, lines []LyricLine) string {
+	if len(lines) == 0 {
+		return "没有可保存的歌词"
+	}
+	dir := programLyricsDir()
+	if dir == "" {
+		return "无法确定程序目录"
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "创建 lyrics 目录失败：" + err.Error()
+	}
+	var b strings.Builder
+	for _, l := range lines {
+		b.WriteString(formatLRCStamp(l.Time))
+		b.WriteByte(' ')
+		b.WriteString(l.Text)
+		b.WriteByte('\n')
+	}
+	name := sanitizeFilename(artist, title) + ".lrc"
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		return "写入歌词文件失败：" + err.Error()
+	}
+	return path
+}
+
+// formatLRCStamp renders a time in milliseconds as "[mm:ss.xx]".
+func formatLRCStamp(ms int64) string {
+	if ms < 0 {
+		ms = 0
+	}
+	m := ms / 60000
+	s := (ms % 60000) / 1000
+	cs := (ms % 1000) / 10
+	return "[" + itoa(int(m)) + ":" + pad2(int(s)) + "." + pad2(int(cs)) + "]"
+}
+
+func pad2(n int) string {
+	if n < 10 {
+		return "0" + itoa(n)
+	}
+	return itoa(n)
+}
+
+// sanitizeFilename builds a safe "<artist> - <title>" filename, stripping
+// characters that are illegal on the target filesystem.
+func sanitizeFilename(artist, title string) string {
+	aa := strings.TrimSpace(stripIllegal(artist))
+	tt := strings.TrimSpace(stripIllegal(title))
+	if aa == "" && tt == "" {
+		return "lyrics"
+	}
+	if aa == "" {
+		return tt
+	}
+	if tt == "" {
+		return aa
+	}
+	return aa + " - " + tt
+}
+
+func stripIllegal(s string) string {
+	r := []rune(s)
+	var b strings.Builder
+	for _, c := range r {
+		switch c {
+		case '\\', '/', ':', '*', '?', '"', '<', '>', '|', '\n', '\r', '\t':
+			b.WriteRune('_')
+		default:
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
 // readEmbeddedLyrics reads lyrics embedded in the audio file metadata.
 func readEmbeddedLyrics(audioPath string) LyricsResult {
 	f, err := os.Open(audioPath)

@@ -11,6 +11,7 @@ let ambientEpoch = 0;   // 每次生成背景自增，让同一封面每次播�
 let ctxMenuEl, ctxRemoveBtn, ctxRevealBtn, ctxPropsBtn, ctxPlayNextBtn, ctxSetPlayingBtn;
 let lyrics = [];        // [{time ms, text}]
 let lyricsSource = "";
+let lyricTrack = null;  // 当前歌词对应的曲目（用于下载到本地）
 let playMode = "off";   // off | all | one | shuffle（随机也是循环的一种，合并为一个按钮）
 let autoPlay = false;   // 添加 / 打开后是否自动播放
 let pendingInsertIdx = -1; // 外部文件拖到列表某位置时记录的插入点（-1=追加到末尾）
@@ -52,6 +53,7 @@ const MID = {
   saveLib: fnv32a("main.LibraryService.SaveLibrary"),
   loadLib: fnv32a("main.LibraryService.LoadLibrary"),
   lyrics: fnv32a("main.LyricsService.GetLyrics"),
+  saveLyrics: fnv32a("main.LyricsService.SaveLyricsToLibrary"),
   // 播放引擎（Go 后端 oto 直送声卡）
   play: fnv32a("main.AudioService.Play"),
   pause: fnv32a("main.AudioService.Pause"),
@@ -857,6 +859,7 @@ async function loadLyricsFor(t) {
     const res = await Call.ByID(MID.lyrics, t.artist || "", t.title || "", t.lyricPath || "", t.path || "");
     lyrics = res.lines || [];
     lyricsSource = res.source || "none";
+    lyricTrack = t;
     if (lyrics.length === 0) {
       box.innerHTML = '<div class="lyric-empty">暂无歌词</div>';
       meta.textContent = "未找到歌词（" + (t.title || "") + "）";
@@ -1159,6 +1162,47 @@ function openCtxMenu(e, idx) {
 }
 function closeCtxMenu() { if (ctxMenuEl) ctxMenuEl.classList.add("hidden"); ctxTarget = -1; }
 
+// ===== 歌词右键菜单 =====
+const lyrMenuEl = document.getElementById("lyrMenu");
+const lyrSaveBtn = document.getElementById("lyrSave");
+const lyricsPanel = document.getElementById("panel-lyrics");
+
+function openLyrMenu(e) {
+  if (lyrics.length === 0) return;
+  lyrMenuEl.classList.remove("hidden");
+  const mw = lyrMenuEl.offsetWidth, mh = lyrMenuEl.offsetHeight;
+  let x = e.clientX, y = e.clientY;
+  if (x + mw > window.innerWidth - 8) x = window.innerWidth - mw - 8;
+  if (y + mh > window.innerHeight - 8) y = window.innerHeight - mh - 8;
+  lyrMenuEl.style.left = x + "px";
+  lyrMenuEl.style.top = y + "px";
+}
+function closeLyrMenu() { if (lyrMenuEl) lyrMenuEl.classList.add("hidden"); }
+
+lyricsPanel.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  e.stopPropagation(); // 阻止全局 handler 关闭我们刚打开的歌词菜单
+  closeCtxMenu();
+  openLyrMenu(e);
+});
+
+lyrSaveBtn.addEventListener("click", async () => {
+  const { artist = "", title = "" } = lyricTrack || {};
+  closeLyrMenu();
+  const res = await Call.ByID(MID.saveLyrics, artist || "", title || "", lyrics);
+  // res 为绝对路径字符串（成功）或错误消息（以“失败”等中文提示开头）
+  if (res && typeof res === "string" && !/失败|没有|无法/.test(res)) {
+    if (typeof notify === "function") notify("歌词已保存到本地\n" + res);
+    else alert("歌词已保存到本地\n" + res);
+    // 已写入本地库，重新加载以便来源标签更新为“本地歌词库”
+    const t = lyricTrack;
+    if (t) loadLyricsFor(t);
+  } else {
+    if (typeof notify === "function") notify(res || "保存失败");
+    else alert(res || "保存失败");
+  }
+});
+
 function removeTrack() {
   const i = ctxTarget;
   closeCtxMenu();
@@ -1272,13 +1316,15 @@ ctxPropsBtn.addEventListener("click", openProps);
 document.getElementById("btnPropsClose").addEventListener("click", closeProps);
 propsMask.addEventListener("click", (e) => { if (e.target === propsMask) closeProps(); });
 document.addEventListener("click", (e) => {
+  if (lyrMenuEl && !lyrMenuEl.contains(e.target)) closeLyrMenu();
   if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
 });
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault(); // 阻止浏览器原生右键菜单（列表行已在行级处理器 stopPropagation 并打开自定义菜单）
   closeCtxMenu();
+  closeLyrMenu();
 });
-window.addEventListener("blur", closeCtxMenu);
+window.addEventListener("blur", () => { closeCtxMenu(); closeLyrMenu(); });
 
 // ===== 设置窗口（模态） =====
 const settingsMask = document.getElementById("settingsMask");
