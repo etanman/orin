@@ -398,6 +398,7 @@ EQ_BANDS.forEach((f, i) => {
   wrap.innerHTML =
     '<div class="fx-fader-track">' +
     '  <div class="fx-fader-fill" data-stop="0"></div>' +
+    '  <div class="fx-fader-knob"></div>' +
     '  <input type="range" class="fx-fader-inp" min="-12" max="12" value="0" step="1" data-i="' + i + '" />' +
     '</div>' +
     '<div class="fx-fader-freq">' + (f >= 1000 ? (f / 1000) + "k" : f) + '</div>';
@@ -415,21 +416,24 @@ function onFader(i) {
   applyEq();
 }
 
-// 更新单个推子的填充条位置（0 为中间）
+// 更新单个推子的填充条位置（0 为中间），并移动滑块圆点到当前值
 function stopFill(i, v) {
   const track = faderEls[i].closest(".fx-fader-track");
   const fill = track.querySelector(".fx-fader-fill");
+  const knob = track.querySelector(".fx-fader-knob");
   const pct = Math.abs(v) / 24 * 100; // 0..100%（相对整条，中间 0 为 ±0% 半高度内）
   if (v >= 0) {
     fill.style.top = "auto";
     fill.style.bottom = "50%";
     fill.style.height = pct / 2 + "%";
     fill.style.background = "var(--accent)";
+    knob.style.top = "calc(" + (100 - pct / 2) + "% - 7px)";
   } else {
     fill.style.top = "50%";
     fill.style.bottom = "auto";
     fill.style.height = pct / 2 + "%";
     fill.style.background = "#7a4a5c";
+    knob.style.top = "calc(" + (50 + pct / 2) + "% - 7px)";
   }
 }
 

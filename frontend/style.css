@@ -266,7 +266,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 
 /* EQ 开关控制下的置灰/禁用状态 */
 .fx-knob.disabled, .fx-knob.disabled .knob { opacity: .4; cursor: not-allowed; }
-.fx-knob.disabled .knob-ind, .fx-knob.disabled .knob-dot { background: #666; box-shadow: none; }
+.fx-knob.disabled .knob-ind { background: #666; box-shadow: none; }
 .fx-knobs-off { opacity: .45; }
 .fx-fader.disabled, .fx-fader.disabled .fx-fader-inp { opacity: .4; }
 .fx-eq-off { opacity: .45; }
@@ -298,34 +298,44 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   transform-origin: 50% 20px; transform: rotate(var(--ang));
   box-shadow: 0 0 5px rgba(255,255,255,.6);
 }
-.knob-dot {
-  position: absolute; left: 50%; top: 50%; width: 5px; height: 5px;
-  margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #fff;
-}
 
 /* 10 段图形 EQ 推子区 */
 .fx-eq {
   display: flex; justify-content: space-between; align-items: flex-end;
-  height: 150px; margin-bottom: 12px; padding: 0 2px;
+  height: 160px; margin-bottom: 12px; padding: 0 4px;
   border: 1px solid var(--border); border-radius: 10px;
   background: rgba(0,0,0,.18); overflow: hidden;
 }
 .fx-fader { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: 1; min-width: 0; }
 .fx-fader-track {
-  position: relative; width: 100%; height: 120px;
+  position: relative; width: 100%; height: 130px;
   display: flex; align-items: center; justify-content: center;
 }
 /* 中间 0dB 参考线 */
 .fx-fader-track::after {
-  content: ""; position: absolute; left: 15%; right: 15%; top: 50%; height: 1px;
-  background: rgba(255,255,255,.16);
+  content: ""; position: absolute; left: 20%; right: 20%; top: 50%; height: 1px;
+  background: rgba(255,255,255,.22);
+}
+/* 贯穿滑轨（浅色细线），让滑动区域可见 */
+.fx-fader-track::before {
+  content: ""; position: absolute; left: 50%; top: 12%; bottom: 12%; width: 3px;
+  margin-left: -1.5px; border-radius: 2px;
+  background: linear-gradient(rgba(255,255,255,.05), rgba(255,255,255,.18) 50%, rgba(255,255,255,.05));
 }
 .fx-fader-fill {
-  position: absolute; left: 50%; width: 4px; margin-left: -2px;
-  bottom: 50%; height: 0; border-radius: 2px; background: var(--accent);
+  position: absolute; left: 50%; width: 5px; margin-left: -2.5px;
+  bottom: 50%; height: 0; border-radius: 3px; background: var(--accent);
+  box-shadow: 0 0 6px var(--glow, rgba(255,255,255,.2));
   transition: height .03s linear;
 }
-/* 透明滑杆：仅接受交互，视觉由 fill 呈现；竖向(writing-mode)使上下拖动改变数值 */
+/* 滑块圆点：显示当前 EQ 值位置 */
+.fx-fader-knob {
+  position: absolute; left: 50%; width: 14px; height: 14px; margin-left: -7px; top: calc(50% - 7px);
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.5), 0 0 6px rgba(255,255,255,.4);
+  transition: top .03s linear;
+}
+/* 透明滑杆：仅接受交互，视觉由 fill/滑块呈现；竖向(writing-mode)使上下拖动改变数值 */
 .fx-fader-inp {
   -webkit-appearance: none; appearance: none;
   position: absolute; inset: 0; margin: 0; padding: 0;
