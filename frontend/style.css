@@ -184,8 +184,9 @@ body.playing .cover-hole { animation-duration: 0s; }
   display: flex; align-items: center; justify-content: center; transition: all .2s;
 }
 .cbtn:hover { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
-.cbtn-big { width: 64px; height: 64px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; box-shadow: 0 8px 30px var(--glow); }
+.cbtn-big { width: 64px; height: 64px; background: var(--panel2); border: 1px solid var(--border); box-shadow: none; }
 .cbtn-big:hover { transform: scale(1.06); }
+body.playing .cbtn-big { background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; box-shadow: 0 8px 30px var(--glow); }
 .cbtn:before, .cbtn:after { content: ""; display: block; }
 #btnPrev:before { width: 3px; height: 12px; background: currentColor; margin-right: 4px; }
 #btnPrev:after { width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-right: 9px solid currentColor; }
@@ -295,7 +296,8 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 }
 .track-group .g-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .track-group .g-meta { display: flex; flex-direction: column; overflow: hidden; }
-.track-group .g-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-group .g-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.track-group.g-playing .g-title { color: var(--accent2); }
 .track-group .g-sub { font-size: 11px; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track-group .g-count {
   margin-left: auto; flex-shrink: 0;

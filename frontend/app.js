@@ -23,6 +23,7 @@ function randomIndex(exclude) {
 }
 let audio = document.getElementById("audio");
 let playing = false;         // 播放引擎是否正在播放（由 playback-state 事件驱动）
+let stopped = false;         // 是否处于“停止”状态（停止后播放器已被释放，需重新 Play 才能继续）
 let currentVolume = 0.8;     // 最后设置的音量（0..1，本地缓存）
 
 // ===== Wails 绑定 ID 计算（fnv32a，与 Go hash/fnv 一致）=====
@@ -262,11 +263,11 @@ function drawWave(t) {
 // ===== 播放控制 =====
 function playIndex(i) {
   if (i < 0 || i >= tracks.length) return;
+  stopped = false;        // 开始新播放，清除停止状态
   current = i;
   selected = i;
   const t = tracks[i];
   renderNowPlaying();
-  document.body.classList.remove("playing");
   // 即将加载新曲，先归零进度显示
   document.getElementById("curTime").textContent = "0:00";
   document.getElementById("totTime").textContent = "0:00";
@@ -281,11 +282,12 @@ function playIndex(i) {
   });
   loadCover(t);
   loadLyricsFor(t);
-  renderQueue();
+  updatePlayingMarks(); // 只刷新正在播放/选中标记，不重建列表，避免闪烁
 }
 
 function togglePlay() {
   if (current < 0) { if (tracks.length) playIndex(0); return; }
+  if (stopped) { stopped = false; playIndex(current); return; } // 停止后需重新加载播放
   Call.ByID(MID.toggle);
 }
 function next(auto = false) {
@@ -362,7 +364,23 @@ function renderNowPlaying() {
 function selectTrack(i) {
   if (i < 0 || i >= tracks.length) return;
   selected = i;
-  renderQueue();
+  updatePlayingMarks(); // 仅移动高亮，不重建列表，避免闪烁
+}
+
+// 轻量更新“正在播放/选中”标记：只改现有行的高亮与分组 g-playing，
+// 不重建整个列表 DOM（结构未变时可避免双击/单击播放时的闪烁）。
+function updatePlayingMarks() {
+  const playingAlbum = (current >= 0 && tracks[current] && (tracks[current].album || "").trim()) || "";
+  queueEl.querySelectorAll(".track").forEach((row) => {
+    const isSel = row.dataset.idx !== undefined && Number(row.dataset.idx) === selected;
+    row.classList.toggle("playing", isSel);
+    const thumb = row.querySelector(".track-thumb");
+    if (thumb) thumb.classList.toggle("playing", isSel);
+  });
+  queueEl.querySelectorAll(".track-group").forEach((g) => {
+    const key = (g.dataset.album || "").trim();
+    g.classList.toggle("g-playing", key === playingAlbum);
+  });
 }
 
 const queueEl = document.getElementById("queue");
@@ -454,6 +472,8 @@ function renderQueue() {
   let groupCoverEl = null;
   let grpCountEl = null;   // 当前组数量显示元素
   let grpCount = 0;        // 当前组曲目计数
+  // 当前正在播放的曲目所属专辑（停止/未播放时为 ""）
+  const playingAlbum = (current >= 0 && tracks[current] && (tracks[current].album || "").trim()) || "";
   for (let k = 0; k < viewTracks.length; k++) {
     const { t, i } = viewTracks[k];
     const grpKey = (t.album || "").trim();
@@ -466,7 +486,7 @@ function renderQueue() {
       lastArtist = (t.albumArtist || t.artist || "").trim();
       grpCount = 0;
       groupCoverEl = document.createElement("div");
-      groupCoverEl.className = "track-group" + (grpCollapsed ? " collapsed" : "");
+      groupCoverEl.className = "track-group" + (grpCollapsed ? " collapsed" : "") + (grpKey === playingAlbum && !grpCollapsed ? " g-playing" : "");
       groupCoverEl.dataset.album = grpKey;
       groupCoverEl.innerHTML =
         '<div class="g-thumb"></div>' +
@@ -649,6 +669,7 @@ document.getElementById("btnStop").addEventListener("click", stopPlayback);
 function stopPlayback() {
   Call.ByID(MID.stop);
   playing = false;
+  stopped = true;                    // 播放器已释放，后续需重新 Play
   document.body.classList.remove("playing");
   document.getElementById("btnStop").classList.add("active");
   document.getElementById("curTime").textContent = "0:00";
