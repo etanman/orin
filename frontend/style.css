@@ -10,6 +10,8 @@
   --border: #26262f;
   --radius: 16px;
   --glow: rgba(255, 255, 255, 0.28);
+  /* 以动态主题色(accent)为背景的控件上的文字对比色：亮色背景用深字、暗色背景用白字 */
+  --on-accent: 20, 20, 26;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -24,7 +26,13 @@ html, body {
   -webkit-user-select: none;
 }
 /* 界面整体缩放（设置里的小/中/大）：缩放图片、字体、控件、间距等一切元素 */
-body { zoom: var(--ui-scale, 1); }
+/* body 作为纵向 flex 容器：titlebar 固定高，.app 用 flex:1 填满剩余，
+   高度由容器层级计算（不依赖 vh），保证 zoom 缩放时左栏/右栏始终精确填满窗口，不会溢出 */
+body {
+  display: flex;
+  flex-direction: column;
+  zoom: var(--ui-scale, 1);
+}
 
 /* 动态环境光背景 */
 .ambient-bg {
@@ -86,7 +94,8 @@ body { zoom: var(--ui-scale, 1); }
   border-radius: 8px; cursor: pointer; text-align: left; transition: background .15s;
 }
 .menu-item:hover { background: rgba(255,255,255,.08); }
-.menu-item .mi-ico { width: 18px; text-align: center; font-size: 15px; }
+.menu-item .mi-ico { width: 18px; display: inline-flex; align-items: center; justify-content: center; }
+.menu-item .mi-svg { width: 16px; height: 16px; color: var(--text); }
 .menu-item .mi-kbd { margin-left: auto; font-size: 11px; color: var(--muted); }
 .menu-sep { height: 1px; background: var(--border); margin: 5px 8px; }
 .tb-controls { display: flex; gap: 2px; -webkit-app-region: no-drag; app-region: no-drag; }
@@ -114,7 +123,8 @@ body { zoom: var(--ui-scale, 1); }
   z-index: 1;
   display: grid;
   grid-template-columns: minmax(320px, var(--left-w, 40%)) 1fr;
-  height: calc(100vh - 48px);
+  flex: 1;
+  min-height: 0;
   gap: 18px;
   padding: 18px 22px;
   transition: grid-template-columns .3s ease;
@@ -200,17 +210,18 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 /* 停止按钮：实心方块 */
 #btnStop:before { width: 14px; height: 14px; border-radius: 3px; background: currentColor; }
 #btnStop.active { color: rgba(var(--accent), 1); box-shadow: 0 0 16px var(--glow); }
+/* 通用按钮线条图标（镂空描边，无背景色，跟随文字颜色） */
+.btn-ic { width: 20px; height: 20px; flex-shrink: 0; }
+
 /* 播放模式按钮（循环 + 随机合并，随机也是循环的一种）*/
-#btnLoop { font-size: 15px; }
-#btnLoop:before { font-size: 15px; }
-#btnLoop[data-mode="off"]:before { content: "➡️"; filter: grayscale(1); opacity: .5; }      /* 顺序播放（未激活） */
-#btnLoop[data-mode="all"]:before { content: "🔁"; filter: none; opacity: 1; }              /* 列表循环 */
-#btnLoop[data-mode="one"]:before { content: "1️⃣"; }                                        /* 单曲循环 */
-#btnLoop[data-mode="shuffle"]:before { content: "🔀"; filter: none; opacity: 1; }          /* 随机播放 */
+#btnLoop .btn-ic { display: none; }
+#btnLoop[data-mode="off"] .ic-off { display: block; opacity: .55; }     /* 顺序播放（未激活） */
+#btnLoop[data-mode="all"] .ic-all { display: block; }                  /* 列表循环 */
+#btnLoop[data-mode="one"] .ic-one { display: block; }                  /* 单曲循环 */
+#btnLoop[data-mode="shuffle"] .ic-shuffle { display: block; }          /* 随机播放 */
 
 /* 音量按钮 + 弹出调节条（Windows 媒体播放器风格：按钮在播放键一排，点击弹出） */
-#btnVol { font-size: 15px; }
-#btnVol:before { content: "🔊"; font-size: 16px; line-height: 1; filter: grayscale(1) brightness(1.1); opacity: .9; }
+#btnVol .btn-ic { width: 22px; height: 22px; color: #fff; opacity: .92; }
 #btnVol.active { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
 .vol-wrap { position: relative; display: flex; align-items: center; }
 .vol-pop {
@@ -231,9 +242,9 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 .vol-pop .volume { flex: 1; min-width: 0; }
 
 /* 音效调节按钮 + 弹出面板（均衡器预设 + 四旋钮）*/
-#btnFx { font-size: 15px; }
-#btnFx:before { content: "🎚️"; font-size: 15px; line-height: 1; filter: grayscale(1) brightness(1.1); opacity: .9; }
+#btnFx .btn-ic { display: block; opacity: .9; }
 #btnFx.active { background: #2a2a34; box-shadow: 0 0 18px var(--glow); }
+#btnFx.active .btn-ic { opacity: 1; }
 .fx-wrap { position: relative; display: flex; align-items: center; }
 .fx-pop {
   position: absolute; left: 0; bottom: calc(100% + 10px);
@@ -412,7 +423,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   width: 30px; height: 30px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
 }
-/* 播放标识：未播放 = 空心浅灰三角；正在播放 = 实心亮色三角 */
+/* 播放标识：未播放/仅选中 = 空心浅灰三角；正在播放的这首歌 = 实心亮色三角 */
 .track-thumb::before {
   content: "▷"; /* 空心 */
   color: #a0a0ac;
@@ -420,7 +431,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   line-height: 1;
   opacity: .55;
 }
-.track-thumb.playing::before {
+body.playing .track-thumb.now::before {
   content: "▶"; /* 实心 */
   color: var(--accent2);
   opacity: 1;
@@ -437,11 +448,21 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--accent2);
 }
 .track-group .g-thumb {
+  position: relative;
   width: 48px; height: 48px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
   background: linear-gradient(135deg, rgba(var(--accent),.4), rgba(var(--accent2),.3));
   outline: 1px solid rgba(var(--accent),.25);
 }
-.track-group .g-thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* 无封面时显示浅色音乐高音谱号作装饰（内联 SVG 矢量，跨平台离线渲染一致）；
+   有封面时由下方的 img 覆盖。谱号来源：SVG Repo (CC0) */
+.track-group .g-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='105 0 320 435'><path fill='rgba(255,255,255,0.33)' d='M289.859,218.165c-12.238-12.083-28.92-18.736-46.975-18.736c-0.739,0-1.469,0.011-2.191,0.034c-4.751-18.989-9.194-34.531-12.219-44.64c-1.258-4.203-2.437-8.269-3.54-12.192c13.877-15.22,26.345-29.841,33.266-44.593c19.623-41.823,10.708-66.709,3.647-77.821C253.684,7.369,240.237,0,224.955,0c-13.893,0-25.356,5.533-33.149,16c-15.284,20.528-15.407,58.521-0.127,118.479c-29.22,31.773-60.724,67.762-60.724,112.562c0,47.333,25.917,70.548,47.66,81.688c22.534,11.546,45.015,12.242,45.961,12.266l0.379,0.005c3.073,0,6.112-0.127,9.109-0.378l0.103,1.491c1.335,19.236,2.489,35.849,0.003,50.352c-2.37,13.822-11.714,18.001-19.006,17.382c-3.07-0.261-10.21-1.744-10.21-9.848h-30c0,21.169,15.841,37.883,37.666,39.74c1.33,0.113,2.656,0.17,3.98,0.17c10.054-0.001,19.84-3.24,27.914-9.306c10.179-7.647,16.827-19.082,19.225-33.069c3.095-18.055,1.826-36.334,0.356-57.5l-0.317-4.583c-0.043-0.64-0.088-1.279-0.135-1.919c6.901-2.901,13.235-6.612,18.807-11.07c17.339-13.872,26.504-33.742,26.504-57.463C308.955,246.956,302.173,230.323,289.859,218.165zM215.868,33.916c1.515-2.034,3.663-3.916,9.086-3.916c3.451,0,8.261,1.094,11.573,6.307c2.361,3.716,8.945,18.232-5.486,48.989c-3.165,6.746-8.459,14.108-14.908,21.894C205.458,56.316,211.865,39.292,215.868,33.916zM225.237,311c-1.764-0.087-18.08-1.109-33.732-9.38c-20.557-10.862-30.55-28.715-30.55-54.579c0-27.928,19.13-54.306,40.316-78.423c2.907,9.939,6.715,23.599,10.722,39.708c-12.94,9.11-19.038,23.895-19.038,38.007c0,11.36,4.616,21.066,12.997,27.331c6.43,4.806,14.077,6.893,21.186,7.503c1.587,9.726,3.009,19.631,4.186,29.57C229.28,310.906,227.245,310.992,225.237,311zM260.389,301.351c-3.197-25.015-7.776-49.574-12.6-71.639c18.327,2.149,31.166,16.328,31.166,35.288C278.955,282.468,271.257,294.136,260.389,301.351z' /></svg>")
+    center / 60% no-repeat;
+}
+.track-group .g-thumb img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; }
 .track-group .g-meta { display: flex; flex-direction: column; overflow: hidden; }
 .track-group .g-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .track-group.g-playing .g-title { color: var(--accent2); }
@@ -508,9 +529,9 @@ body.dragging .drop-hint { display: flex; }
 .set-group { margin: 14px 0; }
 .set-group-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2); margin-bottom: 10px; }
 .set-row { display: flex; align-items: center; gap: 14px; padding: 8px 0; }
-.set-label { flex: 1; font-size: 14px; }
+.set-label { flex: 1; font-size: 14px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-range { -webkit-appearance: none; appearance: none; flex: 2; height: 5px; border-radius: 4px; background: var(--border); outline: none; cursor: pointer; }
-.set-range::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 10px var(--glow); border: none; }
+.set-range::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px var(--glow); border: none; }
 .set-val { width: 44px; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .set-note { font-size: 12px; color: var(--muted); line-height: 1.6; padding: 6px 0; }
 .set-toggle-wrap { flex: 2; display: flex; justify-content: flex-start; }
@@ -519,27 +540,19 @@ body.dragging .drop-hint { display: flex; }
   background: var(--panel2); color: var(--muted); cursor: pointer; font-size: 12px;
   transition: all .2s;
 }
-.set-toggle[data-on="1"] { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
-.set-tickbox { flex: 2; display: flex; flex-direction: column; gap: 6px; }
-.set-range-tick { width: 100%; }
+.set-toggle[data-on="1"] { background: #fff; color: #15151a; border-color: transparent; }
+.set-tickbox { flex: 2; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.set-range-tick { flex: none; width: 100%; height: 5px; }
 .set-ticks {
   display: flex; justify-content: space-between; padding: 0 3px;
 }
-.set-ticks span {
-  position: relative; font-size: 11px; color: var(--muted); cursor: pointer;
-  padding-top: 12px; transition: color .2s;
-}
-/* 刻度圆点 */
-.set-ticks span::before {
-  content: ""; position: absolute; top: -4px; left: 50%; transform: translateX(-50%);
-  width: 4px; height: 4px; border-radius: 50%; background: var(--border);
-}
-.set-ticks span.active { color: var(--text); }
-.set-ticks span.active::before { background: var(--accent); box-shadow: 0 0 8px var(--glow); }
+.set-ticks span { position: relative; font-size: 11px; color: var(--muted); cursor: pointer; transition: color .2s; }
+.set-ticks span.active { color: var(--text); font-weight: 600; }
+.set-ticks span.active::before { text-decoration: none; }
 .modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 .set-done {
   padding: 9px 26px; border: none; border-radius: 10px; cursor: pointer;
-  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-size: 14px; font-weight: 600;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: rgba(var(--on-accent), 1); font-size: 14px; font-weight: 600;
   box-shadow: 0 6px 20px var(--glow); transition: transform .15s;
 }
 .set-done:hover { transform: scale(1.04); }

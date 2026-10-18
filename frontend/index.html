@@ -26,11 +26,11 @@
         <span class="hb"></span><span class="hb"></span><span class="hb"></span>
       </button>
       <div class="menu-dropdown" id="menuDropdown">
-        <button class="menu-item" id="miOpenFiles"><span class="mi-ico">🎵</span>打开文件<span class="mi-kbd">Ctrl+O</span></button>
-        <button class="menu-item" id="miOpenFolder"><span class="mi-ico">📁</span>打开文件夹<span class="mi-kbd">Ctrl+Shift+O</span></button>
-        <button class="menu-item" id="miClear"><span class="mi-ico">🗑</span>清空列表</button>
+        <button class="menu-item" id="miOpenFiles"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>打开文件<span class="mi-kbd">Ctrl+O</span></button>
+        <button class="menu-item" id="miOpenFolder"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>打开文件夹<span class="mi-kbd">Ctrl+Shift+O</span></button>
+        <button class="menu-item" id="miClear"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>清空列表</button>
         <div class="menu-sep"></div>
-        <button class="menu-item" id="miSettings"><span class="mi-ico">⚙</span>设置</button>
+        <button class="menu-item" id="miSettings"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>设置</button>
       </div>
     </div>
     <div class="tb-controls">
@@ -62,7 +62,9 @@
       </div>
       <div class="controls-row">
         <div class="fx-wrap">
-          <button class="cbtn" id="btnFx" title="音效调节"></button>
+          <button class="cbtn" id="btnFx" title="音效调节">
+          <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        </button>
           <div class="fx-pop" id="fxPop">
             <div class="fx-head">
               <span class="fx-title">音效调节</span>
@@ -110,14 +112,21 @@
         <button class="cbtn cbtn-big" id="btnPlay" title="播放"></button>
         <button class="cbtn" id="btnNext" title="下一首"></button>
         <div class="vol-wrap">
-          <button class="cbtn" id="btnVol" title="音量"></button>
+          <button class="cbtn vol-btn-ic" id="btnVol" title="音量">
+            <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
           <div class="vol-pop" id="volPop">
             <button class="vol-btn" id="volMinus" title="减小">−</button>
             <input type="range" id="vol" class="volume" min="0" max="100" value="80" />
             <button class="vol-btn" id="volPlus" title="增大">+</button>
           </div>
         </div>
-        <button class="cbtn" id="btnLoop" title="循环模式"></button>
+        <button class="cbtn" id="btnLoop" title="循环模式">
+          <svg class="btn-ic ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <svg class="btn-ic ic-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <svg class="btn-ic ic-one" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><text x="12" y="15" text-anchor="middle" font-size="9" font-weight="700" stroke="none" fill="currentColor">1</text></svg>
+          <svg class="btn-ic ic-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
       </div>
     </section>
 
@@ -159,12 +168,12 @@
         <div class="set-group">
           <div class="set-group-title">布局</div>
           <div class="set-row">
-            <label class="set-label" for="setLeftWidth">左侧（正在播放）宽度</label>
-            <input type="range" id="setLeftWidth" class="set-range" min="26" max="50" value="40" />
+            <label class="set-label" for="setLeftWidth">左右栏比例</label>
+            <input type="range" id="setLeftWidth" class="set-range" min="40" max="60" value="40" />
             <span class="set-val" id="setLeftVal">40%</span>
           </div>
           <div class="set-row">
-            <label class="set-label">界面大小（整体缩放）<span class="set-val" id="setWinVal">中</span></label>
+            <label class="set-label">界面大小（整体缩放）</label>
             <div class="set-tickbox">
               <input type="range" id="setWinSize" class="set-range set-range-tick" min="0" max="2" step="1" value="1" />
               <div class="set-ticks">
@@ -173,10 +182,15 @@
                 <span data-size="large">大</span>
               </div>
             </div>
+            <span class="set-val" id="setWinVal">中</span>
           </div>
           <div class="set-row">
             <label class="set-label">添加 / 打开后自动播放</label>
             <div class="set-toggle-wrap"><button class="set-toggle" id="setAutoPlay" data-on="0">关</button></div>
+          </div>
+          <div class="set-row">
+            <label class="set-label">点击关闭时最小化到系统托盘</label>
+            <div class="set-toggle-wrap"><button class="set-toggle" id="setCloseToTray" data-on="0">关</button></div>
           </div>
         </div>
         <!-- 声卡 / 声音设置 -->
@@ -191,9 +205,6 @@
             <span>音频输出设备由 Windows 系统控制。后续版本将支持声卡独占 / 偏好输出设备等高级设置。</span>
           </div>
         </div>
-      </div>
-      <div class="modal-footer">
-        <button class="set-done" id="btnSettingsDone">完成</button>
       </div>
     </div>
   </div>

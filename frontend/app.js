@@ -66,6 +66,8 @@ const MID = {
   setEQMode: fnv32a("main.AudioService.SetEQMode"),
   setSpeed: fnv32a("main.AudioService.SetSpeed"),
   setPitch: fnv32a("main.AudioService.SetPitch"),
+  getCloseToTray: fnv32a("main.AppService.GetCloseToTray"),
+  setCloseToTray: fnv32a("main.AppService.SetCloseToTray"),
 };
 
 // ===== 工具函数 =====
@@ -96,6 +98,17 @@ function isOffStream(t) {
 }
 function setCSSVar(name, rgb) {
   document.documentElement.style.setProperty(name, rgb || "255, 255, 255");
+}
+// 统一设置动态主题色：accent/accent2（氛围、渐变、光晕）+ 按钮文字对比色 on-accent。
+// on-accent 依据主题色亮度选择：亮色背景用深色文字、暗色背景用白色文字，
+// 从而让"完成"按钮、开关、滑块等以 accent 为背景的控件在任何封面主题下都清晰可读。
+function applyTheme(c1, c2) {
+  setCSSVar("--accent", c1);
+  setCSSVar("--accent2", c2);
+  setCSSVar("--glow", "rgba(" + c1 + ", .4)");
+  const p = c1.split(",");
+  const lum = 0.299 * +p[0] + 0.587 * +p[1] + 0.114 * +p[2];
+  setCSSVar("--on-accent", lum > 170 ? "20, 20, 26" : "250, 250, 250");
 }
 
 // ===== 动态环境色：从封面提取主色调 =====
@@ -148,9 +161,7 @@ function extractColors(imgEl) {
   if (!imgEl) {
     const c1 = "255, 255, 255", c2 = "255, 255, 255";
     col1 = c1; col2 = c2;
-    setCSSVar("--accent", c1);
-    setCSSVar("--accent2", c2);
-    setCSSVar("--glow", "rgba(" + c1 + ", .4)");
+    applyTheme(c1, c2);
     document.querySelector(".ambient-bg").style.background = ambientBackground(c1, c2);
     return;
   }
@@ -183,9 +194,7 @@ function extractColors(imgEl) {
   const c1 = r + "," + g + "," + b;
   const c2 = Math.min(255, r + 95) + "," + Math.min(255, g + 95) + "," + Math.min(255, b + 95);
   col1 = c1; col2 = c2;
-  setCSSVar("--accent", c1);
-  setCSSVar("--accent2", c2);
-  setCSSVar("--glow", "rgba(" + c1 + ", .4)");
+  applyTheme(c1, c2);
   document.querySelector(".ambient-bg").style.background = ambientBackground(c1, c2);
 }
 
@@ -631,10 +640,11 @@ function selectTrack(i) {
 function updatePlayingMarks() {
   const playingAlbum = (current >= 0 && tracks[current] && (tracks[current].album || "").trim()) || "";
   queueEl.querySelectorAll(".track").forEach((row) => {
-    const isSel = row.dataset.idx !== undefined && Number(row.dataset.idx) === selected;
-    row.classList.toggle("playing", isSel);
+    const idx = row.dataset.idx !== undefined ? Number(row.dataset.idx) : -1;
+    row.classList.toggle("playing", idx === selected);
+    row.classList.toggle("now", idx === current);
     const thumb = row.querySelector(".track-thumb");
-    if (thumb) thumb.classList.toggle("playing", isSel);
+    if (thumb) thumb.classList.toggle("now", idx === current);
   });
   queueEl.querySelectorAll(".track-group").forEach((g) => {
     const key = (g.dataset.album || "").trim();
@@ -780,12 +790,12 @@ function renderQueue() {
     // 折叠的分组跳过渲染（仅计数）
     if (grpCollapsed) continue;
     const row = document.createElement("div");
-    row.className = "track" + (i === selected ? " playing" : "");
+    row.className = "track" + (i === selected ? " playing" : "") + (i === current ? " now" : "");
     row.draggable = true;
     row.dataset.idx = i;
     row.innerHTML =
       '<span class="track-num">' + (t.trackNo ? String(t.trackNo).padStart(2, "0") : "··") + '</span>' +
-      '<div class="track-thumb' + (i === selected ? " playing" : "") + '"></div>' +
+      '<div class="track-thumb' + (i === current ? " now" : "") + '"></div>' +
       '<div class="track-info">' +
         '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
         '<div class="track-artist">' + escapeHtml(t.artist || "未知艺术家") + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
@@ -940,6 +950,9 @@ const stopBtn = document.getElementById("btnStop");
 document.getElementById("btnNext").addEventListener("click", () => next(false));
 document.getElementById("btnPrev").addEventListener("click", prev);
 document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  const inInput = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+  if (inInput) return; // 输入控件内不触发全局快捷键（避免搜索空格暂停播放）
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
   if (e.code === "ArrowRight") next(false);
   if (e.code === "ArrowLeft") prev();
@@ -985,7 +998,7 @@ async function init() {
     Call.ByID(MID.appVer).then(v => { document.title = "Orin " + v; }).catch(() => {});
 
     // 读取设置（自动播放）——需在 loadSaved 之前，因为加载列表时据此决定是否自动播放
-    autoPlay = localStorage.getItem("orin.autoPlay") !== "1"; // 默认不自动播放
+    autoPlay = localStorage.getItem("orin.autoPlay") === "1"; // 仅显式保存"1"才自动播放，默认关
 
     // 恢复上次保存的播放列表
     await loadSaved();
@@ -1243,7 +1256,10 @@ propsMask.addEventListener("click", (e) => { if (e.target === propsMask) closePr
 document.addEventListener("click", (e) => {
   if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
 });
-document.addEventListener("contextmenu", () => closeCtxMenu());
+document.addEventListener("contextmenu", (e) => {
+  e.preventDefault(); // 阻止浏览器原生右键菜单（列表行已在行级处理器 stopPropagation 并打开自定义菜单）
+  closeCtxMenu();
+});
 window.addEventListener("blur", closeCtxMenu);
 
 // ===== 设置窗口（模态） =====
@@ -1256,6 +1272,11 @@ function openSettings() {
   document.getElementById("setVolVal").textContent = Math.round((currentVolume || 0.8) * 100);
   document.getElementById("setAutoPlay").dataset.on = autoPlay ? "1" : "0";
   document.getElementById("setAutoPlay").textContent = autoPlay ? "开" : "关";
+  Call.ByID(MID.getCloseToTray).then((on) => {
+    const t = document.getElementById("setCloseToTray");
+    t.dataset.on = on ? "1" : "0";
+    t.textContent = on ? "开" : "关";
+  });
   // 窗口尺寸档位回显
   Call.ByID(MID.getWinSize).then((size) => reflectWinSize(size || "medium"));
   settingsMask.classList.add("open");
@@ -1263,7 +1284,6 @@ function openSettings() {
 function closeSettings() { settingsMask.classList.remove("open"); }
 
 document.getElementById("btnSettingsClose").addEventListener("click", closeSettings);
-document.getElementById("btnSettingsDone").addEventListener("click", closeSettings);
 settingsMask.addEventListener("mousedown", (e) => { if (e.target === settingsMask) closeSettings(); });
 
 // 布局：左侧宽度
@@ -1329,8 +1349,18 @@ document.getElementById("setAutoPlay").addEventListener("click", function () {
   this.textContent = autoPlay ? "开" : "关";
   localStorage.setItem("orin.autoPlay", autoPlay ? "1" : "0");
 });
+// 点击关闭按钮：退出程序 / 最小化到系统托盘
+document.getElementById("setCloseToTray").addEventListener("click", function () {
+  const on = this.dataset.on !== "1";
+  this.dataset.on = on ? "1" : "0";
+  this.textContent = on ? "开" : "关";
+  Call.ByID(MID.setCloseToTray, on);
+});
 
 document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  const inInput = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+  if (inInput) return;
   if ((e.ctrlKey || e.metaKey) && e.code === "KeyO") {
     e.preventDefault();
     if (e.shiftKey) pickAndOpenFolder(); else pickAndOpenFiles();

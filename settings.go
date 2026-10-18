@@ -27,6 +27,7 @@ const defaultWindowSize = "medium"
 
 type appSettings struct {
 	WindowSize string `json:"windowSize"`
+	CloseToTray bool `json:"closeToTray"`
 }
 
 func configFile() string {

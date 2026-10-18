@@ -25,12 +25,16 @@ func (s *AppService) SetWindowSize(size string) {
 	if _, ok := windowSizes[size]; !ok {
 		size = defaultWindowSize
 	}
-	if err := saveConfig(appSettings{WindowSize: size}); err != nil {
+	cur := loadConfig()
+	cur.WindowSize = size
+	if err := saveConfig(cur); err != nil {
 		// 存档失败不影响本次调整
 	}
 	if w := s.getWindow(); w != nil {
 		wh := windowSizes[size]
 		w.SetSize(wh[0], wh[1])
+		// 每档的最小尺寸限制随档位联动：切到该档后，窗口无法被拖得比该档更小
+		w.SetMinSize(wh[0], wh[1])
 	}
 }
 
@@ -40,18 +44,36 @@ func (s *AppService) Minimize() {
 	}
 }
 
+// Maximize 在最大化与还原之间切换（重复点击可还原窗口）。
 func (s *AppService) Maximize() {
 	if w := s.getWindow(); w != nil {
-		w.Maximise()
+		w.ToggleMaximise()
 	}
 }
 
-// Close 点击标题栏 X：最小化到系统托盘而不是退出程序。
-// 若要真正退出，请使用托盘菜单的“退出”，或调用 Quit()。
+// Close 点击标题栏 X：默认退出程序；若在设置中开启"最小化到系统托盘"，则隐藏到托盘而不退出。
 func (s *AppService) Close() {
-	if w := s.getWindow(); w != nil {
-		w.Hide()
+	if loadConfig().CloseToTray {
+		if w := s.getWindow(); w != nil {
+			w.Hide()
+		}
+		return
 	}
+	if app := application.Get(); app != nil {
+		app.Quit()
+	}
+}
+
+// GetCloseToTray 返回"点击关闭时最小化到系统托盘"是否开启。
+func (s *AppService) GetCloseToTray() bool {
+	return loadConfig().CloseToTray
+}
+
+// SetCloseToTray 设置"点击关闭时最小化到系统托盘"并持久化。
+func (s *AppService) SetCloseToTray(on bool) {
+	cur := loadConfig()
+	cur.CloseToTray = on
+	_ = saveConfig(cur)
 }
 
 // Quit 彻底退出程序。
