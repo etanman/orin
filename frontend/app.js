@@ -760,6 +760,8 @@ function renderQueue() {
       groupCoverEl = document.createElement("div");
       groupCoverEl.className = "track-group" + (grpCollapsed ? " collapsed" : "") + (grpKey === playingAlbum && !grpCollapsed ? " g-playing" : "");
       groupCoverEl.dataset.album = grpKey;
+      groupCoverEl.dataset.start = i;
+      groupCoverEl.draggable = true;
       groupCoverEl.innerHTML =
         '<div class="g-thumb"></div>' +
         '<div class="g-meta">' +
@@ -1212,6 +1214,53 @@ function openCtxMenu(e, idx) {
   ctxMenuEl.style.top = y + "px";
 }
 function closeCtxMenu() { if (ctxMenuEl) ctxMenuEl.classList.add("hidden"); ctxTarget = -1; }
+
+// ===== 分组右键菜单（整组移除） =====
+let grpTarget = -1; // 目标分组的首曲 tracks 索引
+const grpMenuEl = document.getElementById("grpMenu");
+const grpRemoveBtn = document.getElementById("grpRemove");
+function openGrpMenu(e) {
+  closeCtxMenu(); closeLyrMenu();
+  grpMenuEl.classList.remove("hidden");
+  const mw = grpMenuEl.offsetWidth, mh = grpMenuEl.offsetHeight;
+  let x = e.clientX, y = e.clientY;
+  if (x + mw > window.innerWidth - 8) x = window.innerWidth - mw - 8;
+  if (y + mh > window.innerHeight - 8) y = window.innerHeight - mh - 8;
+  grpMenuEl.style.left = x + "px";
+  grpMenuEl.style.top = y + "px";
+}
+function closeGrpMenu() { if (grpMenuEl) grpMenuEl.classList.add("hidden"); }
+function removeGroup() {
+  const start = grpTarget;
+  closeGrpMenu();
+  if (start < 0 || start >= tracks.length) return;
+  const g = groupStartEnd(start), a = g.a, b = g.b, len = b - a;
+  const removedCurrent = (current >= a && current < b);
+  const removedSelected = (selected >= a && selected < b);
+  tracks.splice(a, len);
+  if (removedCurrent) {
+    // 移除的是正在播放的分组 → 停止播放并复位显示
+    current = -1; selected = -1;
+    Call.ByID(MID.stop); playing = false;
+    document.getElementById("npTitle").textContent = "—";
+    document.getElementById("npArtist").textContent = "—";
+    document.getElementById("npAlbum").textContent = "—";
+    document.getElementById("tbTitle").textContent = "未播放";
+    document.getElementById("tbArtist").textContent = "";
+    document.getElementById("curTime").textContent = "0:00";
+    document.getElementById("totTime").textContent = "0:00";
+    document.getElementById("seek").value = 0; setSeekFill(0, 1);
+    loadCover(null);
+  } else {
+    if (current > b - 1) current -= len;
+    if (removedSelected) selected = -1;
+    else if (selected > b - 1) selected -= len;
+  }
+  renderQueue();
+  persistTracks();
+  notify("已移除该专辑分组（" + len + " 首）");
+}
+grpRemoveBtn.addEventListener("click", removeGroup);
 
 // ===== 歌词右键菜单 =====
 const lyrMenuEl = document.getElementById("lyrMenu");
