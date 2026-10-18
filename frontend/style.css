@@ -443,10 +443,15 @@ body.playing .track-thumb.now::before {
 .track-dur { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* 五星评级：固定位于时间前，行宽不足时歌名区(flex:1)自动截断 */
-.track-stars { flex-shrink: 0; white-space: nowrap; line-height: 1; user-select: none; }
-.track-stars .star { font-size: 13px; color: #45454f; cursor: pointer; padding: 0 1px; transition: color .12s; }
-.track-stars .star.on { color: #a08c5a; }
-.track-stars .star:hover { color: #bfa977; }
+.track-stars { flex-shrink: 0; white-space: nowrap; line-height: 1; user-select: none; display: flex; align-items: center; gap: 2px; }
+.track-stars .star { cursor: pointer; display: inline-flex; }
+.track-stars .star svg { width: 15px; height: 15px; display: block; }
+/* 空星：描边轮廓，明显但不抢眼 */
+.track-stars .star path { fill: none; stroke: #63636f; stroke-width: 1.8; stroke-linejoin: round; transition: fill .12s, stroke .12s; }
+/* 实星：暗灰填充，刻意调暗 */
+.track-stars .star.on path { fill: #77777f; stroke: #77777f; }
+.track-stars .star:hover path { stroke: #8c8c98; }
+.track-stars .star.on:hover path { fill: #8c8c96; stroke: #8c8c96; }
 
 /* 播放列表：专辑分组头 */
 .track-group {

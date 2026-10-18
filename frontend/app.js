@@ -805,13 +805,14 @@ function renderQueue() {
         '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
         '<div class="track-artist">' + escapeHtml(t.artist || "未知艺术家") + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
       '</div>' +
-      '<div class="track-stars">' + [1, 2, 3, 4, 5].map((n) => '<span class="star' + ((t.rating | 0) >= n ? " on" : "") + '" data-n="' + n + '">★</span>').join("") + '</div>' +
+      '<div class="track-stars">' + [1, 2, 3, 4, 5].map((n) => { const on = (t.rating | 0) >= n; return '<span class="star' + (on ? " on" : "") + '" data-n="' + n + '"><svg viewBox="0 0 24 24"><path d="M12 2.4l2.86 6.36 6.86.6-5.19 4.55 1.55 6.72L12 17.2l-6.08 3.63 1.55-6.72L2.28 9.36l6.86-.6z"/></svg></span>'; }).join("") + '</div>' +
       '<span class="track-dur">' + fmtTime(t.duration) + '</span>';
     // 五星评级：点击设置 1-5 星，再点同级星清除为 0；不触发行选中/播放
     const starsEl = row.querySelector(".track-stars");
     starsEl.addEventListener("click", (e) => {
       e.stopPropagation();
-      const n = +(e.target.dataset.n || 0);
+      const starEl = e.target.closest(".star");
+      const n = +(starEl && starEl.dataset.n || 0);
       if (!n) return;
       t.rating = (t.rating | 0) === n ? 0 : n;
       starsEl.querySelectorAll(".star").forEach((s, idx) => s.classList.toggle("on", idx < t.rating));
