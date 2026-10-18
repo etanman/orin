@@ -23,6 +23,8 @@ html, body {
   user-select: none;
   -webkit-user-select: none;
 }
+/* 界面整体缩放（设置里的小/中/大）：缩放图片、字体、控件、间距等一切元素 */
+body { zoom: var(--ui-scale, 1); }
 
 /* 动态环境光背景 */
 .ambient-bg {

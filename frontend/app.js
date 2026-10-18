@@ -997,6 +997,9 @@ async function init() {
     window.addEventListener("resize", resizeWave);
     requestAnimationFrame(drawWave);
 
+    // 启动时应用上次保存的界面整体缩放档位（小/中/大）
+    Call.ByID(MID.getWinSize).then((size) => applyUiScale(size || "medium")).catch(() => {});
+
     // 启动时若正在播放，自动载入歌词
     if (current >= 0 && tracks[current]) loadLyricsFor(tracks[current]);
   } catch (e) {
@@ -1273,11 +1276,19 @@ document.getElementById("setLeftWidth").addEventListener("input", function () {
   localStorage.setItem("orin.leftW", currentLeftW);
   resizeWave();
 });
-// 窗口大小（界面尺寸）三档选择
+// 窗口大小（界面尺寸）三档选择——整体缩放界面（图片/字体/控件/间距等比缩放）
+const WIN_SCALE = { small: 0.9, medium: 1.0, large: 1.1 };
+function applyUiScale(size) {
+  const s = WIN_SCALE[size] || 1;
+  document.documentElement.style.setProperty("--ui-scale", s);
+  // 触发布局的 rem/实测缩放重算（波形等基于像素的绘制按需刷新）
+  requestAnimationFrame(() => resizeWave && resizeWave());
+}
 function reflectWinSize(size) {
   document.querySelectorAll("#setWinSize .set-seg-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.size === size);
   });
+  applyUiScale(size);
 }
 document.querySelectorAll("#setWinSize .set-seg-btn").forEach((btn) => {
   btn.addEventListener("click", function () {
