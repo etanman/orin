@@ -240,6 +240,11 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	vol := e.volume
 	e.mu.Unlock()
 	ply.SetVolume(vol)
+	// oto 播放器默认有约 0.5s 的内部缓冲（mux 层）用于防破音，这会让以“已解码
+	// 帧数”计的频谱/进度位置比实际听到的声音提前约 0.5s。这里把该内部缓冲压缩到
+	// 约 100ms，使波形抢先量降到接近无感（同时保留足够余量避免破音）。
+	// 44100Hz * 2ch * 4B(float32) * 0.1s = 35280 字节。
+	ply.SetBufferSize(35280)
 	ply.Play()
 
 	go e.watch()
