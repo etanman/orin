@@ -346,6 +346,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 
 .fx-knobs { display: flex; justify-content: space-between; margin-bottom: 6px; }
 .fx-knob { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 64px; }
+.knob-label { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
 .knob-name { font-size: 11px; color: var(--muted); }
 .knob-val { font-size: 12px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 .fx-foot { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
