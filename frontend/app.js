@@ -802,6 +802,19 @@ presetSel.addEventListener("change", () => {
   saveFX();
 });
 
+// 按当前 fxEQ 匹配预设并同步下拉框显示（启动恢复时调用，避免值还在却显示"自定义"）
+function syncPresetDisplay() {
+  let matched = "";
+  for (let i = 1; i < FX_PRESETS.length; i++) { // 跳过 0=（自定义）
+    const p = FX_PRESETS[i];
+    if (p.eq.length === 10 && p.eq.every((v, j) => v === fxEQ[j])) {
+      matched = String(i);
+      break;
+    }
+  }
+  presetSel.value = matched || (fxEQ.every(v => v === 0) ? "1" : "0"); // 匹配→预设；全零→普通；否则自定义
+}
+
 // ---- 重置：全部归零（10段推子 + 低/中/高音旋钮 + 速度 + 变调）----
 document.getElementById("btnFxReset").addEventListener("click", (e) => {
   e.stopPropagation();
@@ -1435,6 +1448,7 @@ async function init() {
           currentLeftW = cfg.leftWidth;
         }
         if (Array.isArray(cfg.fxEQ) && cfg.fxEQ.length === 10 && cfg.fxEQ.some(v => v !== 0)) fxEQ = cfg.fxEQ.slice();
+        syncPresetDisplay(); // 恢复预设下拉框显示，避免值还在却显示"自定义"
         if (cfg.fxTone && typeof cfg.fxTone === "object") {
           if (cfg.fxTone.bass || cfg.fxTone.mid || cfg.fxTone.treble || cfg.fxTone.pitch) {
             TONE.bass = cfg.fxTone.bass ?? 0;
