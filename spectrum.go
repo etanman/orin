@@ -76,9 +76,12 @@ func (s *Spectrum) compute() {
 
 	// 只取低频一半
 	half := s.fftSize/2 + 1
-	// 对数聚合到 numBars 段，覆盖 40Hz~Nyquist
-	fminLog := math.Log(40.0)
-	fmaxLog := math.Log((float64(s.fftSize) / 2) * (44100.0 / float64(s.fftSize)))
+	// 对数聚合到 numBars 段，覆盖 27Hz~14.9kHz。
+	// 原为 40Hz~22.05kHz(Nyquist)，但音乐在 16kHz 以上几乎无能量，
+	// 最右 3 柱（16.4k~22.05kHz）从不点亮。整体下移 4 个对数步进（×1.1036）：
+	// fmin 40/1.1036⁴ ≈ 27Hz，fmax 22050/1.1036⁴ ≈ 14.9kHz，低频补出 4 柱。
+	fminLog := math.Log(27.0)
+	fmaxLog := math.Log(14860.0)
 	if fmaxLog < fminLog {
 		fmaxLog = fminLog + 1
 	}
