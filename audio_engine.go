@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 	"sync/atomic"
@@ -176,28 +177,48 @@ func newAudioEngine(onEnd func()) *AudioEngine {
 }
 
 // ensureContext 惰性创建全局 oto 上下文（固定 44100 立体声 float32）。
+// 首次启动时 WASAPI 可能尚未就绪，带 3 次重试。
 func (e *AudioEngine) ensureContext() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.ctx != nil {
 		return e.ctx.Err()
 	}
-	options := &oto.NewContextOptions{
-		SampleRate:      engineSampleRate,
-		ChannelCount:    2,
-		Format:          oto.FormatFloat32LE,
-		ApplicationName: "Orin",
+	var lastErr error
+	for attempt := 1; attempt <= 3; attempt++ {
+		options := &oto.NewContextOptions{
+			SampleRate:      engineSampleRate,
+			ChannelCount:    2,
+			Format:          oto.FormatFloat32LE,
+			ApplicationName: "Orin",
+		}
+		ctx, ready, err := oto.NewContext(options)
+		if err != nil {
+			lastErr = fmt.Errorf("oto.NewContext (attempt %d): %w", attempt, err)
+			appendLog("ensureContext %s", lastErr.Error())
+			time.Sleep(300 * time.Millisecond)
+			continue
+		}
+		// ready channel 带超时，避免 WASAPI 设备枚举卡死
+		select {
+		case <-ready:
+		case <-time.After(2 * time.Second):
+			lastErr = fmt.Errorf("oto context ready timeout (attempt %d)", attempt)
+			appendLog("ensureContext %s", lastErr.Error())
+			time.Sleep(300 * time.Millisecond)
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			lastErr = fmt.Errorf("oto context err after ready (attempt %d): %w", attempt, err)
+			appendLog("ensureContext %s", lastErr.Error())
+			time.Sleep(300 * time.Millisecond)
+			continue
+		}
+		e.ctx = ctx
+		appendLog("ensureContext OK (attempt %d)", attempt)
+		return nil
 	}
-	ctx, ready, err := oto.NewContext(options)
-	if err != nil {
-		return err
-	}
-	<-ready
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	e.ctx = ctx
-	return nil
+	return lastErr
 }
 
 // Load 打开文件为当前轨道并开始播放。cueOffset/cueEnd 为片段在文件内的起始/结束秒
@@ -206,19 +227,24 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	e.Stop()
 
 	if !libav.Enabled() {
-		return errors.New("libav 不可用：缺少 FFmpeg 动态库")
+		err := errors.New("libav 不可用：缺少 FFmpeg 动态库")
+		appendLog("Load: %v (path=%s)", err, path)
+		return err
 	}
 	if err := e.ensureContext(); err != nil {
+		appendLog("Load ensureContext fail: %v (path=%s)", err, path)
 		return err
 	}
 
 	dec, err := libav.Open(path)
 	if err != nil {
+		appendLog("Load libav.Open fail: %v (path=%s)", err, path)
 		return err
 	}
 	if cueOffset > 0 {
 		if err := dec.Seek(float64(cueOffset)); err != nil {
 			dec.Close()
+			appendLog("Load dec.Seek fail: %v (path=%s)", err, path)
 			return err
 		}
 	}

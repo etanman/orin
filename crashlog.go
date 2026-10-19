@@ -30,6 +30,18 @@ func writeCrashLog(r any) {
 	f.WriteString(line)
 }
 
+// appendLog 把普通错误/事件追加到同一份日志，便于排查"无法播放"等间歇性问题。
+func appendLog(format string, args ...any) {
+	stamp := time.Now().Format("2006-01-02 15:04:05")
+	line := fmt.Sprintf("[%s] %s\n", stamp, fmt.Sprintf(format, args...))
+	f, err := os.OpenFile(crashLogPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	f.WriteString(line)
+}
+
 // recoverPanic 用于 defer，捕获 panic 并写入崩溃日志（主 goroutine 用）。
 func recoverPanic() {
 	if r := recover(); r != nil {

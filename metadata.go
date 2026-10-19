@@ -220,6 +220,7 @@ func parseCUE(data string) ([]cueTrack, string) {
 	var tracks []cueTrack
 	var ref string // FILE "xxx.wav"
 	var album string
+	var gArtist string // 全局 PERFORMER（TRACK 之前），轨道未自带时继承
 	sc := bufio.NewScanner(strings.NewReader(data))
 	cur := &cueTrack{}
 	for sc.Scan() {
@@ -237,6 +238,7 @@ func parseCUE(data string) ([]cueTrack, string) {
 					tracks = append(tracks, cueTrack{Index: n})
 					cur = &tracks[len(tracks)-1]
 					cur.Album = album
+					cur.Artist = gArtist // 先继承全局艺术家，TRACK 块内的 PERFORMER 会覆盖
 				}
 			}
 		case strings.HasPrefix(up, "TITLE "):
@@ -248,7 +250,12 @@ func parseCUE(data string) ([]cueTrack, string) {
 				cur.Title = t
 			}
 		case strings.HasPrefix(up, "PERFORMER "):
-			cur.Artist = extractQuoted(line)
+			t := extractQuoted(line)
+			if len(tracks) == 0 {
+				gArtist = t // 全局艺术家（TRACK 之前）
+			} else {
+				cur.Artist = t
+			}
 		case strings.HasPrefix(up, "INDEX 01 "):
 			cur.Time = parseCueTime(strings.TrimSpace(line[len("INDEX 01"):]))
 		}

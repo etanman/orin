@@ -399,6 +399,8 @@ function drawWaveLED(vals, W, H) {
   const base = Math.round(H * 0.72);  // 与其他单向发散样式对齐，避免遮挡下方文字
   const maxSeg = Math.floor((H * 0.68) / pitch);
   const srcN = vals.length;
+  waveCtx.save();
+  waveCtx.globalAlpha = 0.60;
   for (let i = 0; i < n; i++) {
     // 64→16 降采样：取对应区间平均值
     const start = Math.floor(i * srcN / n);
@@ -424,6 +426,7 @@ function drawWaveLED(vals, W, H) {
       waveCtx.fillRect(x, y, bw, segH);
     }
   }
+  waveCtx.restore();
 }
 
 // ===== 播放控制 =====
@@ -608,6 +611,13 @@ EQ_BANDS.forEach((f, i) => {
     '<div class="fx-fader-freq">' + (f >= 1000 ? (f / 1000) + "k" : f) + '</div>';
   const inp = wrap.querySelector(".fx-fader-inp");
   inp.addEventListener("input", () => onFader(i));
+  // 双击置零
+  wrap.addEventListener("dblclick", () => {
+    if (!wrap.classList.contains("disabled")) {
+      faderEls[i].value = 0;
+      onFader(i);
+    }
+  });
   faderEls.push(inp);
   fxEqEl.appendChild(wrap);
   stopFill(i, fxEQ[i]); // 恢复已保存的推子位置
@@ -711,6 +721,12 @@ document.querySelectorAll(".knob").forEach((knob) => {
   });
   knob.addEventListener("pointerup", (e) => { dragging = false; });
   knob.addEventListener("pointercancel", (e) => { dragging = false; });
+  // 双击置默认
+  knob.addEventListener("dblclick", (e) => {
+    if (knob.closest(".fx-knob")?.classList.contains("disabled")) return;
+    const def = band === "speed" ? 1.0 : 0;
+    setVal(def);
+  });
   // 滚轮微调：向上滚增大
   knob.addEventListener("wheel", (e) => {
     if (knob.closest(".fx-knob")?.classList.contains("disabled")) return;
@@ -733,7 +749,10 @@ function applyEQModeUI(on) {
     }
   });
   // 图形EQ推子：EQ关时置灰禁用
-  document.querySelectorAll(".fx-fader").forEach((f) => f.classList.toggle("disabled", !on));
+  document.querySelectorAll(".fx-fader").forEach((f) => {
+    f.classList.toggle("disabled", !on);
+    f.querySelector(".fx-fader-inp").disabled = !on;
+  });
   fxEqEl.classList.toggle("fx-eq-off", !on);
   fxKnobsEl.classList.toggle("fx-knobs-off", on);
 }
