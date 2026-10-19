@@ -15,6 +15,7 @@ let lyricsSource = "";
 let lyricTrack = null;  // 当前歌词对应的曲目（用于下载到本地）
 let playMode = "off";   // off | all | one | shuffle（随机也是循环的一种，合并为一个按钮）
 let autoPlay = false;   // 添加 / 打开后是否自动播放
+let rememberPlay = localStorage.getItem("orin.rememberPlay") === "1"; // 记住上次播放状态（曲目+进度），默认关
 let pendingInsertIdx = -1; // 外部文件拖到列表某位置时记录的插入点（-1=追加到末尾）
 let col1 = null, col2 = null;
 function randomIndex(exclude) {
@@ -73,6 +74,8 @@ const MID = {
   setCloseToTray: fnv32a("main.AppService.SetCloseToTray"),
   getSettings: fnv32a("main.AppService.GetAppSettings"),
   setSettings: fnv32a("main.AppService.SetAppSettings"),
+  getLastPlay: fnv32a("main.AppService.GetLastPlay"),
+  setLastPlay: fnv32a("main.AppService.SetLastPlay"),
 };
 
 // ===== 工具函数 =====
@@ -456,6 +459,29 @@ function playIndex(i) {
   updatePlayingMarks(); // 只刷新正在播放/选中标记，不重建列表，避免闪烁
 }
 
+// 启动时恢复上次播放的曲目与进度（静音加载→定位→暂停→恢复音量，避免开机响一声）。
+async function restoreLastPlay() {
+  if (!rememberPlay || !Call) return;
+  let st = null;
+  try { st = await Call.ByID(MID.getLastPlay); } catch (_) {}
+  if (!st || !st.path) return;
+  const idx = tracks.findIndex(t => t.path === st.path && (t.cueOffset || 0) === (st.cueOffset || 0));
+  if (idx < 0) return;
+  const savedVol = currentVolume || 0.8;
+  lastPlaySave = Date.now(); // 抑制恢复瞬间的节流落盘，避免用 pos=0 覆盖存档
+  try {
+    await Call.ByID(MID.setVolume, 0);
+    playIndex(idx); // 复用：列表选中/封面/歌词/引擎加载
+    await new Promise(r => setTimeout(r, 300)); // 等后端解码器就绪
+    if (st.pos > 0) await Call.ByID(MID.seek, st.pos);
+    await Call.ByID(MID.pause); // 恢复为暂停态，只保留曲目与进度
+    document.getElementById("curTime").textContent = fmtTime(st.pos);
+    await Call.ByID(MID.setVolume, savedVol);
+  } catch (_) {
+    try { Call.ByID(MID.setVolume, savedVol); } catch (_) {}
+  }
+}
+
 function togglePlay() {
   if (current < 0) { if (tracks.length) playIndex(0); return; }
   if (stopped) { stopped = false; playIndex(current); return; } // 停止后需重新加载播放
@@ -579,6 +605,7 @@ function saveAllSettings() {
     fxEQ: fxEQ.slice(),
     fxTone: { bass: TONE.bass, mid: TONE.mid, treble: TONE.treble, speed: TONE.speed, pitch: TONE.pitch },
     fxEqMode: eqModeToggle.checked,
+    rememberPlay: !!rememberPlay,
   };
   if (Call) {
     Call.ByID(MID.setSettings, payload).catch(() => {});
@@ -591,6 +618,7 @@ function saveAllSettings() {
     localStorage.setItem("orin.waveStyle", waveStyle);
     localStorage.setItem("orin.autoPlay", autoPlay ? "1" : "0");
     localStorage.setItem("orin.leftW", String(currentLeftW));
+    localStorage.setItem("orin.rememberPlay", rememberPlay ? "1" : "0");
   } catch (_) {}
 }
 // 音效设置变动的快捷保存
@@ -856,6 +884,8 @@ faderEls.forEach((inp, i) => stopFill(i, fxEQ[i]));
 // ===== 后端事件回推 =====
 // playback-state：Go 播放引擎每 ~200ms 回推 {playing,pos,dur}（pos/dur 相对片段起点）。
 // playback-ended：整曲或 CUE 片段播完，前端据此跳下一首 / 循环。
+let lastPlaySave = 0;   // 播放状态落盘节流时间戳
+let wasPlaying = false; // 上一帧播放状态（检测暂停瞬间）
 function bindBackendEvents() {
   if (!Events || !Events.On) return;
   Events.On("playback-state", (ev) => {
@@ -874,6 +904,17 @@ function bindBackendEvents() {
     document.getElementById("seek").value = Math.min(cur, dur || cur);
     setSeekFill(cur, dur || 1);
     updateLyrics(Math.max(0, cur) * 1000);
+    // 记住上次播放状态：播放中每 3s 节流落盘一次，暂停瞬间补存一次
+    if (rememberPlay && current >= 0 && tracks[current]) {
+      const now = Date.now();
+      const t = tracks[current];
+      const save = () => Call.ByID(MID.setLastPlay, {
+        path: t.path, cueOffset: t.cueOffset || 0, cueEnd: t.cueEnd || 0, pos: cur,
+      }).catch(() => {});
+      if (isPlay && now - lastPlaySave > 3000) { lastPlaySave = now; save(); }
+      else if (!isPlay && wasPlaying) { save(); }
+    }
+    wasPlaying = isPlay;
   });
   Events.On("playback-ended", () => {
     document.body.classList.remove("playing");
@@ -1444,6 +1485,7 @@ async function init() {
       if (cfg) {
         if (cfg.waveStyle) waveStyle = cfg.waveStyle;
         if (typeof cfg.autoPlay === "boolean" && cfg.autoPlay !== false) autoPlay = cfg.autoPlay;
+        if (typeof cfg.rememberPlay === "boolean") rememberPlay = cfg.rememberPlay;
         if (cfg.leftWidth > 0 && cfg.leftWidth !== 40) {
           currentLeftW = cfg.leftWidth;
         }
@@ -1499,6 +1541,9 @@ async function init() {
 
     // 恢复上次保存的播放列表
     await loadSaved();
+
+    // 恢复上次播放的曲目与进度（仅"记住上次播放状态"开启时）
+    await restoreLastPlay();
 
     // 初始化音频频谱分析
     initAudioAnalyser();
@@ -1944,6 +1989,8 @@ function openSettings() {
   document.getElementById("setVolVal").textContent = Math.round((currentVolume || 0.8) * 100);
   document.getElementById("setAutoPlay").dataset.on = autoPlay ? "1" : "0";
   document.getElementById("setAutoPlay").textContent = autoPlay ? "开" : "关";
+  document.getElementById("setRememberPlay").dataset.on = rememberPlay ? "1" : "0";
+  document.getElementById("setRememberPlay").textContent = rememberPlay ? "开" : "关";
   document.getElementById("setWaveStyle").value = waveStyle;
   Call.ByID(MID.getCloseToTray).then((on) => {
     const t = document.getElementById("setCloseToTray");
@@ -2025,6 +2072,13 @@ document.getElementById("setAutoPlay").addEventListener("click", function () {
   autoPlay = !autoPlay;
   this.dataset.on = autoPlay ? "1" : "0";
   this.textContent = autoPlay ? "开" : "关";
+  saveAllSettings();
+});
+// 记住上次播放状态开关（下次启动恢复曲目与进度，默认关）
+document.getElementById("setRememberPlay").addEventListener("click", function () {
+  rememberPlay = !rememberPlay;
+  this.dataset.on = rememberPlay ? "1" : "0";
+  this.textContent = rememberPlay ? "开" : "关";
   saveAllSettings();
 });
 // 点击关闭按钮：退出程序 / 最小化到系统托盘

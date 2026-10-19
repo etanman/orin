@@ -92,7 +92,35 @@ func (s *AppService) GetAppSettings() appSettings {
 	return loadConfig()
 }
 
-// SetAppSettings 接收前端传入的完整设置并持久化。
-func (s *AppService) SetAppSettings(cur appSettings) {
+// SetAppSettings 接收前端传入的设置并持久化。
+// 只覆盖前端管理的字段；WindowSize/CloseToTray/LastPlay 由各自接口单独维护，避免被覆盖。
+func (s *AppService) SetAppSettings(in appSettings) {
+	cur := loadConfig()
+	cur.AutoPlay = in.AutoPlay
+	cur.WaveStyle = in.WaveStyle
+	cur.LeftWidth = in.LeftWidth
+	cur.FxEQ = in.FxEQ
+	cur.FxTone = in.FxTone
+	cur.FxEQMode = in.FxEQMode
+	cur.RememberPlay = in.RememberPlay
 	_ = saveConfig(cur)
+}
+
+// SetLastPlay 保存上次播放状态（仅在"记住上次播放状态"开启时生效）。
+func (s *AppService) SetLastPlay(st playState) {
+	cur := loadConfig()
+	if !cur.RememberPlay {
+		return
+	}
+	cur.LastPlay = &st
+	_ = saveConfig(cur)
+}
+
+// GetLastPlay 返回上次播放状态（未开启或无记录时返回 nil）。
+func (s *AppService) GetLastPlay() *playState {
+	cur := loadConfig()
+	if !cur.RememberPlay {
+		return nil
+	}
+	return cur.LastPlay
 }

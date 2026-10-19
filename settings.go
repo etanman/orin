@@ -30,14 +30,24 @@ var windowScales = map[string]float64{
 const defaultWindowSize = "medium"
 
 type appSettings struct {
-	WindowSize  string   `json:"windowSize"`
-	CloseToTray bool     `json:"closeToTray"`
-	AutoPlay    bool     `json:"autoPlay"`
-	WaveStyle   string   `json:"waveStyle"`
-	LeftWidth   int      `json:"leftWidth"`
-	FxEQ        []int    `json:"fxEQ"`
-	FxTone      toneSet  `json:"fxTone"`
-	FxEQMode    bool     `json:"fxEqMode"`
+	WindowSize   string     `json:"windowSize"`
+	CloseToTray  bool       `json:"closeToTray"`
+	AutoPlay     bool       `json:"autoPlay"`
+	WaveStyle    string     `json:"waveStyle"`
+	LeftWidth    int        `json:"leftWidth"`
+	FxEQ         []int      `json:"fxEQ"`
+	FxTone       toneSet    `json:"fxTone"`
+	FxEQMode     bool       `json:"fxEqMode"`
+	RememberPlay bool       `json:"rememberPlay"`
+	LastPlay     *playState `json:"lastPlay,omitempty"`
+}
+
+// playState 记录上次播放的曲目与进度（仅 RememberPlay 开启时维护）。
+type playState struct {
+	Path      string  `json:"path"`
+	CueOffset int     `json:"cueOffset"`
+	CueEnd    int     `json:"cueEnd"`
+	Pos       float64 `json:"pos"`
 }
 
 type toneSet struct {
