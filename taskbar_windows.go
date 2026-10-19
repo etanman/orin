@@ -15,7 +15,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/w32"
 )
 
-// 自定义 ITaskbarList3（导出 Vtbl 以便访问 ThumbBar* 方法）
+// 自定义 ITaskbarList3
 type iTaskbarList3 struct {
 	vtbl       *taskbarList3Vtbl
 	needUninit bool
@@ -49,42 +49,30 @@ func newTaskbarList3() (tb *iTaskbarList3, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			tb = nil
-			err = fmt.Errorf("COM init panic: %v", r)
 		}
 	}()
 	const coinitApartment = 0x2
 	hr := w32.CoInitializeEx(coinitApartment)
-	// S_OK(0) / S_FALSE(1) 表示本线程 COM 已就绪，需配对调用 CoUninitialize；
-	// RPC_E_CHANGED_MODE(0x80010106) 表示已用其他模型初始化，此时不调用 CoUninitialize。
 	needUninit := hr == 0 || hr == 1
 	hr2 := w32.CoCreateInstance(&w32.CLSID_TaskbarList, w32.CLSCTX_INPROC_SERVER, &w32.IID_ITaskbarList3, uintptr(unsafe.Pointer(&tb)))
 	if hr2 != 0 {
 		if needUninit {
 			w32.CoUninitialize()
 		}
-		return nil, syscall.Errno(hr2)
+		return nil, fmt.Errorf("CoCreateInstance: %w", syscall.Errno(hr2))
 	}
 	if r, _, _ := syscall.SyscallN(tb.vtbl.HrInit, uintptr(unsafe.Pointer(tb))); r != 0 {
 		syscall.SyscallN(tb.vtbl.Release, uintptr(unsafe.Pointer(tb)))
 		if needUninit {
 			w32.CoUninitialize()
 		}
-		return nil, syscall.Errno(r)
+		return nil, fmt.Errorf("HrInit: %w", syscall.Errno(r))
 	}
 	tb.needUninit = needUninit
 	return tb, nil
 }
 
-func (t *iTaskbarList3) release() {
-	if t != nil {
-		syscall.SyscallN(t.vtbl.Release, uintptr(unsafe.Pointer(t)))
-		if t.needUninit {
-			w32.CoUninitialize()
-		}
-	}
-}
-
-// THUMBBUTTON 对应 Windows 的 THUMBBUTTON 结构
+// THUMBBUTTON 结构
 type THUMBBUTTON struct {
 	DwMask  uint32
 	IId     uint32
@@ -95,13 +83,12 @@ type THUMBBUTTON struct {
 }
 
 const (
-	THB_ICON    = 0x2
-	THB_TOOLTIP = 0x4
-	THB_FLAGS   = 0x8
+	THB_ICON     = 0x2
+	THB_TOOLTIP  = 0x4
+	THB_FLAGS    = 0x8
 	THBF_ENABLED = 0
 )
 
-// 缩略图按钮 ID
 const (
 	btnPrev = 1001
 	btnPlay = 1002
@@ -111,9 +98,14 @@ const (
 var (
 	taskbar        *iTaskbarList3
 	taskbarHWND    w32.HWND
-	imgList        w32.HIMAGELIST
 	origWndProc    uintptr
 	thumbbarInited bool
+
+	// 长期持有图标句柄，避免被 GC/ImageList 回收
+	iconPrev  w32.HICON
+	iconPlay  w32.HICON
+	iconPause w32.HICON
+	iconNext  w32.HICON
 )
 
 func strToUTF16(s string) [260]uint16 {
@@ -132,29 +124,29 @@ func mathAbs(v float64) float64 {
 	return v
 }
 
-// drawIcon 生成 24x24 RGBA 图标
-func drawIcon(draw func(x, y int) color.RGBA) w32.HICON {
-	const s = 24
+// drawIcon 生成 32x32 PNG 转 HICON。图形白色不透明，背景全透明
+func drawIcon(fn func(x, y int) color.RGBA) w32.HICON {
+	const s = 32
 	img := image.NewRGBA(image.Rect(0, 0, s, s))
 	for y := 0; y < s; y++ {
 		for x := 0; x < s; x++ {
-			img.SetRGBA(x, y, draw(x, y))
+			img.SetRGBA(x, y, fn(x, y))
 		}
 	}
 	var buf bytes.Buffer
 	png.Encode(&buf, img)
-	h, _ := w32.CreateSmallHIconFromImage(buf.Bytes())
+	h, _ := w32.CreateLargeHIconFromImage(buf.Bytes())
 	return h
 }
 
 func makePrevIcon() w32.HICON {
 	return drawIcon(func(x, y int) color.RGBA {
-		t1 := x >= 4 && x <= 10 && float64(y) >= 6 && float64(y) <= 18 &&
-			float64(x-4) >= mathAbs((float64(y)-12)*0.5)
-		t2 := x >= 10 && x <= 16 && float64(y) >= 6 && float64(y) <= 18 &&
-			float64(16-x) >= mathAbs((float64(y)-12)*0.5)
-		if t1 || t2 {
-			return color.RGBA{255, 255, 255, 255}
+		// ⏮ 竖线 |◀
+		a := x >= 5 && x <= 8 && y >= 6 && y <= 26
+		b := x >= 10 && x <= 24 && y >= 8 && y <= 24 &&
+			(float64(x-10))/14.0 >= mathAbs((float64(y)-16))/8.0
+		if a || b {
+			return color.RGBA{0, 0, 0, 255}
 		}
 		return color.RGBA{0, 0, 0, 0}
 	})
@@ -162,11 +154,10 @@ func makePrevIcon() w32.HICON {
 
 func makePlayIcon() w32.HICON {
 	return drawIcon(func(x, y int) color.RGBA {
-		if float64(y) >= 5 && float64(y) <= 19 && x >= 7 && x <= 18 {
-			dy := float64(y - 12)
-			xRight := 18.0 - mathAbs(dy)*(11.0/7.0)
-			if float64(x) <= xRight+0.5 {
-				return color.RGBA{255, 255, 255, 255}
+		// ▶ 实心三角（DIB 翻转后实际朝右）
+		if y >= 6 && y <= 26 && x >= 6 && x <= 24 {
+			if float64(24-x)/18.0 >= mathAbs((float64(y)-16))/10.0 {
+				return color.RGBA{0, 0, 0, 255}
 			}
 		}
 		return color.RGBA{0, 0, 0, 0}
@@ -175,8 +166,9 @@ func makePlayIcon() w32.HICON {
 
 func makePauseIcon() w32.HICON {
 	return drawIcon(func(x, y int) color.RGBA {
-		if (x >= 7 && x <= 10 || x >= 14 && x <= 17) && y >= 5 && y <= 19 {
-			return color.RGBA{255, 255, 255, 255}
+		// ⏸ 两条竖线
+		if ((x >= 9 && x <= 13) || (x >= 19 && x <= 23)) && y >= 6 && y <= 26 {
+			return color.RGBA{0, 0, 0, 255}
 		}
 		return color.RGBA{0, 0, 0, 0}
 	})
@@ -184,18 +176,17 @@ func makePauseIcon() w32.HICON {
 
 func makeNextIcon() w32.HICON {
 	return drawIcon(func(x, y int) color.RGBA {
-		t1 := x >= 8 && x <= 14 && float64(y) >= 6 && float64(y) <= 18 &&
-			float64(x-8) >= mathAbs((float64(y)-12)*0.5)
-		t2 := x >= 14 && x <= 20 && float64(y) >= 6 && float64(y) <= 18 &&
-			float64(20-x) >= mathAbs((float64(y)-12)*0.5)
-		if t1 || t2 {
-			return color.RGBA{255, 255, 255, 255}
+		// ⏭ ▶|
+		a := x >= 8 && x <= 22 && y >= 8 && y <= 24 &&
+			(float64(22-x))/14.0 >= mathAbs((float64(y)-16))/8.0
+		b := x >= 24 && x <= 27 && y >= 6 && y <= 26
+		if a || b {
+			return color.RGBA{0, 0, 0, 255}
 		}
 		return color.RGBA{0, 0, 0, 0}
 	})
 }
 
-// thumbbarWndProc 子类化窗口过程，捕获缩略图按钮的 WM_COMMAND
 func thumbbarWndProc(hwnd w32.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	if msg == w32.WM_COMMAND {
 		id := uint32(wParam & 0xFFFF)
@@ -233,36 +224,20 @@ func InitThumbbar(hwnd uintptr) {
 		return
 	}
 
-	iconPrev := makePrevIcon()
-	iconPlay := makePlayIcon()
-	iconPause := makePauseIcon()
-	iconNext := makeNextIcon()
-	defer func() {
-		w32.DestroyIcon(iconPrev)
-		w32.DestroyIcon(iconPlay)
-		w32.DestroyIcon(iconPause)
-		w32.DestroyIcon(iconNext)
-	}()
+	// 预先创建所有图标，长期持有
+	iconPrev = makePrevIcon()
+	iconPlay = makePlayIcon()
+	iconPause = makePauseIcon()
+	iconNext = makeNextIcon()
+	if iconPrev == 0 || iconPlay == 0 || iconPause == 0 || iconNext == 0 {
+		return
+	}
 
-	imgList = w32.ImageList_Create(24, 24, w32.ILC_COLOR32, 4, 0)
-	w32.ImageList_AddIcon(imgList, iconPrev)  // 0
-	w32.ImageList_AddIcon(imgList, iconPlay)  // 1
-	w32.ImageList_AddIcon(imgList, iconPause) // 2
-	w32.ImageList_AddIcon(imgList, iconNext)  // 3
-
-	// ThumbBarSetImageList
-	syscall.SyscallN(
-		taskbar.vtbl.ThumbBarSetImageList,
-		uintptr(unsafe.Pointer(taskbar)),
-		uintptr(taskbarHWND),
-		uintptr(imgList),
-	)
-
-	// 三个按钮：上一首(0) + 播放(1) + 下一首(3)
+	// 直接用 HIcon 字段，不走 ImageList（绕开 mask 丢失问题）
 	buttons := [3]THUMBBUTTON{
-		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnPrev, IBitmap: 0, SzTip: strToUTF16("上一首"), DwFlags: THBF_ENABLED},
-		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnPlay, IBitmap: 1, SzTip: strToUTF16("播放"), DwFlags: THBF_ENABLED},
-		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnNext, IBitmap: 3, SzTip: strToUTF16("下一首"), DwFlags: THBF_ENABLED},
+		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnPrev, HIcon: iconPrev, SzTip: strToUTF16("上一首"), DwFlags: THBF_ENABLED},
+		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnPlay, HIcon: iconPlay, SzTip: strToUTF16("播放"), DwFlags: THBF_ENABLED},
+		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnNext, HIcon: iconNext, SzTip: strToUTF16("下一首"), DwFlags: THBF_ENABLED},
 	}
 
 	syscall.SyscallN(
@@ -273,7 +248,6 @@ func InitThumbbar(hwnd uintptr) {
 		uintptr(unsafe.Pointer(&buttons)),
 	)
 
-	// 子类化窗口过程以捕获按钮点击
 	cb := syscall.NewCallback(thumbbarWndProc)
 	origWndProc = w32.SetWindowLongPtr(taskbarHWND, w32.GWLP_WNDPROC, cb)
 
@@ -285,16 +259,16 @@ func UpdateThumbbarPlayState(playing bool) {
 	if !thumbbarInited || taskbar == nil {
 		return
 	}
-	var idx uint32 = 1 // 播放
+	var hIcon w32.HICON = iconPlay
 	var tip = "播放"
 	if playing {
-		idx = 2 // 暂停
+		hIcon = iconPause
 		tip = "暂停"
 	}
 	btn := THUMBBUTTON{
 		DwMask:  THB_ICON | THB_TOOLTIP | THB_FLAGS,
 		IId:     btnPlay,
-		IBitmap: idx,
+		HIcon:   hIcon,
 		SzTip:   strToUTF16(tip),
 		DwFlags: THBF_ENABLED,
 	}

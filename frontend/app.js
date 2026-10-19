@@ -71,6 +71,8 @@ const MID = {
   setPitch: fnv32a("main.AudioService.SetPitch"),
   getCloseToTray: fnv32a("main.AppService.GetCloseToTray"),
   setCloseToTray: fnv32a("main.AppService.SetCloseToTray"),
+  getSettings: fnv32a("main.AppService.GetAppSettings"),
+  setSettings: fnv32a("main.AppService.SetAppSettings"),
 };
 
 // ===== 工具函数 =====
@@ -563,14 +565,33 @@ try {
     }
   }
 } catch (_) {}
-// 持久化全部音效设置
-function saveFX() {
+// 统一持久化：config.json 优先，localStorage 兜底（Call 未就绪时）
+function saveAllSettings() {
+  const payload = {
+    windowSize: window.__winSize || "medium",
+    closeToTray: false, // 窗口大小/关闭托盘由 AppService 单独管理，这里只传音效相关
+    autoPlay: !!autoPlay,
+    waveStyle: waveStyle,
+    leftWidth: currentLeftW,
+    fxEQ: fxEQ.slice(),
+    fxTone: { bass: TONE.bass, mid: TONE.mid, treble: TONE.treble, speed: TONE.speed, pitch: TONE.pitch },
+    fxEqMode: eqModeToggle.checked,
+  };
+  if (Call) {
+    Call.ByID(MID.setSettings, payload).catch(() => {});
+  }
+  // localStorage 兜底 + 方便模块顶层下次读到
   try {
     localStorage.setItem("fx_eq", JSON.stringify(fxEQ));
     localStorage.setItem("fx_tone", JSON.stringify(TONE));
     localStorage.setItem("fx_eqmode", eqModeToggle.checked ? "1" : "0");
+    localStorage.setItem("orin.waveStyle", waveStyle);
+    localStorage.setItem("orin.autoPlay", autoPlay ? "1" : "0");
+    localStorage.setItem("orin.leftW", String(currentLeftW));
   } catch (_) {}
 }
+// 音效设置变动的快捷保存
+function saveFX() { saveAllSettings(); }
 
 // ---- 渲染 10 段推子 ----
 const fxEqEl = document.getElementById("fxEq");
@@ -1385,6 +1406,39 @@ async function init() {
     Events = mod.Events;
     Dialogs = mod.Dialogs;
 
+    // 优先从 config.json 加载；未初始化的字段保留 localStorage 老值（迁移老用户）
+    try {
+      const cfg = await Call.ByID(MID.getSettings);
+      if (cfg) {
+        if (cfg.waveStyle) waveStyle = cfg.waveStyle;
+        if (typeof cfg.autoPlay === "boolean" && cfg.autoPlay !== false) autoPlay = cfg.autoPlay;
+        if (cfg.leftWidth > 0 && cfg.leftWidth !== 40) {
+          currentLeftW = cfg.leftWidth;
+        }
+        if (Array.isArray(cfg.fxEQ) && cfg.fxEQ.length === 10 && cfg.fxEQ.some(v => v !== 0)) fxEQ = cfg.fxEQ.slice();
+        if (cfg.fxTone && typeof cfg.fxTone === "object") {
+          if (cfg.fxTone.bass || cfg.fxTone.mid || cfg.fxTone.treble || cfg.fxTone.pitch) {
+            TONE.bass = cfg.fxTone.bass ?? 0;
+            TONE.mid = cfg.fxTone.mid ?? 0;
+            TONE.treble = cfg.fxTone.treble ?? 0;
+            TONE.pitch = cfg.fxTone.pitch ?? 0;
+          }
+          if (cfg.fxTone.speed && cfg.fxTone.speed !== 1.0) TONE.speed = cfg.fxTone.speed;
+        }
+        if (typeof cfg.fxEqMode === "boolean" && cfg.fxEqMode !== false) {
+          eqModeToggle.checked = cfg.fxEqMode;
+          applyEQModeUI(cfg.fxEqMode);
+        }
+        // 把最终确定的值落盘到 config.json + localStorage
+        saveAllSettings();
+
+        // 左宽度单独同步 UI（因为 getSettings 可能跳过了 40 默认值的覆盖）
+        document.documentElement.style.setProperty("--left-w", currentLeftW + "%");
+        document.getElementById("setLeftWidth").value = currentLeftW;
+        document.getElementById("setLeftVal").textContent = currentLeftW + "%";
+      }
+    } catch (_) { /* config.json 可能不存在，已由 localStorage fallback */ }
+
     // 绑定后端播放状态事件（播放/暂停/进度/结束）
     bindBackendEvents();
 
@@ -1409,9 +1463,6 @@ async function init() {
 
     // 版本
     Call.ByID(MID.appVer).then(v => { document.title = "Orin " + v; }).catch(() => {});
-
-    // 读取设置（自动播放）——需在 loadSaved 之前，因为加载列表时据此决定是否自动播放
-    autoPlay = localStorage.getItem("orin.autoPlay") === "1"; // 仅显式保存"1"才自动播放，默认关
 
     // 恢复上次保存的播放列表
     await loadSaved();
@@ -1882,7 +1933,7 @@ document.getElementById("setLeftWidth").addEventListener("input", function () {
   currentLeftW = parseInt(this.value, 10);
   document.getElementById("setLeftVal").textContent = currentLeftW + "%";
   document.documentElement.style.setProperty("--left-w", currentLeftW + "%");
-  localStorage.setItem("orin.leftW", currentLeftW);
+  saveAllSettings();
   resizeWave();
 });
 // 窗口大小（界面尺寸）五档选择——整体缩放界面（图片/字体/控件/间距等比缩放）
@@ -1941,7 +1992,7 @@ document.getElementById("setAutoPlay").addEventListener("click", function () {
   autoPlay = !autoPlay;
   this.dataset.on = autoPlay ? "1" : "0";
   this.textContent = autoPlay ? "开" : "关";
-  localStorage.setItem("orin.autoPlay", autoPlay ? "1" : "0");
+  saveAllSettings();
 });
 // 点击关闭按钮：退出程序 / 最小化到系统托盘
 document.getElementById("setCloseToTray").addEventListener("click", function () {
@@ -1953,7 +2004,7 @@ document.getElementById("setCloseToTray").addEventListener("click", function () 
 // 频谱样式切换（即时生效，持久化）
 document.getElementById("setWaveStyle").addEventListener("change", function () {
   waveStyle = this.value;
-  localStorage.setItem("orin.waveStyle", waveStyle);
+  saveAllSettings();
 });
 
 document.addEventListener("keydown", (e) => {

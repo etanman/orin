@@ -30,8 +30,31 @@ var windowScales = map[string]float64{
 const defaultWindowSize = "medium"
 
 type appSettings struct {
-	WindowSize string `json:"windowSize"`
-	CloseToTray bool `json:"closeToTray"`
+	WindowSize  string   `json:"windowSize"`
+	CloseToTray bool     `json:"closeToTray"`
+	AutoPlay    bool     `json:"autoPlay"`
+	WaveStyle   string   `json:"waveStyle"`
+	LeftWidth   int      `json:"leftWidth"`
+	FxEQ        []int    `json:"fxEQ"`
+	FxTone      toneSet  `json:"fxTone"`
+	FxEQMode    bool     `json:"fxEqMode"`
+}
+
+type toneSet struct {
+	Bass   int     `json:"bass"`
+	Mid    int     `json:"mid"`
+	Treble int     `json:"treble"`
+	Speed  float64 `json:"speed"`
+	Pitch  int     `json:"pitch"`
+}
+
+func defaultSettings() appSettings {
+	return appSettings{
+		WindowSize:  defaultWindowSize,
+		LeftWidth:   40,
+		FxEQ:        []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		FxTone:      toneSet{Speed: 1.0},
+	}
 }
 
 func configFile() string {
@@ -46,14 +69,20 @@ func configFile() string {
 
 // loadConfig 读取持久化设置（不存在或异常时返回默认值）。
 func loadConfig() appSettings {
-	var s appSettings
+	s := defaultSettings()
 	b, err := os.ReadFile(configFile())
 	if err != nil {
-		return appSettings{WindowSize: defaultWindowSize}
+		return s
 	}
 	_ = json.Unmarshal(b, &s)
 	if _, ok := windowSizes[s.WindowSize]; !ok {
 		s.WindowSize = defaultWindowSize
+	}
+	if len(s.FxEQ) != 10 {
+		s.FxEQ = []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	}
+	if s.FxTone.Speed == 0 {
+		s.FxTone.Speed = 1.0
 	}
 	return s
 }

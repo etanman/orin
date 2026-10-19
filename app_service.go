@@ -86,3 +86,13 @@ func (s *AppService) Quit() {
 func (s *AppService) GetAppVersion() string {
 	return "0.1.0"
 }
+
+// GetAppSettings 返回完整设置（供前端一次性加载）。
+func (s *AppService) GetAppSettings() appSettings {
+	return loadConfig()
+}
+
+// SetAppSettings 接收前端传入的完整设置并持久化。
+func (s *AppService) SetAppSettings(cur appSettings) {
+	_ = saveConfig(cur)
+}
