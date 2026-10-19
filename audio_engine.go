@@ -258,6 +258,7 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	// 44100Hz * 2ch * 4B(float32) * 0.1s = 35280 字节。
 	ply.SetBufferSize(35280)
 	ply.Play()
+	UpdateThumbbarPlayState(true)
 
 	goSafe(e.watch)
 	return nil
@@ -335,6 +336,7 @@ func (e *AudioEngine) Pause() {
 	if ply != nil {
 		ply.Pause()
 	}
+	UpdateThumbbarPlayState(false)
 }
 
 // Resume 继续播放。
@@ -345,6 +347,7 @@ func (e *AudioEngine) Resume() {
 	if ply != nil {
 		ply.Play()
 	}
+	UpdateThumbbarPlayState(true)
 }
 
 // TogglePlay 在播放/暂停间切换，返回切换后是否在播放。
@@ -484,6 +487,7 @@ func (e *AudioEngine) Stop() {
 	if dec != nil {
 		dec.Close()
 	}
+	UpdateThumbbarPlayState(false)
 }
 
 // WaveLevels 返回当前频谱各频段幅值（48 根，0..1）。未播放时返回全 0。

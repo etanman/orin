@@ -84,10 +84,12 @@ func main() {
 		}
 	})
 
-	// 窗口首次显示时：覆盖窗口/任务栏图标为 orin-mini、应用系统窗口圆角，
+	// 窗口首次显示时：覆盖窗口/任务栏图标为 orin-mini、应用系统窗口圆角、
+	// 初始化任务栏缩略图工具栏（上一首/播放暂停/下一首），
 	// 并应用上次保存的非默认尺寸档位（含该档的最小尺寸限制，窗口已就绪时操作才安全）。
 	win.OnWindowEvent(events.Common.WindowShow, func(event *application.WindowEvent) {
 		applyWindowChrome(win, miniIconBytes)
+		InitThumbbar(uintptr(win.NativeWindow()))
 		if size := loadConfig().WindowSize; size != "" && size != defaultWindowSize {
 			wh, ok := windowSizes[size]
 			if !ok {

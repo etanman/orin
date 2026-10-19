@@ -404,19 +404,20 @@ function drawWaveLED(vals, W, H) {
     let sum = 0, cnt = 0;
     for (let j = start; j < end && j < srcN; j++) { sum += vals[j]; cnt++; }
     let v = cnt > 0 ? sum / cnt : vals[Math.min(start, srcN - 1)];
-    // 低音量（原始值）时只显示 1 段；否则 gamma 压缩让高段更易触顶
+    // 线性映射，floor 避免低音量被 round 进位到 2 段
     let lit;
-    if (v < 0.1) {
-      lit = 1;
+    if (v < 0.02) {
+      lit = 0; // 近似静音：不点亮
     } else {
-      v = Math.min(1, Math.pow(v, 0.4));
-      lit = Math.max(1, Math.round(v * maxSeg));
+      lit = Math.max(1, Math.floor(v * maxSeg));
+      if (lit > maxSeg) lit = maxSeg;
     }
     const x = i * (bw + gap);
     for (let d = 0; d < lit; d++) {
       const y = base - (d + 1) * pitch;
       const ratio = d / maxSeg;
-      const hue = 120 * (1 - ratio); // 120(绿) → 60(黄) → 0(红)
+      // 色相压缩：ratio*1.5 让红色在 67% 高度即可达，而非必须顶满
+      const hue = Math.max(0, 120 * (1 - ratio * 1.5)); // 120(绿) → 60(黄) → 0(红)
       waveCtx.fillStyle = "hsl(" + hue + ", 100%, 50%)";
       waveCtx.fillRect(x, y, bw, segH);
     }
@@ -824,6 +825,13 @@ function bindBackendEvents() {
   Events.On("playback-ended", () => {
     document.body.classList.remove("playing");
     next(true);
+  });
+  // 任务栏缩略图工具栏按钮（上一首 / 播放暂停 / 下一首）
+  Events.On("thumbbar", (ev) => {
+    const a = (ev && ev.data && ev.data.action) || "";
+    if (a === "prev") prev();
+    else if (a === "toggle") togglePlay();
+    else if (a === "next") next();
   });
 }
 

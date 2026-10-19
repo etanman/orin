@@ -135,8 +135,8 @@ func (s *Spectrum) compute() {
 		if v > 1 {
 			v = 1
 		}
-		// 轻量平滑：快速跟随，保持灵动脉动
-		s.levels[b] = s.levels[b]*0.15 + v*0.85
+		// 平滑：减缓单帧跳变，让 LED 段位过渡更自然
+		s.levels[b] = s.levels[b]*0.4 + v*0.6
 	}
 }
 
