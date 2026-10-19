@@ -54,6 +54,24 @@ func decodeS16(b []byte, off int) int16 {
 	return int16(uint16(b[off]) | uint16(b[off+1])<<8)
 }
 
+// PushF32Frame 输入 float32 LE 交错立体声（预读器消费侧的数据格式），
+// 左右声道取平均后滚动写入环形缓冲。
+func (s *Spectrum) PushF32Frame(raw []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(raw) / 8 // 双声道 f32：8 字节/帧
+	for i := 0; i < n; i++ {
+		o := i * 8
+		l := math.Float32frombits(uint32(raw[o]) | uint32(raw[o+1])<<8 | uint32(raw[o+2])<<16 | uint32(raw[o+3])<<24)
+		r := math.Float32frombits(uint32(raw[o+4]) | uint32(raw[o+5])<<8 | uint32(raw[o+6])<<16 | uint32(raw[o+7])<<24)
+		s.ring[s.ringIdx] = (float64(l) + float64(r)) * 0.5
+		s.ringIdx = (s.ringIdx + 1) % s.fftSize
+		if s.fillCount < s.fftSize {
+			s.fillCount++
+		}
+	}
+}
+
 // compute 执行一次 FFT 并聚合对数频段幅值（需在持有锁时调用）。
 func (s *Spectrum) compute() {
 	if s.fillCount < s.fftSize {

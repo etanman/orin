@@ -156,6 +156,7 @@ type AudioEngine struct {
 
 	dec      *libav.Decoder
 	src      *s16Reader
+	pf       *prefetcher // 后台预读缓冲（隔离磁盘/CPU 抖动）
 	ply      *oto.Player
 	cueOffset int64   // 片段在文件内的起始秒（未用 CUE 时为 0）
 	limitSec  float64 // CUE 片段时长（秒），<0 表示整曲
@@ -261,7 +262,7 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 		e.mu.Unlock()
 	}
 	e.dsp.Reset() // 新轨道：清空滤波器与重采样状态
-	src := newS16Reader(dec, limit, e.sp, e.dsp)
+	src := newS16Reader(dec, limit, nil, e.dsp) // 频谱改由预读器消费侧喂入（与声音同步）
 
 	e.mu.Lock()
 	e.dec = dec
@@ -270,9 +271,11 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	e.limitSec = limit
 	e.stopped.Store(false)
 	e.stopCh = make(chan struct{})
+	pf := newPrefetcher(src, e.sp, e.stopCh)
+	e.pf = pf
 	e.mu.Unlock()
 
-	ply := e.ctx.NewPlayer(src)
+	ply := e.ctx.NewPlayer(pf)
 	e.mu.Lock()
 	e.ply = ply
 	vol := e.volume
@@ -301,13 +304,13 @@ func (e *AudioEngine) watch() {
 		case <-t.C:
 			e.mu.Lock()
 			ply := e.ply
-			src := e.src
+			pf := e.pf
 			e.mu.Unlock()
-			if ply == nil || src == nil {
+			if ply == nil || pf == nil {
 				return
 			}
 			// 源读完（整曲 EOF 或 CUE 片段结束）且声卡缓冲排空后触发一次 onEnd。
-			ended := src.eof.Load() || ply.Err() != nil || src.remainingFrames.Load() == 0
+			ended := pf.eof.Load() || ply.Err() != nil
 			if ended && !ply.IsPlaying() && ply.BufferedSize() == 0 {
 				if e.onEnd != nil {
 					e.onEnd()
@@ -318,14 +321,14 @@ func (e *AudioEngine) watch() {
 	}
 }
 
-// Position 返回当前播放位置（秒，相对片段起点）。
+// Position 返回当前播放位置（秒，相对片段起点）。按消费侧统计，与听到的声音同步。
 func (e *AudioEngine) Position() float64 {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.src == nil {
+	if e.pf == nil {
 		return 0
 	}
-	return e.src.producedSeconds()
+	return e.pf.producedSeconds()
 }
 
 // Duration 返回当前轨道总时长（秒，相对片段起点）。
@@ -391,11 +394,12 @@ func (e *AudioEngine) Seek(seconds float64) {
 	e.mu.Lock()
 	dec := e.dec
 	src := e.src
+	pf := e.pf
 	ply := e.ply
 	off := e.cueOffset
 	limit := e.limitSec
 	e.mu.Unlock()
-	if dec == nil || src == nil || ply == nil {
+	if dec == nil || src == nil || pf == nil || ply == nil {
 		return
 	}
 	if seconds < 0 {
@@ -403,17 +407,25 @@ func (e *AudioEngine) Seek(seconds float64) {
 	}
 
 	ply.PauseAndStopReading()
-	if err := dec.Seek(float64(off) + seconds); err != nil {
-		return
-	}
+	// 暂停预读生产（确认生产者不在解码器内），再动解码器，避免数据竞争
+	pf.pause()
 	src.eof.Store(false)
 	src.blk, src.pos = 0, 0
 	src.outBlk, src.outPos = 0, 0
+	src.dspFlushed = false
+	pf.drain() // 丢弃旧位置的预读数据
+	if err := dec.Seek(float64(off) + seconds); err != nil {
+		pf.resume()
+		return
+	}
 	e.dsp.Reset() // Seek 后清空滤波器与重采样中间状态
-	src.producedFrames.Store(int64(seconds * engineSampleRate))
+	frames := int64(seconds * engineSampleRate)
+	src.producedFrames.Store(frames)
+	pf.resetConsumer(frames)
 	if limit >= 0 {
 		src.remainingFrames.Store(int64((limit - seconds) * engineSampleRate))
 	}
+	pf.resume()
 	ply.Reset()
 	ply.Play()
 }
@@ -501,6 +513,7 @@ func (e *AudioEngine) Stop() {
 	e.ply = nil
 	e.dec = nil
 	e.src = nil
+	e.pf = nil
 	e.stopped.Store(true)
 	e.mu.Unlock()
 
