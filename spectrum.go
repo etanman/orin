@@ -83,28 +83,48 @@ func (s *Spectrum) compute() {
 		fmaxLog = fminLog + 1
 	}
 	binPerHz := float64(s.fftSize) / 44100.0
+	hzPerBin := 44100.0 / float64(s.fftSize)
 	for b := 0; b < s.numBars; b++ {
 		f0 := math.Exp(fminLog + (fmaxLog-fminLog)*float64(b)/float64(s.numBars))
 		f1 := math.Exp(fminLog + (fmaxLog-fminLog)*float64(b+1)/float64(s.numBars))
-		i0 := int(f0 * binPerHz)
-		i1 := int(f1 * binPerHz)
-		if i0 < 0 {
-			i0 = 0
-		}
-		if i1 > half-1 {
-			i1 = half - 1
-		}
-		if i1 <= i0 {
-			i1 = i0 + 1
-		}
-		// 取频段内峰值（而非平均），让窄带高频也有活力
-		var peak float64
-		for i := i0; i < i1 && i < half; i++ {
-			if a := cmplx.Abs(x[i]); a > peak {
-				peak = a
+		var m float64
+		if f1-f0 < hzPerBin {
+			// 频段窄于一个 FFT bin（低频段）：取整会多个段落进同一个 bin，
+			// 导致相邻柱高永远相同。改为在几何中心频率处对相邻 bin 线性插值。
+			fc := math.Sqrt(f0 * f1)
+			pos := fc * binPerHz
+			i := int(math.Floor(pos))
+			if i < 0 {
+				i = 0
 			}
+			if i > half-2 {
+				i = half - 2
+			}
+			frac := pos - float64(i)
+			a0 := cmplx.Abs(x[i])
+			a1 := cmplx.Abs(x[i+1])
+			m = (a0*(1-frac) + a1*frac) / float64(s.fftSize) * 2
+		} else {
+			i0 := int(f0 * binPerHz)
+			i1 := int(f1 * binPerHz)
+			if i0 < 0 {
+				i0 = 0
+			}
+			if i1 > half-1 {
+				i1 = half - 1
+			}
+			if i1 <= i0 {
+				i1 = i0 + 1
+			}
+			// 取频段内峰值（而非平均），让窄带高频也有活力
+			var peak float64
+			for i := i0; i < i1 && i < half; i++ {
+				if a := cmplx.Abs(x[i]); a > peak {
+					peak = a
+				}
+			}
+			m = peak / float64(s.fftSize) * 2
 		}
-		m := peak / float64(s.fftSize) * 2
 		// dB 刻度归一化（模仿 WebAudio getByteFrequencyData 的感知特性）：
 		// 把 -55dB..0dB 映射到 0..1，高低频天然均衡，全宽跳动
 		db := 20 * math.Log10(m+1e-9)

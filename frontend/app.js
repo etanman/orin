@@ -5,7 +5,8 @@ let tracks = [];        // 完整播放列表（Go 返回顺序）
 let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）
 let collapsedGroups = new Set(); // 已折叠（收纳）的专辑分组 key 集合
 let current = -1;       // 当前播放索引（指向 tracks）
-let selected = -1;      // 列表中高亮选中的曲目索引（单击只改变高亮，不改播放信息）
+let selected = -1;      // 列表中高亮选中的曲目索引（单击只改变高亮，不改播放信息）；多选时作为锚点
+const selTracks = new Set(); // 多选集合（Ctrl 切换 / Shift 连选），存曲目对象引用，重排后无需修正
 let ctxTarget = -1;     // 右键菜单指向的曲目索引
 let ambientEpoch = 0;   // 每次生成背景自增，让同一封面每次播放光斑布局也不同
 let ctxMenuEl, ctxRemoveBtn, ctxRevealBtn, ctxPropsBtn, ctxPlayNextBtn, ctxSetPlayingBtn;
@@ -229,6 +230,9 @@ let analyser = null;       // AnalyserNode（响应真实音频）
 let audioCtx = null;
 const waveBars = 64;
 let lastWave = null;       // Go 后端频谱数据（[64]，0..1），由 playback-state 推送
+let waveStyle = localStorage.getItem("orin.waveStyle") || "wave"; // wave|peak|line|dots|blocks
+const wavePeaks = new Float32Array(waveBars);    // peak 样式：峰值帽当前高度
+const wavePeakVel = new Float32Array(waveBars);  // peak 样式：峰值帽下落速度
 
 function resizeWave() {
   const w = waveCvs.parentElement.clientWidth;
@@ -246,38 +250,139 @@ function drawWave(t) {
   const W = waveCvs.width, H = waveCvs.height;
   waveCtx.clearRect(-100, 0, W + 200, H);
   const playing = document.body.classList.contains("playing");
-  const freq = new Uint8Array(analyser ? analyser.frequencyBinCount : 0);
-  if (analyser) { try { analyser.getByteFrequencyData(freq); } catch (e) {} }
 
-  const bars = waveBars, gap = 4;
-  const bw = (W - gap * (bars - 1)) / bars;
-  for (let i = 0; i < bars; i++) {
+  // 每根柱子的目标高度（0..1），数据来源优先级：Go 真实频谱 > 伪随机（降级） > 待机微动
+  const vals = new Array(waveBars);
+  for (let i = 0; i < waveBars; i++) {
     let h;
-    if (lastWave && lastWave.length >= bars) {
-      // Go 后端真实频谱：直接读取原始值（0..1），保持灵动脉动
-      const v = Math.min(1, Math.max(0, Number(lastWave[i]) || 0));
-      h = Math.max(0.05, v);
+    if (lastWave && lastWave.length >= waveBars) {
+      h = Math.min(1, Math.max(0, Number(lastWave[i]) || 0));
     } else if (playing) {
-      // 无频谱数据（初始化失败）时的降级：伪随机跳动
       const s1 = Math.sin(i * 0.55 + t * 0.012);
       const s2 = Math.sin(i * 1.8 + t * 0.02);
-      h = (Math.abs(s1) * 0.55 + Math.abs(s2) * 0.45 + 0.15);
+      h = Math.abs(s1) * 0.55 + Math.abs(s2) * 0.45 + 0.15;
     } else {
       h = 0.05 + Math.abs(Math.sin(i * 0.7)) * 0.05;
     }
-    h *= H * 0.85;
+    vals[i] = Math.max(0.05, h);
+  }
+  const c1 = col1 || "255,255,255", c2 = col2 || "255,255,255";
+  const gap = 4, bw = (W - gap * (waveBars - 1)) / waveBars;
+  if (waveStyle === "peak") drawWavePeak(vals, W, H, bw, gap);
+  else if (waveStyle === "line") drawWaveLine(vals, W, H, c1, c2);
+  else if (waveStyle === "dots") drawWaveDots(vals, W, H, bw, gap, c1, c2);
+  else if (waveStyle === "blocks") drawWaveBlocks(vals, W, H, bw, gap);
+  else drawWaveBars(vals, W, H, bw, gap, c1, c2);
+  requestAnimationFrame(drawWave);
+}
+
+// 默认：居中圆角柱（带主题渐变）
+function drawWaveBars(vals, W, H, bw, gap, c1, c2) {
+  for (let i = 0; i < vals.length; i++) {
+    const h = vals[i] * H * 0.85;
     const x = i * (bw + gap);
     const y = (H - h) / 2;
     const grad = waveCtx.createLinearGradient(0, y, 0, y + h);
-    grad.addColorStop(0, "rgba(" + (col1 || "255,255,255") + ", .95)");
-    grad.addColorStop(1, "rgba(" + (col2 || "255,255,255") + ", .4)");
+    grad.addColorStop(0, "rgba(" + c1 + ", .95)");
+    grad.addColorStop(1, "rgba(" + c2 + ", .4)");
     waveCtx.fillStyle = grad;
     const rad = Math.min(bw / 2, h / 2);
     waveCtx.beginPath();
     waveCtx.roundRect(x, y, bw, h, rad);
     waveCtx.fill();
   }
-  requestAnimationFrame(drawWave);
+}
+
+// 细柱 + 峰值点：底部锚定细柱，峰值帽跟随上升、缓慢回落（明显慢于柱体）；纯白色，不随封面主题
+function drawWavePeak(vals, W, H, bw, gap) {
+  const bw2 = bw * 0.95;
+  // 单向发散差异化：基线下移至画布 72%（封面下约 65px），振幅较双向款加倍（0.92H）
+  const base = Math.round(H * 0.72);
+  for (let i = 0; i < vals.length; i++) {
+    const target = vals[i] * H * 0.92;
+    if (target >= wavePeaks[i]) { wavePeaks[i] = target; wavePeakVel[i] = 0; }
+    else {
+      // 峰值帽缓降：极小重力加速 + 低限速，比柱体（瞬时跟随）慢得多
+      wavePeakVel[i] = Math.min(0.5, wavePeakVel[i] + 0.08);
+      wavePeaks[i] = Math.max(target, wavePeaks[i] - wavePeakVel[i]);
+    }
+    const x = i * (bw + gap) + (bw - bw2) / 2;
+    const y = base - target;
+    const grad = waveCtx.createLinearGradient(0, y, 0, base);
+    grad.addColorStop(0, "rgba(255,255,255,.95)");
+    grad.addColorStop(1, "rgba(255,255,255,.28)");
+    waveCtx.fillStyle = grad;
+    waveCtx.fillRect(x, y, bw2, target);
+    // 峰值帽（细薄横条）
+    const py = Math.max(2, base - wavePeaks[i] - 4);
+    waveCtx.fillStyle = "rgba(255,255,255,.95)";
+    waveCtx.fillRect(x, py, bw2, 2);
+  }
+}
+
+// 平滑曲线：穿过各柱顶点的二次贝塞尔包络，上下镜像填充
+function drawWaveLine(vals, W, H, c1, c2) {
+  const n = vals.length, step = W / (n - 1), mid = H / 2;
+  const amp = (i) => vals[i] * H * 0.42;
+  waveCtx.beginPath();
+  waveCtx.moveTo(0, mid - amp(0));
+  for (let i = 1; i < n; i++) {
+    const xc = (i - 0.5) * step, yc = mid - (amp(i - 1) + amp(i)) / 2;
+    waveCtx.quadraticCurveTo((i - 1) * step, mid - amp(i - 1), xc, yc);
+  }
+  waveCtx.lineTo(W, mid - amp(n - 1));
+  for (let i = n - 1; i > 0; i--) {
+    const xc = (i - 0.5) * step, yc = mid + (amp(i) + amp(i - 1)) / 2;
+    waveCtx.quadraticCurveTo(i * step, mid + amp(i), xc, yc);
+  }
+  waveCtx.closePath();
+  const grad = waveCtx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, "rgba(" + c1 + ", .9)");
+  grad.addColorStop(0.5, "rgba(" + c1 + ", .22)");
+  grad.addColorStop(1, "rgba(" + c2 + ", .9)");
+  waveCtx.fillStyle = grad;
+  waveCtx.fill();
+}
+
+// 圆点阵：LED 风格，底部向上堆叠圆点，越高越亮
+function drawWaveDots(vals, W, H, bw, gap, c1, c2) {
+  const pitch = 14, r = 4;
+  const base = Math.round(H * 0.72); // 单向发散：基线下移，振幅加倍（与流星坠雨一致）
+  const maxDots = Math.max(1, Math.floor((H * 0.92) / pitch));
+  for (let i = 0; i < vals.length; i++) {
+    const lit = Math.round(vals[i] * maxDots);
+    const x = i * (bw + gap) + bw / 2;
+    for (let d = 0; d < lit; d++) {
+      const y = base - 8 - d * pitch;
+      waveCtx.beginPath();
+      waveCtx.arc(x, y, r, 0, Math.PI * 2);
+      waveCtx.fillStyle = "rgba(" + (d >= lit - 1 ? c1 : c2) + ", " + (0.35 + 0.6 * d / maxDots) + ")";
+      waveCtx.fill();
+    }
+  }
+}
+
+// 彩虹方块：方块堆叠柱，色相沿频段从左（紫）到右（橙红）渐变，底部锚定，越高越亮
+function drawWaveBlocks(vals, W, H, bw, gap) {
+  const size = Math.max(2, bw);
+  const pitch = size + 2;
+  const base = Math.round(H * 0.72); // 单向发散：基线下移，振幅加倍（与流星坠雨一致）
+  const maxBlk = Math.max(1, Math.floor((H * 0.92) / pitch));
+  const n = vals.length;
+  for (let i = 0; i < n; i++) {
+    const lit = Math.round(vals[i] * maxBlk);
+    const hue = 285 - (i / (n - 1)) * 265; // 285(紫) → 20(橙红)
+    const x = i * (bw + gap);
+    for (let d = 0; d < lit; d++) {
+      const y = base - 4 - (d + 1) * pitch + 2;
+      const light = 45 + 20 * (d / maxBlk); // 越高越亮
+      waveCtx.fillStyle = "hsl(" + hue + ", 90%, " + light + "%)";
+      const rad = Math.min(2, size / 3);
+      waveCtx.beginPath();
+      waveCtx.roundRect(x, y, size, size, rad);
+      waveCtx.fill();
+    }
+  }
 }
 
 // ===== 播放控制 =====
@@ -286,6 +391,7 @@ function playIndex(i) {
   stopped = false;        // 开始新播放，清除停止状态
   current = i;
   selected = i;
+  selTracks.clear(); selTracks.add(tracks[i]); // 播放即单选该曲
   const t = tracks[i];
   renderNowPlaying();
   // 即将加载新曲，先归零进度显示
@@ -660,9 +766,22 @@ function renderNowPlaying() {
 }
 
 // 单击仅改变列表高亮（不自动播放，也不改“正在播放”的显示），双击才播放
-function selectTrack(i) {
+// Ctrl+单击：切换该曲选中状态（多选）；Shift+单击：选中锚点到该曲的连续区间
+function selectTrack(i, e) {
   if (i < 0 || i >= tracks.length) return;
-  selected = i;
+  const t = tracks[i];
+  if (e && (e.ctrlKey || e.metaKey)) {
+    if (selTracks.has(t)) selTracks.delete(t); else selTracks.add(t);
+    selected = i; // 作为下次 Shift 连选的锚点
+  } else if (e && e.shiftKey && selected >= 0 && tracks[selected]) {
+    const a = Math.min(selected, i), b = Math.max(selected, i);
+    selTracks.clear();
+    for (let k = a; k <= b; k++) selTracks.add(tracks[k]);
+    // 锚点保持不变
+  } else {
+    selTracks.clear(); selTracks.add(t);
+    selected = i;
+  }
   updatePlayingMarks(); // 仅移动高亮，不重建列表，避免闪烁
 }
 
@@ -672,7 +791,7 @@ function updatePlayingMarks() {
   const playingAlbum = (current >= 0 && tracks[current] && (tracks[current].album || "").trim()) || "";
   queueEl.querySelectorAll(".track").forEach((row) => {
     const idx = row.dataset.idx !== undefined ? Number(row.dataset.idx) : -1;
-    row.classList.toggle("playing", idx === selected);
+    row.classList.toggle("playing", idx >= 0 && idx < tracks.length && selTracks.has(tracks[idx]));
     row.classList.toggle("now", idx === current);
     const thumb = row.querySelector(".track-thumb");
     if (thumb) thumb.classList.toggle("now", idx === current);
@@ -852,14 +971,15 @@ function renderQueue() {
         });
         el.addEventListener("dragleave", (e) => { if (!e.relatedTarget) hideDragLine(); el.classList.remove("drag-over"); });
         el.addEventListener("drop", (e) => {
-          e.stopPropagation(); // 防止冒泡到容器 drop 造成重复 reorder
-          if (dragGroup) { handleGroupDrop(e); return; }
+          if (dragGroup) { e.stopPropagation(); handleGroupDrop(e); return; }
           if (dragIndex >= 0) { // 单曲落在分组头上
+            e.stopPropagation(); // 仅内部拖动阻断冒泡，防止容器 drop 重复 reorder
             e.preventDefault();
             queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over", "dragging"));
             hideDragLine();
             reorder(dragIndex, computeInsertIdx(e.clientY));
           }
+          // 外部文件拖入：不拦截，让事件冒泡到根节点由 Wails files-dropped 处理
         });
         el.addEventListener("dragend", () => { el.classList.remove("dragging"); hideDragLine(); dragGroup = null; });
         el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); grpTarget = start; openGrpMenu(e); });
@@ -870,7 +990,7 @@ function renderQueue() {
     // 折叠的分组跳过渲染（仅计数）
     if (grpCollapsed) continue;
     const row = document.createElement("div");
-    row.className = "track" + (i === selected ? " playing" : "") + (i === current ? " now" : "");
+    row.className = "track" + (selTracks.has(t) ? " playing" : "") + (i === current ? " now" : "");
     row.draggable = true;
     row.dataset.idx = i;
     row.innerHTML =
@@ -894,9 +1014,14 @@ function renderQueue() {
       persistTracks();
     });
     starsEl.addEventListener("dblclick", (e) => e.stopPropagation());
-    row.addEventListener("click", () => selectTrack(i));
+    row.addEventListener("click", (e) => selectTrack(i, e));
     row.addEventListener("dblclick", () => playIndex(i));
-    row.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCtxMenu(e, i); });
+    row.addEventListener("contextmenu", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      // 右键曲目不在多选集合内 → 选区重置为该曲；在集合内则保留多选，菜单作用于整个集合
+      if (!selTracks.has(t)) { selTracks.clear(); selTracks.add(t); selected = i; updatePlayingMarks(); }
+      openCtxMenu(e, i);
+    });
     row.addEventListener("dragstart", (e) => {
       dragIndex = i; row.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
     });
@@ -911,12 +1036,12 @@ function renderQueue() {
       if (!e.relatedTarget) hideDragLine();
     });
     row.addEventListener("drop", (e) => {
-      e.stopPropagation(); // 防止冒泡到容器 drop 造成重复 reorder
-      if (dragGroup) { handleGroupDrop(e); return; }
+      if (dragGroup) { e.stopPropagation(); handleGroupDrop(e); return; }
+      if (dragIndex < 0) return; // 外部文件拖入：放行冒泡，由 Wails files-dropped 处理
+      e.stopPropagation(); // 仅内部拖动阻断冒泡，防止容器 drop 重复 reorder
       e.preventDefault();
       queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over", "dragging"));
       hideDragLine();
-      if (dragIndex < 0) return; // 外部文件拖入由 files-dropped 处理
       reorder(dragIndex, computeInsertIdx(e.clientY));
     });
     row.addEventListener("dragend", () => { row.classList.remove("dragging"); hideDragLine(); });
@@ -1121,8 +1246,8 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
   if (e.code === "ArrowRight") next(false);
   if (e.code === "ArrowLeft") prev();
-  // Del：从列表移除当前选中（高亮）的歌曲
-  if (e.code === "Delete" && selected >= 0) { ctxTarget = selected; removeTrack(); }
+  // Del：从列表移除所有选中的歌曲（支持 Ctrl/Shift 多选）
+  if (e.code === "Delete" && selTracks.size > 0) removeTracks([...selTracks]);
 });
 
 // ===== 文件拖放（Wails 原生拦截外部文件，触发 files-dropped 事件）=====
@@ -1252,6 +1377,7 @@ function clearList() {
   tracks = [];
   current = -1;
   selected = -1;
+  selTracks.clear();
   collapsedGroups.clear();
   Call.ByID(MID.stop);
   playing = false;
@@ -1352,6 +1478,8 @@ function removeGroup() {
     if (removedSelected) selected = -1;
     else if (selected > b - 1) selected -= len;
   }
+  // 同步多选集合：剔除已移除的曲目，保留仍存在的选中项
+  [...selTracks].forEach(t => { if (!tracks.includes(t)) selTracks.delete(t); });
   renderQueue();
   persistTracks();
   notify("已移除该专辑分组（" + len + " 首）");
@@ -1447,6 +1575,8 @@ function removeTrack() {
   const i = ctxTarget;
   closeCtxMenu();
   if (i < 0 || i >= tracks.length) return;
+  // 右键目标在多选集合内 → 批量移除整个集合
+  if (selTracks.size > 1 && selTracks.has(tracks[i])) { removeTracks([...selTracks]); return; }
   const removedCurrent = (i === current);
   tracks.splice(i, 1);
   if (removedCurrent) {
@@ -1467,8 +1597,40 @@ function removeTrack() {
     if (i === selected) selected = (i > 0 ? i - 1 : -1);
     else if (i < selected) selected--;
   }
+  // 同步多选集合为修正后的单选
+  selTracks.clear();
+  if (selected >= 0 && tracks[selected]) selTracks.add(tracks[selected]);
   renderQueue();
   persistTracks();
+}
+
+// 批量移除（多选 + Del 键）：按对象引用过滤；正在播放曲被移除则停止并复位
+function removeTracks(list) {
+  const rm = new Set(list.filter(t => tracks.includes(t)));
+  if (!rm.size) return;
+  const removedCurrent = current >= 0 && rm.has(tracks[current]);
+  const curTrack = (!removedCurrent && current >= 0) ? tracks[current] : null;
+  tracks = tracks.filter(t => !rm.has(t));
+  selTracks.clear();
+  if (removedCurrent) {
+    current = -1; selected = -1;
+    Call.ByID(MID.stop); playing = false;
+    document.getElementById("npTitle").textContent = "—";
+    document.getElementById("npArtist").textContent = "—";
+    document.getElementById("npAlbum").textContent = "—";
+    document.getElementById("tbTitle").textContent = "未播放";
+    document.getElementById("tbArtist").textContent = "";
+    document.getElementById("curTime").textContent = "0:00";
+    document.getElementById("totTime").textContent = "0:00";
+    document.getElementById("seek").value = 0; setSeekFill(0, 1);
+    loadCover(null);
+  } else {
+    current = curTrack ? tracks.indexOf(curTrack) : -1;
+    selected = -1;
+  }
+  renderQueue();
+  persistTracks();
+  notify("已从列表移除 " + rm.size + " 首");
 }
 
 ctxRemoveBtn.addEventListener("click", removeTrack);
@@ -1578,6 +1740,7 @@ function openSettings() {
   document.getElementById("setVolVal").textContent = Math.round((currentVolume || 0.8) * 100);
   document.getElementById("setAutoPlay").dataset.on = autoPlay ? "1" : "0";
   document.getElementById("setAutoPlay").textContent = autoPlay ? "开" : "关";
+  document.getElementById("setWaveStyle").value = waveStyle;
   Call.ByID(MID.getCloseToTray).then((on) => {
     const t = document.getElementById("setCloseToTray");
     t.dataset.on = on ? "1" : "0";
@@ -1661,6 +1824,11 @@ document.getElementById("setCloseToTray").addEventListener("click", function () 
   this.dataset.on = on ? "1" : "0";
   this.textContent = on ? "开" : "关";
   Call.ByID(MID.setCloseToTray, on);
+});
+// 频谱样式切换（即时生效，持久化）
+document.getElementById("setWaveStyle").addEventListener("change", function () {
+  waveStyle = this.value;
+  localStorage.setItem("orin.waveStyle", waveStyle);
 });
 
 document.addEventListener("keydown", (e) => {
