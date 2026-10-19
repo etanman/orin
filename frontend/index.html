@@ -212,8 +212,11 @@
             <input type="range" id="setVolume" class="set-range" min="0" max="100" value="80" />
             <span class="set-val" id="setVolVal">80</span>
           </div>
-          <div class="set-row set-note">
-            <span>音频输出设备由 Windows 系统控制。后续版本将支持声卡独占 / 偏好输出设备等高级设置。</span>
+          <div class="set-row">
+            <label class="set-label" for="setAudioDevice">输出设备</label>
+            <select id="setAudioDevice" class="fx-preset set-select">
+              <option value="">系统默认输出</option>
+            </select>
           </div>
         </div>
       </div>

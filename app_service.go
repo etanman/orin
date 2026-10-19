@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/ebitengine/oto/v3"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -123,4 +124,29 @@ func (s *AppService) GetLastPlay() *playState {
 		return nil
 	}
 	return cur.LastPlay
+}
+
+// GetAudioDevices 枚举当前可用的声卡输出设备（含系统默认设备标记）。
+func (s *AppService) GetAudioDevices() []AudioDevice {
+	devices, err := enumRenderDevices()
+	if err != nil {
+		appendLog("GetAudioDevices fail: %v", err)
+		return []AudioDevice{}
+	}
+	return devices
+}
+
+// GetAudioDevice 返回当前选定的输出设备 ID（空串表示跟随系统默认）。
+func (s *AppService) GetAudioDevice() string {
+	return loadConfig().AudioDeviceID
+}
+
+// SetAudioDevice 保存用户选定的输出设备并立即生效（播放不中断，约 500ms 内无缝切换）。
+// id 为空串时恢复跟随系统默认输出设备。
+func (s *AppService) SetAudioDevice(id string) {
+	cur := loadConfig()
+	cur.AudioDeviceID = id
+	_ = saveConfig(cur)
+	oto.SetRenderDeviceID(id)
+	appendLog("SetAudioDevice: %s", id)
 }

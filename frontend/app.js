@@ -76,6 +76,9 @@ const MID = {
   setSettings: fnv32a("main.AppService.SetAppSettings"),
   getLastPlay: fnv32a("main.AppService.GetLastPlay"),
   setLastPlay: fnv32a("main.AppService.SetLastPlay"),
+  getAudioDevices: fnv32a("main.AppService.GetAudioDevices"),
+  getAudioDevice: fnv32a("main.AppService.GetAudioDevice"),
+  setAudioDevice: fnv32a("main.AppService.SetAudioDevice"),
 };
 
 // ===== 工具函数 =====
@@ -1999,8 +2002,45 @@ function openSettings() {
   });
   // 窗口尺寸档位回显
   Call.ByID(MID.getWinSize).then((size) => reflectWinSize(size || "medium"));
+  loadAudioDeviceList();
   settingsMask.classList.add("open");
 }
+
+// 声卡输出设备：每次打开设置时重新枚举（设备可能热插拔），并回显已保存的选择
+function loadAudioDeviceList() {
+  const sel = document.getElementById("setAudioDevice");
+  if (!sel) return;
+  Promise.all([
+    Call.ByID(MID.getAudioDevices).catch(() => []),
+    Call.ByID(MID.getAudioDevice).catch(() => ""),
+  ]).then(([devices, savedID]) => {
+    sel.innerHTML = "";
+    const optDef = document.createElement("option");
+    optDef.value = "";
+    optDef.textContent = "系统默认输出";
+    sel.appendChild(optDef);
+    let found = savedID === "";
+    (devices || []).forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = d.id;
+      opt.textContent = d.name + (d.isDefault ? "（系统默认）" : "");
+      if (d.id === savedID) found = true;
+      sel.appendChild(opt);
+    });
+    // 已保存的设备当前不可用（如已拔出）时保留占位项，避免用户误以为选择丢失
+    if (!found) {
+      const opt = document.createElement("option");
+      opt.value = savedID;
+      opt.textContent = "已保存设备（未连接）";
+      sel.appendChild(opt);
+    }
+    sel.value = savedID || "";
+  });
+}
+document.getElementById("setAudioDevice").addEventListener("change", function () {
+  // 后端保存并立即无缝切换输出设备（播放不中断）
+  Call.ByID(MID.setAudioDevice, this.value).catch(() => {});
+});
 function closeSettings() { settingsMask.classList.remove("open"); }
 
 document.getElementById("btnSettingsClose").addEventListener("click", closeSettings);

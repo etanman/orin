@@ -187,6 +187,8 @@ func (e *AudioEngine) ensureContext() error {
 	}
 	var lastErr error
 	for attempt := 1; attempt <= 3; attempt++ {
+		// 应用用户保存的输出设备偏好（空串 = 跟随系统默认）；指定设备不可用时 oto 内部回退默认设备
+		oto.SetRenderDeviceID(loadConfig().AudioDeviceID)
 		options := &oto.NewContextOptions{
 			SampleRate:      engineSampleRate,
 			ChannelCount:    2,

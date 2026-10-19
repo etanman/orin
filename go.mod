@@ -2,10 +2,14 @@ module orin-player
 
 go 1.26.8
 
+// oto 使用项目内副本（third_party/oto），以便为 WASAPI 驱动补充声卡设备选择能力
+replace github.com/ebitengine/oto/v3 => ./third_party/oto
+
 require (
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/ebitengine/oto/v3 v3.5.1
 	github.com/wailsapp/wails/v3 v3.0.0-beta.27
+	golang.org/x/sys v0.47.0
 	golang.org/x/text v0.43.0
 )
 
@@ -18,5 +22,4 @@ require (
 	github.com/jfreymuth/pulse v0.1.3 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
-	golang.org/x/sys v0.47.0 // indirect
 )
