@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"runtime"
 	"syscall"
 	"unsafe"
 
@@ -212,51 +213,74 @@ func emitThumbbarEvent(name string) {
 }
 
 // InitThumbbar 在窗口显示后初始化任务栏缩略图工具栏
+// taskbarRunCh 把后续 COM 调用串行 dispatch 到专用 STA 线程
+var taskbarRunCh = make(chan func(), 16)
+
 func InitThumbbar(hwnd uintptr) {
 	if thumbbarInited {
 		return
 	}
+	thumbbarInited = true
 	taskbarHWND = w32.HWND(hwnd)
 
-	var err error
-	taskbar, err = newTaskbarList3()
-	if err != nil || taskbar == nil {
-		return
-	}
+	go func() {
+		// 本线程以 STA(0x2) 模式初始化 COM 后，该 OS 线程的 COM 线程模式即被永久设定。
+		// 必须 LockOSThread 且永不归还 Go 线程池——否则 oto(WASAPI, MTA) 的
+		// goroutine 一旦调度到此线程，CoInitializeEx 会返回
+		// "Cannot change thread mode after it is set"，导致无法播放。
+		runtime.LockOSThread()
 
-	// 预先创建所有图标，长期持有
-	iconPrev = makePrevIcon()
-	iconPlay = makePlayIcon()
-	iconPause = makePauseIcon()
-	iconNext = makeNextIcon()
-	if iconPrev == 0 || iconPlay == 0 || iconPause == 0 || iconNext == 0 {
-		return
-	}
+		var err error
+		taskbar, err = newTaskbarList3()
+		if err == nil && taskbar != nil {
+			// 预先创建所有图标，长期持有
+			iconPrev = makePrevIcon()
+			iconPlay = makePlayIcon()
+			iconPause = makePauseIcon()
+			iconNext = makeNextIcon()
+			if iconPrev != 0 && iconPlay != 0 && iconPause != 0 && iconNext != 0 {
+				// 直接用 HIcon 字段，不走 ImageList（绕开 mask 丢失问题）
+				buttons := [3]THUMBBUTTON{
+					{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnPrev, HIcon: iconPrev, SzTip: strToUTF16("上一首"), DwFlags: THBF_ENABLED},
+					{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnPlay, HIcon: iconPlay, SzTip: strToUTF16("播放"), DwFlags: THBF_ENABLED},
+					{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnNext, HIcon: iconNext, SzTip: strToUTF16("下一首"), DwFlags: THBF_ENABLED},
+				}
+				syscall.SyscallN(
+					taskbar.vtbl.ThumbBarAddButtons,
+					uintptr(unsafe.Pointer(taskbar)),
+					uintptr(taskbarHWND),
+					uintptr(3),
+					uintptr(unsafe.Pointer(&buttons)),
+				)
+			}
+		}
 
-	// 直接用 HIcon 字段，不走 ImageList（绕开 mask 丢失问题）
-	buttons := [3]THUMBBUTTON{
-		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnPrev, HIcon: iconPrev, SzTip: strToUTF16("上一首"), DwFlags: THBF_ENABLED},
-		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnPlay, HIcon: iconPlay, SzTip: strToUTF16("播放"), DwFlags: THBF_ENABLED},
-		{DwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS, IId: btnNext, HIcon: iconNext, SzTip: strToUTF16("下一首"), DwFlags: THBF_ENABLED},
-	}
+		cb := syscall.NewCallback(thumbbarWndProc)
+		origWndProc = w32.SetWindowLongPtr(taskbarHWND, w32.GWLP_WNDPROC, cb)
 
-	syscall.SyscallN(
-		taskbar.vtbl.ThumbBarAddButtons,
-		uintptr(unsafe.Pointer(taskbar)),
-		uintptr(taskbarHWND),
-		uintptr(3),
-		uintptr(unsafe.Pointer(&buttons)),
-	)
-
-	cb := syscall.NewCallback(thumbbarWndProc)
-	origWndProc = w32.SetWindowLongPtr(taskbarHWND, w32.GWLP_WNDPROC, cb)
-
-	thumbbarInited = true
+		// 永久驻留该线程，串行处理后续 COM 调用；即使初始化失败也不退出（防 STA 线程污染线程池）
+		for f := range taskbarRunCh {
+			func() {
+				defer func() { recover() }()
+				f()
+			}()
+		}
+	}()
 }
 
-// UpdateThumbbarPlayState 根据播放状态切换播放/暂停图标
+// UpdateThumbbarPlayState 根据播放状态切换播放/暂停图标（dispatch 到专用 STA 线程）
 func UpdateThumbbarPlayState(playing bool) {
 	if !thumbbarInited || taskbar == nil {
+		return
+	}
+	select {
+	case taskbarRunCh <- func() { updateThumbbarPlayStateOnThread(playing) }:
+	default: // 队列满则跳过，不阻塞音频线程
+	}
+}
+
+func updateThumbbarPlayStateOnThread(playing bool) {
+	if taskbar == nil {
 		return
 	}
 	var hIcon w32.HICON = iconPlay

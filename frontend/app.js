@@ -2048,6 +2048,13 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (e.shiftKey) pickAndOpenFolder(); else pickAndOpenFiles();
   }
+  // Ctrl+A：播放列表全选（输入框内交还给浏览器原生全选）
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyA") {
+    e.preventDefault();
+    selTracks.clear();
+    tracks.forEach((t) => selTracks.add(t));
+    updatePlayingMarks();
+  }
 });
 
 init();
