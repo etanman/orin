@@ -34,7 +34,10 @@ body {
   display: flex;
   flex-direction: column;
   zoom: var(--ui-scale, 1);
+  transition: opacity .14s ease;
 }
+/* 界面大小档位切换时的短暂淡出（遮住窗口尺寸+zoom 突变，消除闪动） */
+body.ui-scaling { opacity: 0; }
 
 /* 动态环境光背景 */
 .ambient-bg {
@@ -553,12 +556,6 @@ body.dragging .drop-hint { display: flex; }
 .set-toggle[data-on="1"] { background: #fff; color: #15151a; border-color: transparent; }
 .set-tickbox { flex: 2; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .set-range-tick { flex: none; width: 100%; height: 5px; }
-.set-ticks {
-  display: flex; justify-content: space-between; padding: 0 3px;
-}
-.set-ticks span { position: relative; font-size: 11px; color: var(--muted); cursor: pointer; transition: color .2s; }
-.set-ticks span.active { color: var(--text); font-weight: 600; }
-.set-ticks span.active::before { text-decoration: none; }
 .modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 .set-done {
   padding: 9px 26px; border: none; border-radius: 10px; cursor: pointer;

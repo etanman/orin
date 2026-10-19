@@ -845,6 +845,14 @@ function positionLineForIdx(idx) {
   for (const el of els) {
     const n = parseInt(el.dataset.idx !== undefined ? el.dataset.idx : el.dataset.start, 10);
     if (n >= idx) {
+      // 同专辑内拖动：单曲落到本组第一位时，线画在组名下方（第一首行上方），
+      // 而非分组头上方。跨专辑移动、整组拖动、目标组已折叠时保持画在分组头上方。
+      if (n === idx && el.classList.contains("track-group") && dragIndex >= 0
+          && !el.classList.contains("collapsed")
+          && tracks[dragIndex] && tracks[idx]
+          && (tracks[dragIndex].album || "") === (tracks[idx].album || "")) {
+        continue; // 跳过分组头，落到下一元素（本组第一首行）
+      }
       showDragLine(el.offsetTop);
       return;
     }
@@ -963,6 +971,7 @@ function renderQueue() {
           try { e.dataTransfer.setData("text/plain", ""); } catch (_) {}
         });
         el.addEventListener("dragover", (e) => {
+          if (dragHasFiles(e)) return; // 外部文件：放行，不参与内部排序逻辑
           if (dragGroup) { handleGroupDragOver(e); return; }
           if (dragIndex >= 0) { // 单曲拖过分组头：同样显示插入线
             e.preventDefault(); e.dataTransfer.dropEffect = "move";
@@ -971,6 +980,7 @@ function renderQueue() {
         });
         el.addEventListener("dragleave", (e) => { if (!e.relatedTarget) hideDragLine(); el.classList.remove("drag-over"); });
         el.addEventListener("drop", (e) => {
+          if (dragHasFiles(e)) return; // 外部文件拖入：不拦截，冒泡到根节点由 Wails files-dropped 处理
           if (dragGroup) { e.stopPropagation(); handleGroupDrop(e); return; }
           if (dragIndex >= 0) { // 单曲落在分组头上
             e.stopPropagation(); // 仅内部拖动阻断冒泡，防止容器 drop 重复 reorder
@@ -979,7 +989,6 @@ function renderQueue() {
             hideDragLine();
             reorder(dragIndex, computeInsertIdx(e.clientY));
           }
-          // 外部文件拖入：不拦截，让事件冒泡到根节点由 Wails files-dropped 处理
         });
         el.addEventListener("dragend", () => { el.classList.remove("dragging"); hideDragLine(); dragGroup = null; });
         el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); grpTarget = start; openGrpMenu(e); });
@@ -1026,6 +1035,7 @@ function renderQueue() {
       dragIndex = i; row.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
     });
     row.addEventListener("dragover", (e) => {
+      if (dragHasFiles(e)) return; // 外部文件：放行，不参与内部排序逻辑
       if (dragGroup) { handleGroupDragOver(e); return; }
       e.preventDefault(); e.dataTransfer.dropEffect = "move";
       queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over"));
@@ -1036,19 +1046,27 @@ function renderQueue() {
       if (!e.relatedTarget) hideDragLine();
     });
     row.addEventListener("drop", (e) => {
+      if (dragHasFiles(e)) return; // 外部文件拖入：放行冒泡，由 Wails files-dropped 处理
       if (dragGroup) { e.stopPropagation(); handleGroupDrop(e); return; }
-      if (dragIndex < 0) return; // 外部文件拖入：放行冒泡，由 Wails files-dropped 处理
+      if (dragIndex < 0) return;
       e.stopPropagation(); // 仅内部拖动阻断冒泡，防止容器 drop 重复 reorder
       e.preventDefault();
       queueEl.querySelectorAll(".track").forEach(r => r.classList.remove("drag-over", "dragging"));
       hideDragLine();
       reorder(dragIndex, computeInsertIdx(e.clientY));
     });
-    row.addEventListener("dragend", () => { row.classList.remove("dragging"); hideDragLine(); });
+    row.addEventListener("dragend", () => { row.classList.remove("dragging"); hideDragLine(); dragIndex = -1; });
     queueEl.appendChild(row);
   }
   // 结束最后一组：写入数量
   if (grpCountEl) grpCountEl.textContent = grpCount + " 首";
+}
+
+// 判断本次拖拽是否为从系统外部拖入文件（外部拖拽的 dataTransfer.types 必含 Files；
+// 列表内部拖动没有该类型）。外部文件必须第一时间放行冒泡，交给 Wails files-dropped 处理，
+// 绝不受内部拖动状态（dragIndex/dragGroup）影响，否则 stale 状态会永久拦截文件导入。
+function dragHasFiles(e) {
+  return !!(e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes("Files"));
 }
 
 function reorder(from, toIdx) {
@@ -1765,10 +1783,10 @@ document.getElementById("setLeftWidth").addEventListener("input", function () {
   localStorage.setItem("orin.leftW", currentLeftW);
   resizeWave();
 });
-// 窗口大小（界面尺寸）三档选择——整体缩放界面（图片/字体/控件/间距等比缩放）
-const WIN_SCALE = { small: 0.9, medium: 1.0, large: 1.1 };
-const WIN_VALS = { small: 0, medium: 1, large: 2 };
-const WIN_NAMES = { small: "小", medium: "中", large: "大" };
+// 窗口大小（界面尺寸）五档选择——整体缩放界面（图片/字体/控件/间距等比缩放）
+const WIN_SCALE = { xsmall: 0.8, small: 0.9, medium: 1.0, large: 1.1, xlarge: 1.2 };
+const WIN_VALS = { xsmall: 0, small: 1, medium: 2, large: 3, xlarge: 4 };
+const WIN_NAMES = { xsmall: "迷你", small: "小", medium: "标准", large: "大", xlarge: "超大" };
 function applyUiScale(size) {
   const s = WIN_SCALE[size] || 1;
   document.documentElement.style.setProperty("--ui-scale", s);
@@ -1777,31 +1795,36 @@ function applyUiScale(size) {
 }
 function reflectWinSize(size) {
   const slider = document.getElementById("setWinSize");
-  if (slider) slider.value = WIN_VALS[size] ?? 1;
-  document.querySelectorAll("#setWinSize .set-ticks span").forEach((s) => {
-    s.classList.toggle("active", s.dataset.size === size);
-  });
+  if (slider) slider.value = WIN_VALS[size] ?? 2;
   const valEl = document.getElementById("setWinVal");
-  if (valEl) valEl.textContent = WIN_NAMES[size] || "中";
+  if (valEl) valEl.textContent = WIN_NAMES[size] || "标准";
   applyUiScale(size);
+}
+// 档位切换时先淡出遮住窗口尺寸+zoom 的突变，应用后再淡入，避免界面闪动
+let winFading = false;
+function fadeApplyWinSize(size) {
+  if (winFading) return;
+  winFading = true;
+  document.body.classList.add("ui-scaling");
+  setTimeout(() => {
+    reflectWinSize(size);
+    Call.ByID(MID.setWinSize, size);
+    setTimeout(() => { document.body.classList.remove("ui-scaling"); winFading = false; }, 220);
+  }, 140);
 }
 const winSlider = document.getElementById("setWinSize");
 if (winSlider) {
+  // 拖动过程中只更新右侧档位文字，松手（change）才统一应用，避免逐级频闪
   winSlider.addEventListener("input", function () {
     const size = Object.keys(WIN_VALS).find((k) => WIN_VALS[k] === +this.value) || "medium";
-    reflectWinSize(size);
-    Call.ByID(MID.setWinSize, size);
+    const valEl = document.getElementById("setWinVal");
+    if (valEl) valEl.textContent = WIN_NAMES[size] || "标准";
+  });
+  winSlider.addEventListener("change", function () {
+    const size = Object.keys(WIN_VALS).find((k) => WIN_VALS[k] === +this.value) || "medium";
+    fadeApplyWinSize(size);
   });
 }
-document.querySelectorAll("#setWinSize .set-ticks span").forEach((s) => {
-  s.addEventListener("click", function () {
-    const size = this.dataset.size;
-    const slider = document.getElementById("setWinSize");
-    if (slider) slider.value = WIN_VALS[size];
-    reflectWinSize(size);
-    Call.ByID(MID.setWinSize, size);
-  });
-});
 // 音量（同步到设置窗口）
 document.getElementById("setVolume").addEventListener("input", function () {
   const v = parseInt(this.value, 10);

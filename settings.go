@@ -7,19 +7,23 @@ import (
 )
 
 // 窗口尺寸档位（逻辑 DIP 尺寸，Wails 会自动按系统 DPI 缩放物理像素）。
-// 三档对应界面的整体缩放比例：小=0.9 / 中=1.0 / 大=1.1，
+// 五档对应界面的整体缩放比例：迷你=0.8 / 小=0.9 / 标准=1.0 / 大=1.1 / 超大=1.2，
 // 窗口尺寸与前端 CSS zoom 联动，使界面所有元素（图片/字体/控件/间距）等比缩放。
 var windowSizes = map[string][2]int{
+	"xsmall": {944, 608},
 	"small":  {1062, 684},
 	"medium": {1180, 760},
 	"large":  {1298, 836},
+	"xlarge": {1416, 912},
 }
 
 // 各档位对应的前端整体缩放系数（--ui-scale，与窗口尺寸联动）
 var windowScales = map[string]float64{
+	"xsmall": 0.8,
 	"small":  0.9,
 	"medium": 1.0,
 	"large":  1.1,
+	"xlarge": 1.2,
 }
 
 // 默认档位
