@@ -268,7 +268,8 @@ function drawWave(t) {
   }
   const c1 = col1 || "255,255,255", c2 = col2 || "255,255,255";
   const gap = 4, bw = (W - gap * (waveBars - 1)) / waveBars;
-  if (waveStyle === "peak") drawWavePeak(vals, W, H, bw, gap);
+  if (waveStyle === "led") drawWaveLED(vals, W, H);
+  else if (waveStyle === "peak") drawWavePeak(vals, W, H, bw, gap);
   else if (waveStyle === "line") drawWaveLine(vals, W, H, c1, c2);
   else if (waveStyle === "dots") drawWaveDots(vals, W, H, bw, gap, c1, c2);
   else if (waveStyle === "blocks") drawWaveBlocks(vals, W, H, bw, gap);
@@ -385,6 +386,43 @@ function drawWaveBlocks(vals, W, H, bw, gap) {
   }
 }
 
+// LED 点阵条：经典频谱仪，16 根宽柱，分段横条堆叠，绿→黄→红渐变
+function drawWaveLED(vals, W, H) {
+  const n = 16;                       // 固定 16 根柱子
+  const gap = 2;
+  const bw = (W - gap * (n - 1)) / n; // 宽柱
+  const segH = Math.max(3, Math.floor(H / 30));
+  const segGap = Math.max(1, Math.floor(segH * 0.35));
+  const pitch = segH + segGap;
+  const base = Math.round(H * 0.72);  // 与其他单向发散样式对齐，避免遮挡下方文字
+  const maxSeg = Math.floor((H * 0.68) / pitch);
+  const srcN = vals.length;
+  for (let i = 0; i < n; i++) {
+    // 64→16 降采样：取对应区间平均值
+    const start = Math.floor(i * srcN / n);
+    const end = Math.floor((i + 1) * srcN / n);
+    let sum = 0, cnt = 0;
+    for (let j = start; j < end && j < srcN; j++) { sum += vals[j]; cnt++; }
+    let v = cnt > 0 ? sum / cnt : vals[Math.min(start, srcN - 1)];
+    // 低音量（原始值）时只显示 1 段；否则 gamma 压缩让高段更易触顶
+    let lit;
+    if (v < 0.1) {
+      lit = 1;
+    } else {
+      v = Math.min(1, Math.pow(v, 0.4));
+      lit = Math.max(1, Math.round(v * maxSeg));
+    }
+    const x = i * (bw + gap);
+    for (let d = 0; d < lit; d++) {
+      const y = base - (d + 1) * pitch;
+      const ratio = d / maxSeg;
+      const hue = 120 * (1 - ratio); // 120(绿) → 60(黄) → 0(红)
+      waveCtx.fillStyle = "hsl(" + hue + ", 100%, 50%)";
+      waveCtx.fillRect(x, y, bw, segH);
+    }
+  }
+}
+
 // ===== 播放控制 =====
 function playIndex(i) {
   if (i < 0 || i >= tracks.length) return;
@@ -404,6 +442,7 @@ function playIndex(i) {
     if (err) {
       document.body.classList.remove("playing");
       document.getElementById("npTitle").textContent = "无法播放 — " + (t.title || t.path);
+      document.getElementById("npFormatInfo").textContent = "";
     }
   });
   loadCover(t);
@@ -510,6 +549,28 @@ let fxEQ = [0,0,0,0,0,0,0,0,0,0];
 // 旋钮（tone）状态：低/中/高(dB) + 速度 + 变调(半音)
 const TONE = { bass: 0, mid: 0, treble: 0, speed: 1.0, pitch: 0 };
 
+// 启动时从 localStorage 恢复音效设置
+try {
+  const eq = localStorage.getItem("fx_eq");
+  if (eq) { const a = JSON.parse(eq); if (Array.isArray(a) && a.length === 10) fxEQ = a; }
+  const tone = localStorage.getItem("fx_tone");
+  if (tone) {
+    const t = JSON.parse(tone);
+    if (t && typeof t === "object") {
+      TONE.bass = t.bass ?? 0; TONE.mid = t.mid ?? 0; TONE.treble = t.treble ?? 0;
+      TONE.speed = t.speed ?? 1.0; TONE.pitch = t.pitch ?? 0;
+    }
+  }
+} catch (_) {}
+// 持久化全部音效设置
+function saveFX() {
+  try {
+    localStorage.setItem("fx_eq", JSON.stringify(fxEQ));
+    localStorage.setItem("fx_tone", JSON.stringify(TONE));
+    localStorage.setItem("fx_eqmode", eqModeToggle.checked ? "1" : "0");
+  } catch (_) {}
+}
+
 // ---- 渲染 10 段推子 ----
 const fxEqEl = document.getElementById("fxEq");
 const faderEls = [];
@@ -520,13 +581,14 @@ EQ_BANDS.forEach((f, i) => {
     '<div class="fx-fader-track">' +
     '  <div class="fx-fader-fill" data-stop="0"></div>' +
     '  <div class="fx-fader-knob"></div>' +
-    '  <input type="range" class="fx-fader-inp" min="-12" max="12" value="0" step="1" data-i="' + i + '" />' +
+    '  <input type="range" class="fx-fader-inp" min="-12" max="12" value="' + fxEQ[i] + '" step="1" data-i="' + i + '" />' +
     '</div>' +
     '<div class="fx-fader-freq">' + (f >= 1000 ? (f / 1000) + "k" : f) + '</div>';
   const inp = wrap.querySelector(".fx-fader-inp");
   inp.addEventListener("input", () => onFader(i));
   faderEls.push(inp);
   fxEqEl.appendChild(wrap);
+  stopFill(i, fxEQ[i]); // 恢复已保存的推子位置
 });
 
 // 推子输入：更新 fxEQ 并发送后端
@@ -535,6 +597,7 @@ function onFader(i) {
   stopFill(i, fxEQ[i]);
   presetSel.value = "0"; // 手动 -> 自定义
   applyEq();
+  saveFX();
 }
 
 // 更新单个推子的填充条位置（0 为中间），并移动滑块圆点到当前值
@@ -544,18 +607,18 @@ function stopFill(i, v) {
   const fill = track.querySelector(".fx-fader-fill");
   const knob = track.querySelector(".fx-fader-knob");
   const half = Math.abs(v) / 24 * 76; // 0..38（半行程百分比，满程 76%）
+  const trackH = track.offsetHeight || 168;
+  const knobH = 14; // 推子帽高度
   if (v >= 0) {
     fill.style.top = "auto";
     fill.style.bottom = "50%";
     fill.style.height = half + "%";
-    fill.style.background = "var(--accent)";
-    knob.style.top = "calc(" + (50 - half) + "% - 7px)";
+    knob.style.top = Math.round((50 - half) / 100 * trackH - knobH / 2) + "px";
   } else {
     fill.style.top = "50%";
     fill.style.bottom = "auto";
     fill.style.height = half + "%";
-    fill.style.background = "rgba(255,255,255,.75)";
-    knob.style.top = "calc(" + (50 + half) + "% - 7px)";
+    knob.style.top = Math.round((50 + half) / 100 * trackH - knobH / 2) + "px";
   }
 }
 
@@ -593,16 +656,19 @@ document.querySelectorAll(".knob").forEach((knob) => {
       TONE.speed = v;
       presetSel.value = "0";
       applySpeed();
+      saveFX();
     } else if (band === "pitch") {
       v = Math.round(v); // 1 半音 = 1 步进
       v = Math.max(r[0], Math.min(r[1], v));
       TONE.pitch = v;
       applyPitch();
+      saveFX();
     } else {
       v = Math.round(v);
       v = Math.max(r[0], Math.min(r[1], v));
       TONE[band] = v;
       applyTone();
+      saveFX();
     }
     refreshKnob(band);
   };
@@ -637,8 +703,13 @@ const eqModeToggle = document.getElementById("btnEQMode");
 const fxKnobsEl = document.querySelector(".fx-knobs");
 // 仅刷新界面（不触后端，供启动时 Call 未就绪前调用）
 function applyEQModeUI(on) {
-  // 音调钮：EQ开时置灰禁用
-  document.querySelectorAll(".fx-knob").forEach((k) => k.classList.toggle("disabled", on));
+  // 音调钮（低/中/高）：EQ开时置灰禁用；变速/变调不受影响
+  document.querySelectorAll(".fx-knob").forEach((k) => {
+    const band = k.querySelector(".knob")?.dataset.band;
+    if (band === "bass" || band === "mid" || band === "treble") {
+      k.classList.toggle("disabled", on);
+    }
+  });
   // 图形EQ推子：EQ关时置灰禁用
   document.querySelectorAll(".fx-fader").forEach((f) => f.classList.toggle("disabled", !on));
   fxEqEl.classList.toggle("fx-eq-off", !on);
@@ -646,9 +717,9 @@ function applyEQModeUI(on) {
 }
 function applyEQMode() {
   const on = eqModeToggle.checked;
-  try { localStorage.setItem("fx_eqmode", on ? "1" : "0"); } catch (_) {} // 持久化，默认关
   if (Call) Call.ByID(MID.setEQMode, on);
   applyEQModeUI(on);
+  saveFX();
 }
 eqModeToggle.addEventListener("change", applyEQMode);
 // 启动时恢复上次状态（默认关）；此时 Call 尚未就绪，仅刷新界面，后端同步在 init 中完成
@@ -687,6 +758,7 @@ presetSel.addEventListener("change", () => {
     applySpeed();
   }
   applyEq();
+  saveFX();
 });
 
 // ---- 重置：全部归零（10段推子 + 低/中/高音旋钮 + 速度 + 变调）----
@@ -699,6 +771,7 @@ document.getElementById("btnFxReset").addEventListener("click", (e) => {
   ["bass", "mid", "treble", "pitch"].forEach(refreshKnob);
   applyTone();
   applyPitch();
+  saveFX();
 });
 
 // ---- 音效按钮：弹出/收起面板 ----
@@ -755,12 +828,27 @@ function bindBackendEvents() {
 }
 
 // ===== 渲染列表 =====
+// 构建黑胶上方的格式信息串：格式|位深|比特率|采样率|声道；位深为 0 时自动省略
+function fmtTrackInfo(t) {
+  if (!t) return "";
+  const parts = [];
+  if (t.format) parts.push(t.format.toUpperCase());
+  if (t.bitsPerSample) parts.push(t.bitsPerSample + "bit");
+  if (t.bitrate) parts.push(t.bitrate + "kbps");
+  if (t.sampleRate) parts.push((Math.round(t.sampleRate / 100) / 10) + "kHz");
+  if (t.channels) {
+    const ch = t.channels === 2 ? "立体声" : (t.channels === 1 ? "单声道" : t.channels + "声道");
+    parts.push(ch);
+  }
+  return parts.join(" | ");
+}
 function renderNowPlaying() {
   const t = tracks[current];
   if (!t) return;
   document.getElementById("npTitle").textContent = t.title || t.pathName || t.path;
   document.getElementById("npArtist").textContent = t.artist || "未知艺术家";
   document.getElementById("npAlbum").textContent = t.album ? (t.album + (t.year ? " · " + t.year : "")) : "";
+  document.getElementById("npFormatInfo").textContent = fmtTrackInfo(t);
   document.getElementById("tbTitle").textContent = t.title || "未播放";
   document.getElementById("tbArtist").textContent = t.artist ? " — " + t.artist : "";
 }
@@ -1295,8 +1383,12 @@ async function init() {
     // 初始化播放模式按钮显示
     applyPlayMode();
 
-    // 同步 EQ 模式开关到后端（启动时仅刷了界面）
+    // 同步音效设置到后端（启动时已从 localStorage 恢复到内存/UI）
     Call.ByID(MID.setEQMode, eqModeToggle.checked);
+    applyEq();
+    applyTone();
+    applySpeed();
+    applyPitch();
 
     // 监听 Wails 原生文件拖放事件
     if (Events && Events.On) {
@@ -1404,6 +1496,7 @@ function clearList() {
   document.getElementById("npTitle").textContent = "—";
   document.getElementById("npArtist").textContent = "—";
   document.getElementById("npAlbum").textContent = "—";
+  document.getElementById("npFormatInfo").textContent = "";
   document.getElementById("tbTitle").textContent = "未播放";
   document.getElementById("tbArtist").textContent = "";
   document.getElementById("curTime").textContent = "0:00";
@@ -1693,7 +1786,7 @@ function playNextReady() {
 ctxSetPlayingBtn.addEventListener("click", setAsPlaying);
 ctxPlayNextBtn.addEventListener("click", playNextReady);
 
-// ===== 属性对话框 =====
+// ===== 详细信息对话框 =====
 const propsMask = document.getElementById("propsMask");
 function setProp(id, val) { document.getElementById(id).textContent = val || "—"; }
 function fmtBytes(n) {
@@ -1717,6 +1810,7 @@ function openProps() {
   setProp("pYear", t.year ? String(t.year) : "");
   setProp("pDuration", fmtTime(t.duration));
   setProp("pFormat", t.format ? t.format.toUpperCase() : "");
+  setProp("pBitDepth", t.bitsPerSample ? t.bitsPerSample + " bit" : "");
   setProp("pBitrate", t.bitrate ? t.bitrate + " kbps" : "");
   setProp("pSample", t.sampleRate ? (Math.round(t.sampleRate / 100) / 10) + " kHz" : "");
   setProp("pChannels", t.channels === 2 ? "立体声" : (t.channels === 1 ? "单声道" : (t.channels ? t.channels + " 声道" : "")));

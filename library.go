@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 )
+
 type LibraryService struct {
 	mu sync.Mutex
 }
@@ -232,7 +233,7 @@ func (s *LibraryService) LoadLibrary() ([]Track, error) {
 	return kept, nil
 }
 
-// refreshDurations 对库中信息缺失的记录（时长/采样率/声道/码率）重新探测并更新；
+// refreshDurations 对库中信息缺失的记录（时长/采样率/声道/码率/位深）重新探测并更新；
 // 返回是否有任何修改。仅处理仍缺失的字段，一次即可自愈。
 func refreshDurations(tracks []Track) bool {
 	changed := false
@@ -244,7 +245,7 @@ func refreshDurations(tracks []Track) bool {
 			changed = true
 		}
 		needDur := tracks[i].Duration <= 0
-		needParams := tracks[i].SampleRate == 0 || tracks[i].Channels == 0 || tracks[i].Bitrate == 0
+		needParams := tracks[i].SampleRate == 0 || tracks[i].Channels == 0 || tracks[i].Bitrate == 0 || tracks[i].BitsPerSample == 0
 		if !needDur && !needParams {
 			continue
 		}
@@ -262,6 +263,9 @@ func refreshDurations(tracks []Track) bool {
 				if nt.Channels != 0 {
 					tracks[i].Channels = nt.Channels
 				}
+				if nt.BitsPerSample != 0 {
+					tracks[i].BitsPerSample = nt.BitsPerSample
+				}
 				if nt.Bitrate != 0 {
 					tracks[i].Bitrate = nt.Bitrate
 					changed = true
@@ -277,10 +281,13 @@ func refreshDurations(tracks []Track) bool {
 			if t.Channels != 0 {
 				tracks[i].Channels = t.Channels
 			}
+			if t.BitsPerSample != 0 {
+				tracks[i].BitsPerSample = t.BitsPerSample
+			}
 			if t.Bitrate != 0 {
 				tracks[i].Bitrate = t.Bitrate
 			}
-			changed = changed || t.SampleRate != 0 || t.Channels != 0 || t.Bitrate != 0
+			changed = changed || t.SampleRate != 0 || t.Channels != 0 || t.BitsPerSample != 0 || t.Bitrate != 0
 		}
 	}
 	return changed

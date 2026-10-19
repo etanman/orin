@@ -70,7 +70,7 @@ func scanAudioFile(path string) Track {
 		if fi, ok := m.(interface {
 			FileInfo() (int, int, int)
 		}); ok {
-			t.SampleRate, t.Channels, _ = fi.FileInfo()
+			t.SampleRate, t.Channels, t.BitsPerSample = fi.FileInfo()
 		}
 		t.Duration = probeDuration(path, m)
 	} else {
@@ -93,9 +93,9 @@ func scanAudioFile(path string) Track {
 	return t
 }
 
-// fillAudioParams 标签库未提供采样率/声道/码率时，用 libav 精确探测补齐。
+// fillAudioParams 标签库未提供采样率/声道/码率/位深时，用 libav 精确探测补齐。
 func fillAudioParams(t *Track, path string) {
-	if t.SampleRate != 0 && t.Channels != 0 && t.Bitrate != 0 {
+	if t.SampleRate != 0 && t.Channels != 0 && t.Bitrate != 0 && t.BitsPerSample != 0 {
 		return
 	}
 	if !libav.Enabled() {
@@ -110,6 +110,9 @@ func fillAudioParams(t *Track, path string) {
 	}
 	if t.Channels == 0 {
 		t.Channels = info.Channels
+	}
+	if t.BitsPerSample == 0 {
+		t.BitsPerSample = info.BitsPerSample
 	}
 	if t.Bitrate == 0 && info.DurationSec > 0 {
 		if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
@@ -206,7 +209,7 @@ func extractCover(path string) (string, bool) {
 // ---- CUE ----
 
 type cueTrack struct {
-	Index  int     // track number
+	Index  int // track number
 	Title  string
 	Artist string
 	Album  string
@@ -572,7 +575,7 @@ func mp3Duration(path string) int64 {
 			continue
 		}
 		// 读取首帧剩余部分（含 side info / Xing 区），探测 Xing/Info
-		flen := int(144*frameBitrate/frameSamplerate) + (int(h[2]>>1)&1)
+		flen := int(144*frameBitrate/frameSamplerate) + (int(h[2]>>1) & 1)
 		if flen > 0 {
 			payload := make([]byte, flen)
 			payload[0], payload[1], payload[2], payload[3] = h[0], h[1], h[2], h[3]
@@ -626,8 +629,8 @@ func verIdxToLayer(ver byte) int {
 }
 
 var mp3Bitrate = [2][16]int{
-	{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0},    // MPEG1
-	{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0},       // MPEG2/2.5
+	{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0}, // MPEG1
+	{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0},     // MPEG2/2.5
 }
 var mp3SampleRate = [3][4]int{
 	{44100, 48000, 32000, 0},

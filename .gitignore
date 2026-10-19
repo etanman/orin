@@ -2,19 +2,9 @@
 orin.exe
 validate.exe
 
-# FFmpeg 命令行工具（orb 播放改用 DLL 解码，不再依赖它们）
+# FFmpeg 命令行工具（播放改用 DLL 解码，不再依赖它们）
 ffmpeg.exe
 ffprobe.exe
-
-# FFmpeg 共享库 DLL（体积大，不入仓库，随发布包分发）
-avcodec-*.dll
-avformat-*.dll
-avutil-*.dll
-swresample-*.dll
-swscale-*.dll
-avfilter-*.dll
-postproc-*.dll
-avdevice-*.dll
 
 # 测试样本音频
 sample.aac
@@ -26,6 +16,6 @@ sample.mp3
 *.syso
 
 # 临时文件
-*.log
+orin-crash.log
 *.tmp
 .DS_Store

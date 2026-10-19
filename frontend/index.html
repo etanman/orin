@@ -44,10 +44,11 @@
     <!-- 左侧：封面 + 正在播放 + 音波 -->
     <section class="now-playing">
       <div class="cover-wrap" id="coverWrap">
+        <div class="cover-vinyl"></div>
+        <div class="np-formatinfo" id="npFormatInfo"></div>
         <div class="cover-hole">
           <img id="coverImg" src="/orin.png" alt="封面" />
         </div>
-        <div class="cover-vinyl"></div>
         <canvas id="waveCanvas" class="wave-canvas"></canvas>
       </div>
       <div class="np-meta">
@@ -195,6 +196,7 @@
               <option value="line">涟漪波痕（曲线）</option>
               <option value="dots">繁星律动（圆点）</option>
               <option value="blocks">霓虹音阶（彩虹方块）</option>
+              <option value="led">炫彩灯条（LED 点阵）</option>
             </select>
           </div>
         </div>
@@ -214,11 +216,11 @@
     </div>
   </div>
 
-  <!-- 属性对话框 -->
+  <!-- 详细信息对话框 -->
   <div class="modal-mask" id="propsMask">
     <div class="modal props-modal">
       <div class="modal-titlebar">
-        <span class="modal-title">属性</span>
+        <span class="modal-title">详细信息</span>
         <button class="modal-close" id="btnPropsClose" title="关闭">✕</button>
       </div>
       <div class="props-grid">
@@ -233,6 +235,7 @@
           <div class="props-row"><span class="props-k">年份</span><span class="props-v" id="pYear">—</span></div>
           <div class="props-row"><span class="props-k">时长</span><span class="props-v" id="pDuration">—</span></div>
           <div class="props-row"><span class="props-k">格式 / 编码</span><span class="props-v" id="pFormat">—</span></div>
+          <div class="props-row"><span class="props-k">位深</span><span class="props-v" id="pBitDepth">—</span></div>
           <div class="props-row"><span class="props-k">比特率</span><span class="props-v" id="pBitrate">—</span></div>
           <div class="props-row"><span class="props-k">采样率</span><span class="props-v" id="pSample">—</span></div>
           <div class="props-row"><span class="props-k">声道</span><span class="props-v" id="pChannels">—</span></div>
@@ -250,7 +253,7 @@
     <div class="ctx-item" id="ctxPlayNext">下一首播放</div>
     <div class="ctx-item" id="ctxReveal">打开所在文件夹</div>
     <div class="ctx-item danger" id="ctxRemove">从列表中移除</div>
-    <div class="ctx-item" id="ctxProps">属性</div>
+    <div class="ctx-item" id="ctxProps">详细信息</div>
   </div>
 
   <!-- 右键菜单：歌词 -->

@@ -2,38 +2,39 @@ package main
 
 // Track represents a single playable media item (a file or a CUE sub-track).
 type Track struct {
-	ID         string `json:"id"`         // unique id used by the frontend
-	Path       string `json:"path"`       // absolute file path
-	CueOffset  int64  `json:"cueOffset"`  // start offset in seconds within file (for cue tracks)
-	CueEnd     int64  `json:"cueEnd"`     // end offset in seconds within file (0 = file end)
-	Title      string `json:"title"`
-	Artist     string `json:"artist"`
-	Album      string `json:"album"`
-	AlbumArtist string `json:"albumArtist"`
-	Genre      string `json:"genre"`
-	TrackNo    int    `json:"trackNo"`  // track number (0 if none)
-	TrackTotal int    `json:"trackTotal"`
-	DiscNo     int    `json:"discNo"`
-	Year       int    `json:"year"`
-	Duration   int64  `json:"duration"` // seconds
-	Format     string `json:"format"`   // mp3, flac, ape, wav, aac, cue...
-	Bitrate    int    `json:"bitrate"`  // kbps
-	SampleRate int    `json:"sampleRate"`
-	Channels   int    `json:"channels"`
-	HasCover   bool   `json:"hasCover"`
-	LyricPath  string `json:"lyricPath"` // bundled .lrc if found
-	Rating     int    `json:"rating"`    // user star rating 0-5 (0 = none)
+	ID            string `json:"id"`        // unique id used by the frontend
+	Path          string `json:"path"`      // absolute file path
+	CueOffset     int64  `json:"cueOffset"` // start offset in seconds within file (for cue tracks)
+	CueEnd        int64  `json:"cueEnd"`    // end offset in seconds within file (0 = file end)
+	Title         string `json:"title"`
+	Artist        string `json:"artist"`
+	Album         string `json:"album"`
+	AlbumArtist   string `json:"albumArtist"`
+	Genre         string `json:"genre"`
+	TrackNo       int    `json:"trackNo"` // track number (0 if none)
+	TrackTotal    int    `json:"trackTotal"`
+	DiscNo        int    `json:"discNo"`
+	Year          int    `json:"year"`
+	Duration      int64  `json:"duration"` // seconds
+	Format        string `json:"format"`   // mp3, flac, ape, wav, aac, cue...
+	Bitrate       int    `json:"bitrate"`  // kbps
+	SampleRate    int    `json:"sampleRate"`
+	Channels      int    `json:"channels"`
+	BitsPerSample int    `json:"bitsPerSample"` // 0 = lossy/unknown
+	HasCover      bool   `json:"hasCover"`
+	LyricPath     string `json:"lyricPath"` // bundled .lrc if found
+	Rating        int    `json:"rating"`    // user star rating 0-5 (0 = none)
 }
 
 // PlayState is emitted to the frontend on every playback change.
 type PlayState struct {
-	Playing   bool   `json:"playing"`
-	Index     int    `json:"index"`
-	Position  int64  `json:"position"` // seconds
-	Duration  int64  `json:"duration"`
-	Volume    float64 `json:"volume"`
-	Shuffled  bool   `json:"shuffled"`
-	LoopMode  string `json:"loopMode"` // "off" | "all" | "one"
+	Playing  bool    `json:"playing"`
+	Index    int     `json:"index"`
+	Position int64   `json:"position"` // seconds
+	Duration int64   `json:"duration"`
+	Volume   float64 `json:"volume"`
+	Shuffled bool    `json:"shuffled"`
+	LoopMode string  `json:"loopMode"` // "off" | "all" | "one"
 }
 
 // LyricLine is a single timed lyric line in milliseconds.
@@ -44,14 +45,14 @@ type LyricLine struct {
 
 // MetadataResult is returned to the frontend when opening/reading files.
 type MetadataResult struct {
-	Tracks  []Track `json:"tracks"`
-	Cover   string  `json:"cover"` // base64 data-url or ""
-	Lyrics  []LyricLine `json:"lyrics"` // embedded/bundled lyrics if any
-	LyricSource string `json:"lyricSource"` // "file" | "online" | ""
+	Tracks      []Track     `json:"tracks"`
+	Cover       string      `json:"cover"`       // base64 data-url or ""
+	Lyrics      []LyricLine `json:"lyrics"`      // embedded/bundled lyrics if any
+	LyricSource string      `json:"lyricSource"` // "file" | "online" | ""
 }
 
 // LibraryFolderResult is the result of scanning a folder.
 type LibraryFolderResult struct {
-	Tracks []Track `json:"tracks"`
+	Tracks  []Track  `json:"tracks"`
 	Folders []string `json:"folders"`
 }

@@ -21,6 +21,9 @@ var miniIconBytes []byte
 var mainWin *application.WebviewWindow
 
 func main() {
+	// 全局崩溃捕获：把 panic 堆栈写入 orin-crash.log，便于定位闪退根因
+	defer recoverPanic()
+
 	app := application.New(application.Options{
 		Name:        "Orin Player",
 		Description: "A modern music player replacing foobar2000",

@@ -28,13 +28,13 @@ func emitState() {
 // startStatePoller 每 200ms 回推一次播放状态。
 func startStatePoller() {
 	statePollerOnce.Do(func() {
-		go func() {
+		goSafe(func() {
 			t := time.NewTicker(200 * time.Millisecond)
 			defer t.Stop()
 			for range t.C {
 				emitState()
 			}
-		}()
+		})
 	})
 }
 

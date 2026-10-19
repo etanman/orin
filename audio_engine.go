@@ -259,7 +259,7 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	ply.SetBufferSize(35280)
 	ply.Play()
 
-	go e.watch()
+	goSafe(e.watch)
 	return nil
 }
 
