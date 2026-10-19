@@ -1990,15 +1990,11 @@ function openSettings() {
   document.getElementById("setLeftVal").textContent = currentLeftW + "%";
   document.getElementById("setVolume").value = Math.round((currentVolume || 0.8) * 100);
   document.getElementById("setVolVal").textContent = Math.round((currentVolume || 0.8) * 100);
-  document.getElementById("setAutoPlay").dataset.on = autoPlay ? "1" : "0";
-  document.getElementById("setAutoPlay").textContent = autoPlay ? "开" : "关";
-  document.getElementById("setRememberPlay").dataset.on = rememberPlay ? "1" : "0";
-  document.getElementById("setRememberPlay").textContent = rememberPlay ? "开" : "关";
+  document.getElementById("setAutoPlay").checked = !!autoPlay;
+  document.getElementById("setRememberPlay").checked = !!rememberPlay;
   document.getElementById("setWaveStyle").value = waveStyle;
   Call.ByID(MID.getCloseToTray).then((on) => {
-    const t = document.getElementById("setCloseToTray");
-    t.dataset.on = on ? "1" : "0";
-    t.textContent = on ? "开" : "关";
+    document.getElementById("setCloseToTray").checked = !!on;
   });
   // 窗口尺寸档位回显
   Call.ByID(MID.getWinSize).then((size) => reflectWinSize(size || "medium"));
@@ -2108,25 +2104,18 @@ document.getElementById("setVolume").addEventListener("input", function () {
   vol.value = v; vol.style.setProperty("--val", v + "%");
 });
 // 自动播放开关（打开程序后自动开始播放）
-document.getElementById("setAutoPlay").addEventListener("click", function () {
-  autoPlay = !autoPlay;
-  this.dataset.on = autoPlay ? "1" : "0";
-  this.textContent = autoPlay ? "开" : "关";
+document.getElementById("setAutoPlay").addEventListener("change", function () {
+  autoPlay = this.checked;
   saveAllSettings();
 });
 // 记住上次播放状态开关（下次启动恢复曲目与进度，默认关）
-document.getElementById("setRememberPlay").addEventListener("click", function () {
-  rememberPlay = !rememberPlay;
-  this.dataset.on = rememberPlay ? "1" : "0";
-  this.textContent = rememberPlay ? "开" : "关";
+document.getElementById("setRememberPlay").addEventListener("change", function () {
+  rememberPlay = this.checked;
   saveAllSettings();
 });
 // 点击关闭按钮：退出程序 / 最小化到系统托盘
-document.getElementById("setCloseToTray").addEventListener("click", function () {
-  const on = this.dataset.on !== "1";
-  this.dataset.on = on ? "1" : "0";
-  this.textContent = on ? "开" : "关";
-  Call.ByID(MID.setCloseToTray, on);
+document.getElementById("setCloseToTray").addEventListener("change", function () {
+  Call.ByID(MID.setCloseToTray, this.checked);
 });
 // 频谱样式切换（即时生效，持久化）
 document.getElementById("setWaveStyle").addEventListener("change", function () {
