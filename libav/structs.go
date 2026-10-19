@@ -119,6 +119,10 @@ func writeUint64(p unsafe.Pointer, off int, v uint64) {
 	*(*uint64)(unsafe.Add(p, off)) = v
 }
 
+func writeInt64(p unsafe.Pointer, off int, v int64) {
+	*(*int64)(unsafe.Add(p, off)) = v
+}
+
 func writePtr(p unsafe.Pointer, off int, v unsafe.Pointer) {
 	*(*unsafe.Pointer)(unsafe.Add(p, off)) = v
 }

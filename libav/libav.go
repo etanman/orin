@@ -137,4 +137,7 @@ func init() {
 	api.swrInit = proc(resampleDll, "swr_init")
 	api.swrConvert = proc(resampleDll, "swr_convert")
 	api.swrFree = proc(resampleDll, "swr_free")
+
+	// 可选：avfilter FX 链路（变速/变调），DLL 缺失时静默跳过（回退 Go 实现）
+	loadFX()
 }

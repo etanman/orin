@@ -36,6 +36,7 @@ type s16Reader struct {
 	remainingFrames atomic.Int64 // 剩余可输出样本帧（双声道）；<0 表示整曲无限制
 	producedFrames  atomic.Int64 // 已输出样本帧数，用于进度
 	eof             atomic.Bool  // 源已读完（Read 返回 io.EOF）
+	dspFlushed      bool         // 曲尾已对 DSP 做过一次 Flush（排空变速链残余）
 
 	spectrum *Spectrum // 频谱分析器（可为 nil）
 }
@@ -121,6 +122,17 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
+				// 源读完：先排空 DSP 变速链内部残余（atempo/WSOLA 缓冲的尾部），再报 EOF
+				if r.dsp != nil && !r.dspFlushed {
+					r.dspFlushed = true
+					if fn := r.dsp.Flush(r.outF32); fn > 0 {
+						r.outBlk = fn * 4
+						r.outPos = 0
+						n := copy(p, r.outBytes[:r.outBlk])
+						r.outPos += n
+						return n, nil
+					}
+				}
 				r.eof.Store(true)
 				return 0, io.EOF
 			}

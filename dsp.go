@@ -3,6 +3,8 @@ package main
 import (
 	"math"
 	"sync"
+
+	"orin-player/libav"
 )
 
 // dsp.go：音频效果处理链（10 段图形均衡器 + 三段 tone 均衡器 + 播放速度），
@@ -168,17 +170,18 @@ func (e *ToneEQ) apply(data []float32) {
 	e.high.processS(data)
 }
 
-// SpeedResampler 线性插值重采样实现播放速度调节（0.5x..2.0x）。
+// SpeedResampler Catmull-Rom 三次插值重采样，用于变调（ratio=2^(pitch/12)）。
+// 相比线性插值，三次插值的高频镜像（aliasing）低约 20dB+，消除变调时的金属感杂音。
 type SpeedResampler struct {
 	speed float64
 	// 跨块状态
-	frac  float64  // 下一个应输出的源位置（相对当前块首；可为负表示需用 prev 插值）
+	frac  float64 // 下一个应输出的源位置（相对当前块首；-1<=frac<0 表示落在上块尾帧与首帧之间）
 	prevL float32  // 上一输入块最后一帧样本
 	prevR float32
 }
 
 // process 把输入块 in 重采样到 out，返回写入 out 的元素数（交错 float32）。
-// 输出帧数 ≈ 输入帧数 / speed。
+// 输出帧数 ≈ 输入帧数 / speed。块边界处对缺失邻点做边缘钳制（每 4096 帧最多 1 样本近似，不可闻）。
 func (r *SpeedResampler) process(in []float32, out []float32) int {
 	n := len(in) / 2
 	if n == 0 {
@@ -188,47 +191,39 @@ func (r *SpeedResampler) process(in []float32, out []float32) int {
 	pos := r.frac
 	oi := 0
 	last := n - 1
-	for {
-		if pos < 0 {
-			// 需要 prev 与当前块首帧插值
-			a := pos + 1 // 0<a<=1（pos∈(-1,0) 时）
-			if a > 1 {
-				a = 1
-			}
-			if a < 0 {
-				a = 0
-			}
-			l0 := float64(r.prevL)
-			l1 := float64(in[0])
-			r0 := float64(r.prevR)
-			r1 := float64(in[1])
-			out[oi*2] = float32(l0 + (l1-l0)*a)
-			out[oi*2+1] = float32(r0 + (r1-r0)*a)
-			oi++
-			pos += speed
-			if pos >= 0 {
-				// 进入块内，继续一般路径
-			}
-			continue
+	// get 取第 j 帧（支持 j=-1 取上块尾帧；j>last 钳制到块尾）
+	getL := func(j int) float64 {
+		if j < 0 {
+			return float64(r.prevL)
 		}
-		if pos >= float64(last) {
-			// 到达块尾，需跨块：存根并退出
-			r.frac = pos - float64(n)
-			r.prevL = in[last*2]
-			r.prevR = in[last*2+1]
-			break
+		if j > last {
+			return float64(in[last*2])
 		}
-		i := int(pos)
+		return float64(in[j*2])
+	}
+	getR := func(j int) float64 {
+		if j < 0 {
+			return float64(r.prevR)
+		}
+		if j > last {
+			return float64(in[last*2+1])
+		}
+		return float64(in[j*2+1])
+	}
+	for pos < float64(last) {
+		i := int(math.Floor(pos))
 		f := pos - float64(i)
-		l0 := float64(in[i*2])
-		l1 := float64(in[(i+1)*2])
-		r0 := float64(in[i*2+1])
-		r1 := float64(in[(i+1)*2+1])
-		out[oi*2] = float32(l0 + (l1-l0)*f)
-		out[oi*2+1] = float32(r0 + (r1-r0)*f)
+		// Catmull-Rom：p(f)=p1+0.5f((p2-p0)+f(2p0-5p1+4p2-p3+f(3(p1-p2)+p3-p0)))
+		l0, l1, l2, l3 := getL(i-1), getL(i), getL(i+1), getL(i+2)
+		r0, r1, r2, r3 := getR(i-1), getR(i), getR(i+1), getR(i+2)
+		out[oi*2] = float32(l1 + 0.5*f*((l2-l0)+f*(2*l0-5*l1+4*l2-l3+f*(3*(l1-l2)+l3-l0))))
+		out[oi*2+1] = float32(r1 + 0.5*f*((r2-r0)+f*(2*r0-5*r1+4*r2-r3+f*(3*(r1-r2)+r3-r0))))
 		oi++
 		pos += speed
 	}
+	r.frac = pos - float64(n)
+	r.prevL = in[last*2]
+	r.prevR = in[last*2+1]
 	return oi * 2
 }
 
@@ -239,27 +234,33 @@ func (r *SpeedResampler) reset() {
 }
 
 // ============================================================================
-// TimeStretcher — WSOLA(重叠相加) 流式时间拉伸。
+// TimeStretcher — 真 WSOLA（波形相似重叠相加）流式时间拉伸。
 // 作用：改变时长而不改变音调（变速不变调），或配合重采样还原时长（变调不变速）。
-// 原理：输出按“合成跳”hopS 前进；每个合成窗取输入的一段“分析窗”（win 帧），
-//   用 Hann 窗加权后重叠相加到输出。分析跳 hopA≈hopS/ratio 随 ratio 变化，
-//   从而输出时长 = 输入时长 × ratio。相邻窗 75% 重叠，Hann 相加近似恒增益，避免咔哒声。
+// 原理：输出按固定“合成跳”hopS 前进；每个合成窗从输入取一段“分析窗”（win 帧），
+//   用 Hann 加权重叠相加到输出。分析跳 hopAf=hopS/ratio 随 ratio 变化，
+//   从而输出时长 = 输入时长 × ratio。
+// 关键（此前缺失导致嗞嗞声）：每个分析窗的落点不是机械固定的，而是在 ±maxDev
+//   范围内搜索与“上一窗尾部”波形相似度（归一化互相关）最高的位置——
+//   使相邻窗在重叠区相位连续，消除周期性的相位突变杂音。
 // 仅由播放线程调用，状态内部自洽；控制线程通过 setRatio/reset 修改。
 // ============================================================================
 
-// wsolaWin 分析窗长（帧，≈23ms @44.1k）；wsolaHopS 合成跳（帧）= win/4。
+// wsolaWin 分析窗长（帧，≈46ms @44.1k，足以容纳约 43Hz 以上的基音周期）；
+// wsolaHopS 合成跳 = win/4（75% 重叠，半幅 Hann OLA 恒增益≈1）；
+// wsolaMaxDev 落点搜索半径；wsolaCorr 互相关长度 = 重叠区长度。
 const (
-	wsolaWin  = 1024
-	wsolaHopS = wsolaWin / 4 // 256
+	wsolaWin    = 2048
+	wsolaHopS   = wsolaWin / 4  // 512
+	wsolaMaxDev = wsolaWin / 8  // ±256 帧 ≈ ±5.8ms
+	wsolaCorr   = wsolaWin - wsolaHopS // 1536
 )
 
 type TimeStretcher struct {
 	ratio float64   // 输出帧数/输入帧数；>1 变慢(拉长)，<1 变快(压缩)
-	hopA  int       // 分析跳（帧）≈ wsolaHopS/ratio
-	hann  []float32 // Hann 窗（wsolaWin 帧，交错，即 2*wsolaWin 个样本）
+	hopAf float64   // 分析跳（浮点，避免取整累计漂移）= wsolaHopS/ratio
+	hann  []float32 // 半幅 Hann 窗（交错，2*wsolaWin 个样本）
 
 	// 输入：inHold 保存从绝对输入帧 inBase 开始的连续帧。
-	// write 只追加；read 在确定 readPos 不再回看后压缩前段。
 	inHold []float32
 	inBase int
 	inEnd  int // inHold 有效帧数
@@ -270,22 +271,24 @@ type TimeStretcher struct {
 	outEnd  int // outAcc 有效帧数
 
 	// 游标（绝对帧）
-	readPos int // 下一个分析窗中心（输入）
-	synPos  int // 下一个合成窗起点（输出）
+	readPos  float64 // 下一个分析窗起点（输入，浮点）
+	synPos   int     // 下一个合成窗起点（输出）
+
+	// 上一分析窗的单声道混音（wsolaWin 帧），供相似度搜索参照
+	prevMono []float32
+	hasPrev  bool
 }
 
 func newTimeStretcher() *TimeStretcher {
 	t := &TimeStretcher{
-		ratio:  1,
-		hopA:   wsolaHopS,
-		hann:   make([]float32, wsolaWin*2),
-		inHold: make([]float32, (wsolaWin*3)*2),
-		outAcc: make([]float32, (wsolaWin*3)*2),
+		ratio:    1,
+		hopAf:    wsolaHopS,
+		hann:     make([]float32, wsolaWin*2),
+		inHold:   make([]float32, (wsolaWin*4)*2),
+		outAcc:   make([]float32, (wsolaWin*4)*2),
+		prevMono: make([]float32, wsolaWin),
 	}
-	// 首个分析窗中心从 win/2 起，使窗起点 ws=0 对齐输入开头；
-	// 若从 0 起则 ws=-win/2 永远 < inBase，窗永远放不下、输出恒为 0（无声/耗尽源）
-	t.readPos = wsolaWin / 2
-	// Hann 窗取半幅（叠加后 4 窗重叠、DC=2，除以 2 使 OLA 恒增益≈1，避免输出翻倍削波）
+	// 半幅 Hann：4 窗重叠相加后 DC≈1，输出不翻倍削波
 	for i := 0; i < wsolaWin; i++ {
 		w := float32(0.25 - 0.25*math.Cos(2*math.Pi*float64(i)/(wsolaWin-1)))
 		t.hann[i*2] = w
@@ -305,24 +308,24 @@ func (t *TimeStretcher) setRatio(r float64) {
 		return
 	}
 	t.ratio = r
-	ha := int(float64(wsolaHopS)/r + 0.5)
-	if ha < 1 {
-		ha = 1
-	}
-	t.hopA = ha
+	t.hopAf = float64(wsolaHopS) / r
 }
 
 // reset 清空所有状态（改变 ratio / 换轨 / seek 时调用）。
 func (t *TimeStretcher) reset() {
-	t.readPos = wsolaWin / 2 // 与构造一致：首窗中心从 win/2 起
+	t.readPos = 0
 	t.synPos = 0
 	t.inBase, t.inEnd = 0, 0
 	t.outBase, t.outEnd = 0, 0
+	t.hasPrev = false
 	for i := range t.outAcc {
 		t.outAcc[i] = 0
 	}
 	for i := range t.inHold {
 		t.inHold[i] = 0
+	}
+	for i := range t.prevMono {
+		t.prevMono[i] = 0
 	}
 }
 
@@ -332,8 +335,8 @@ func (t *TimeStretcher) write(in []float32) {
 	if nin == 0 {
 		return
 	}
-	// 追加输入；空间不足则压缩（保留 readPos - win 之前的帧已不可能再用）
-	reclaim := t.readPos - wsolaWin
+	// 追加输入；空间不足则压缩（readPos-maxDev 之前的帧已不可能再用）
+	reclaim := int(t.readPos) - wsolaMaxDev
 	if reclaim > t.inBase {
 		c := reclaim - t.inBase
 		if c > t.inEnd {
@@ -351,6 +354,7 @@ func (t *TimeStretcher) write(in []float32) {
 	copy(t.inHold[t.inEnd*2:], in)
 	t.inEnd += nin
 
+	availEnd := func() int { return t.inBase + t.inEnd }
 	// 逐个放合成窗
 	for {
 		// 输出缓冲剩余空间是否够放一个窗
@@ -358,20 +362,79 @@ func (t *TimeStretcher) write(in []float32) {
 		if di+wsolaWin > len(t.outAcc)/2 {
 			break // 需等 read 腾出空间
 		}
-		// 输入是否足够取一个窗：从 readPos-win/2 起需 win 帧
-		ws := t.readPos - wsolaWin/2
-		if ws < t.inBase || ws+wsolaWin > t.inBase+t.inEnd {
+		ws := int(t.readPos + 0.5)
+		// 搜索偏移的可行范围：保证 [ws+δ, ws+δ+win) 全部落在已有输入内
+		lo := t.inBase - ws
+		if lo < -wsolaMaxDev {
+			lo = -wsolaMaxDev
+		}
+		hi := availEnd() - wsolaWin - ws
+		if hi > wsolaMaxDev {
+			hi = wsolaMaxDev
+		}
+		if hi < lo {
 			break // 输入不足，等下次
 		}
-		t.place(ws)
-		t.readPos += t.hopA
+		dev := 0
+		if t.hasPrev {
+			dev = t.searchBest(ws, lo, hi)
+		}
+		t.place(ws + dev)
+		t.storeMono(ws + dev)
+		t.readPos += t.hopAf
 		t.synPos += wsolaHopS
 	}
 }
 
+// searchBest 在 [lo,hi] 偏移内搜索与上一窗尾部波形最相似（归一化互相关最大）的落点。
+// 参照物是上一分析窗的尾部（= 当前输出重叠区正在播放的内容），
+// 新窗头部与它越相似，重叠相加后相位越连续。粗搜步长 2 后再 ±1 精化，控制计算量。
+func (t *TimeStretcher) searchBest(ws, lo, hi int) int {
+	ref := t.prevMono[wsolaHopS:] // 上一窗尾部，长度 wsolaCorr
+	var eR float64
+	for _, v := range ref {
+		eR += float64(v) * float64(v)
+	}
+	corr := func(dev int) float64 {
+		si := (ws + dev - t.inBase) * 2
+		var dot, eC float64
+		for k := 0; k < wsolaCorr; k++ {
+			m := float64(t.inHold[si+k*2]+t.inHold[si+k*2+1]) * 0.5
+			r := float64(ref[k])
+			dot += m * r
+			eC += m * m
+		}
+		return dot / (math.Sqrt(eR*eC) + 1e-9)
+	}
+	best, bestScore := 0, -2.0
+	for d := lo; d <= hi; d += 2 {
+		if s := corr(d); s > bestScore {
+			bestScore, best = s, d
+		}
+	}
+	for d := best - 1; d <= best+1; d++ {
+		if d < lo || d > hi || d == best {
+			continue
+		}
+		if s := corr(d); s > bestScore {
+			bestScore, best = s, d
+		}
+	}
+	return best
+}
+
+// storeMono 记录本次实际放置的分析窗的单声道混音，供下一窗搜索参照。
+func (t *TimeStretcher) storeMono(ws int) {
+	si := (ws - t.inBase) * 2
+	for k := 0; k < wsolaWin; k++ {
+		t.prevMono[k] = (t.inHold[si+k*2] + t.inHold[si+k*2+1]) * 0.5
+	}
+	t.hasPrev = true
+}
+
 // place 把一个分析窗（输入绝对帧 ws 起，win 帧）用 Hann 加权重叠相加到输出 synPos。
 func (t *TimeStretcher) place(ws int) {
-	si := (ws - t.inBase) * 2       // 输入交错下标
+	si := (ws - t.inBase) * 2        // 输入交错下标
 	di := (t.synPos - t.outBase) * 2 // 输出交错下标
 	w := t.hann
 	// 若目标区前存在“空洞”（旧缓冲压缩后的残留），先清零，避免叠加到陈旧数据
@@ -436,6 +499,10 @@ type DSP struct {
 	rate   SpeedResampler // 音调重采样（ratio=2^(pitch/12)）
 	st     TimeStretcher  // WSOLA 时间拉伸（ratio=2^(pitch/12)/tempo）
 	rateBuf []float32    // 重采样输出的中间缓冲（供 WSOLA 输入）
+
+	// fx 为 avfilter 专业变速/变调链路（atempo/asetrate，ffmpeg 官方实现）。
+	// 非 nil 时优先于上面的 Go 手写链路；avfilter DLL 缺失或自检失败时为 nil，自动回退。
+	fx *libav.FX
 }
 
 func newDSP() *DSP {
@@ -443,6 +510,9 @@ func newDSP() *DSP {
 		geq: *newGraphEQ(), tone: *newToneEQ(), eqMode: true,
 		st: *newTimeStretcher(),
 		rateBuf: make([]float32, 16384)}
+	if libav.FXUsable() {
+		d.fx = libav.NewFX()
+	}
 	d.resetStretch()
 	return d
 }
@@ -511,6 +581,10 @@ func (d *DSP) SetTempo(tempo float64) {
 		return
 	}
 	d.tempo = tempo
+	if d.fx != nil {
+		d.fx.Configure(tempo, d.pitch) // avfilter 链路：重建图即清状态
+		return
+	}
 	d.rate.speed = pitchRatio(d.pitch)     // 重采样倍率仅由音调决定
 	d.st.setRatio(pitchRatio(d.pitch) / tempo) // WSOLA 还原时长 + 变速
 	d.rate.reset()
@@ -530,6 +604,10 @@ func (d *DSP) SetPitch(pitch int) {
 		return
 	}
 	d.pitch = pitch
+	if d.fx != nil {
+		d.fx.Configure(d.tempo, pitch)
+		return
+	}
 	R := pitchRatio(pitch)
 	d.rate.speed = R
 	d.st.setRatio(R / d.tempo)
@@ -584,6 +662,9 @@ func (d *DSP) Reset() {
 	d.tone.high.reset()
 	d.rate.reset()
 	d.st.reset()
+	if d.fx != nil {
+		d.fx.Configure(d.tempo, d.pitch) // 重建图清空 atempo 内部缓冲，防跨轨/Seek 串音
+	}
 }
 
 // Process 处理一个 float32 交错立体声块。in 就地经 EQ，随后重采样(音调) + WSOLA(变速)写入 out。
@@ -603,8 +684,28 @@ func (d *DSP) Process(in, out []float32) int {
 		copy(out, in)
 		return len(in)
 	}
-	// 变调（重采样）→ 变速（WSOLA）
+	// avfilter 专业链路（atempo/asetrate）
+	if d.fx != nil {
+		return d.fx.Process(in, out)
+	}
+	// 回退：变调（重采样）→ 变速（WSOLA）
 	nf := d.rate.process(in, d.rateBuf)
 	d.st.write(d.rateBuf[:nf])
+	return d.st.read(out)
+}
+
+// Flush 曲尾排空变速链路内部残余，写入 out 返回样本数（避免结尾被截断）。
+func (d *DSP) Flush(out []float32) int {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if d.pitch == 0 && d.tempo == 1.0 {
+		return 0
+	}
+	if d.fx != nil {
+		return d.fx.Flush(out)
+	}
+	// Go 链路：补零把 WSOLA 尾部的输入推完
+	zeros := make([]float32, wsolaWin*2*2)
+	d.st.write(zeros)
 	return d.st.read(out)
 }
