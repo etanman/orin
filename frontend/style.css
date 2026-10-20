@@ -200,6 +200,8 @@ body.dynamic-cover #coverImg {
 }
 /* 动态模式格式信息：放在 cover-wrap 外部顶部，与静态模式同一位置 */
 body.dynamic-cover .np-formatinfo { top: -24px; }
+/* CD 模式格式信息：放到唱片封面（盒子）下方（盒子底边在 81.2%，其下还有空间；波形在 wrap 外底部，不冲突） */
+body.cd-cover .np-formatinfo { top: auto; bottom: 5%; }
 
 /* ===== 唱针：仅动态模式显示 ===== */
 .tonearm { display: none; }
@@ -224,11 +226,11 @@ body.cd-cover .cover-wrap::before {
     0 0 0 1px rgba(255,255,255,.06) inset,
     0 10px 24px rgba(0,0,0,.45),
     0 0 40px var(--disc-glow, var(--glow));
-  /* 书脊竖纹：密度更细（0.6px 亮条 + 1.2px 间距） */
+  /* 书脊竖纹：密度降低（1.4px 亮条 + 2.8px 间距，更稀疏） */
   background: repeating-linear-gradient(
       90deg,
-      #1a1a26 0px, #1a1a26 0.6px,
-      #32323e 0.6px, #32323e 1.2px
+      #1a1a26 0px, #1a1a26 1.4px,
+      #32323e 1.4px, #32323e 2.8px
     );
   background-size: 12% 100%;
   background-repeat: no-repeat;
