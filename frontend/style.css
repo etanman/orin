@@ -232,18 +232,27 @@ body.cd-cover .cover-wrap::before {
     0 0 0 1px rgba(255,255,255,.06) inset,
     0 10px 24px rgba(0,0,0,.45),
     0 0 40px var(--disc-glow, var(--glow));
-  /* 书脊竖纹：密度降低（1.4px 亮条 + 2.8px 间距，更稀疏） */
-  background: repeating-linear-gradient(
+  /* 书脊竖纹：密度降低（1.4px 亮条 + 2.8px 间距，更稀疏）。
+     第二层整面垫黑灰：盒子内除书脊外原为透明，会透出主题背景色
+     （浅色主题下呈白色边带），垫黑灰后缝隙为深色 */
+  background:
+    repeating-linear-gradient(
       90deg,
       #1a1a26 0px, #1a1a26 1.4px,
       #32323e 1.4px, #32323e 2.8px
-    );
-  background-size: 12% 100%;
+    ),
+    linear-gradient(#1c1c22, #1c1c22);
+  background-size: 12% 100%, 100% 100%;
+  /* 书脊层保持从边框内侧开始；垫底层延伸到边框下方（默认 padding-box 会让边框
+     半透明色直接叠在页面背景上：浅色主题下白边框叠米白=白圈、圆角弧被浅环模糊） */
+  background-origin: padding-box, border-box;
   background-repeat: no-repeat;
   pointer-events: none;
 }
 body.light.cd-cover .cover-wrap::before {
-  border-color: rgba(0,0,0,.18);
+  /* 原版浅灰白灰边 = 黑.18 叠浅色页面背景 #f2f2f5 ≈ rgb(198,198,201)；
+     垫黑灰后边框底色变了，改用实色精确复现原版颜色，不再依赖叠加合成 */
+  border-color: rgb(198,198,201);
   box-shadow:
     0 10px 24px rgba(0,0,0,.12),
     0 0 50px var(--disc-glow, var(--glow));
@@ -253,6 +262,7 @@ body.light.cd-cover .cover-wrap::before {
    封面在盒子封面区内整体内缩（上下不贴边框、右侧留卡钉带），视觉小于盒子。 */
 body.cd-cover .cover-hole {
   position: absolute;
+  z-index: 5; /* 配套：盒子整面垫黑灰后，封面必须提到盒子(z4)之上，否则被盖住 */
   width: auto; height: auto;
   left: 22%;        /* 可视化调整结果（用户确认）：左 22% */
   right: 14%;       /* 右 14% */
@@ -277,9 +287,10 @@ body.cd-cover .cover-wrap::after {
     radial-gradient(circle at 50% 70%, rgba(255,255,255,.3) 0 2px, transparent 2.5px);
 }
 body.light.cd-cover .cover-wrap::after {
+  /* 盒子垫黑灰后黑色卡钉不可见，改白色恢复可见 */
   background:
-    radial-gradient(circle at 50% 25%, rgba(0,0,0,.25) 0 2px, transparent 2.5px),
-    radial-gradient(circle at 50% 75%, rgba(0,0,0,.25) 0 2px, transparent 2.5px);
+    radial-gradient(circle at 50% 25%, rgba(255,255,255,.3) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 50% 75%, rgba(255,255,255,.3) 0 2px, transparent 2.5px);
 }
 body.cd-cover #coverImg {
   -webkit-mask-image: none;
