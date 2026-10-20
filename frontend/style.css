@@ -185,18 +185,16 @@ body.playing .cover-hole { animation-duration: 0s; }
   position: absolute; z-index: 4;
   top: -24px; left: 50%; transform: translateX(-50%);
   max-width: 92%;
-  padding: 3px 12px;
   font-size: 11px; line-height: 1.5;
   color: rgba(255,255,255,.72);
-  background: rgba(0,0,0,.38);
-  backdrop-filter: blur(6px);
-  border-radius: 999px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   letter-spacing: .3px;
   opacity: 0; transition: opacity .4s ease;
   pointer-events: none;
 }
 body.playing .np-formatinfo { opacity: 1; }
+/* 浅色主题：白底上白字不可见，格式信息改用灰色 */
+body.light .np-formatinfo { color: rgba(0,0,0,.55); }
 
 /* 音波 */
 .wave-canvas {
