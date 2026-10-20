@@ -59,12 +59,13 @@
             <!-- 转轴延伸短轴 + 头套：自支点沿唱臂反向（右上）伸出一段，端部加圆头套 -->
             <line x1="92" y1="20" x2="95.8" y2="14.7" stroke="#2a2a34" stroke-width="1.8" stroke-linecap="round"/>
             <circle cx="95.8" cy="14.7" r="1.5" fill="#1e1e26" stroke="#2a2a34" stroke-width="0.3"/>
-            <path d="M 92 20 Q 75 44, 60 55 Q 48 58, 42 58"
+            <path d="M 92 20 Q 76.7 41.6, 63.2 51.5 Q 52.4 54.2, 47 54.2"
                   stroke="#2a2a34" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-            <!-- 唱头：与臂末端水平轴线对齐（臂端 42,58 = 唱头中心线 y=58） -->
-            <rect x="39" y="56" width="5" height="4" rx="0.6" fill="#1e1e26" stroke="#2a2a34" stroke-width="0.3"/>
-            <!-- 唱头针尖小亮点，颜色取封面色，位于唱头前端中心线（摆正） -->
-            <circle cx="40" cy="58" r="0.6" fill="currentColor"/>
+            <!-- 唱头：与臂末端水平轴线对齐（臂端 47,54.2 = 唱头中心线 y=54.2）；
+                 整臂绕支点等比缩小 0.9（形状不变、整体变短），唱头落在更靠近唱片外缘的黑胶环带 -->
+            <rect x="44.3" y="52.4" width="4.5" height="3.6" rx="0.55" fill="#1e1e26" stroke="#2a2a34" stroke-width="0.3"/>
+            <!-- 唱头针尖小亮点，颜色取封面色，位于唱头前端中心线（y=54.2 与臂端对齐） -->
+            <circle cx="45.2" cy="54.2" r="0.6" fill="currentColor"/>
           </g>
         </svg>
       </div>
