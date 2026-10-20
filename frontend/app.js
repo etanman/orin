@@ -158,6 +158,51 @@ function applyUIMode(theme) {
 }
 applyUIMode(uiTheme); // 立即应用，避免启动时先深后浅的闪烁
 
+// ===== 唱片封面样式（静态 / 动态） =====
+let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|dynamic
+function applyCoverStyle(mode) {
+  const prev = coverStyle;
+  coverStyle = mode === "dynamic" ? "dynamic" : "static";
+  document.body.classList.toggle("dynamic-cover", coverStyle === "dynamic");
+  // 从动态切回静态时，清除 JS 注入的旋转变换，恢复原始状态
+  if (coverStyle === "static" && prev === "dynamic") dynReset();
+  try { localStorage.setItem("orin.coverStyle", coverStyle); } catch (_) {}
+}
+applyCoverStyle(coverStyle); // 立即应用
+
+// ===== 动态唱片封面旋转控制 =====
+// 动态模式下播放时黑胶+圆形封面缓慢匀速旋转；暂停时停在当前角度（transform 保留）；
+// 按停止时才归零并清除变换（恢复原始状态）。
+const dynVinyl = document.querySelector(".cover-vinyl");
+const dynHole = document.querySelector(".cover-hole");
+let dynAngle = 0, dynPrev = 0, dynRaf = 0;
+function dynSet(angle) {
+  if (dynVinyl) dynVinyl.style.transform = "scale(1) rotate(" + angle + "deg)";
+  if (dynHole) dynHole.style.transform = "rotate(" + angle + "deg)";
+}
+function dynStart() {
+  if (coverStyle !== "dynamic" || dynRaf) return;
+  dynPrev = 0;
+  const step = (ts) => {
+    if (coverStyle !== "dynamic" || !document.body.classList.contains("playing")) { dynRaf = 0; return; }
+    if (dynPrev) dynAngle = ((dynAngle + (ts - dynPrev) * (360 / 16000)) % 360 + 360) % 360; // 16s 一圈
+    dynPrev = ts;
+    dynSet(dynAngle);
+    dynRaf = requestAnimationFrame(step);
+  };
+  dynRaf = requestAnimationFrame(step);
+}
+function dynStop() {
+  if (dynRaf) { cancelAnimationFrame(dynRaf); dynRaf = 0; }
+  dynPrev = 0;
+}
+function dynReset() {
+  dynStop();
+  dynAngle = 0;
+  if (dynVinyl) dynVinyl.style.transform = "";
+  if (dynHole) dynHole.style.transform = "";
+}
+
 // ===== 动态环境色：从封面提取主色调 =====
 // 确定性伪随机（同 seed 光斑位置固定，避免每次重排闪烁）
 function hashCode(str) {
@@ -715,6 +760,7 @@ enhanceSelect(presetSel);
 enhanceSelect(document.getElementById("setWaveStyle"));
 enhanceSelect(document.getElementById("setAudioDevice"));
 enhanceSelect(document.getElementById("setTheme"));
+enhanceSelect(document.getElementById("setCoverStyle"));
 
 // 当前图形 EQ 增益（dB）
 let fxEQ = [0,0,0,0,0,0,0,0,0,0];
@@ -747,6 +793,7 @@ function saveAllSettings() {
     fxEqMode: eqModeToggle.checked,
     rememberPlay: !!rememberPlay,
     theme: uiTheme,
+    coverStyle: coverStyle,
   };
   if (Call) {
     Call.ByID(MID.setSettings, payload).catch(() => {});
@@ -1034,6 +1081,8 @@ function bindBackendEvents() {
     const isPlay = !!d.playing;
     playing = isPlay;
     document.body.classList.toggle("playing", isPlay);
+    // 动态唱片封面：播放时开始旋转，暂停时停在当前角度
+    if (coverStyle === "dynamic") { if (isPlay) dynStart(); else dynStop(); }
     setLyricFollow(isPlay); // 播放时跟随歌词，暂停/停止后解除跟随以便自由翻看
     document.getElementById("btnStop").classList.remove("active");
     if (Array.isArray(d.wave) && d.wave.length) lastWave = d.wave;
@@ -1580,6 +1629,8 @@ function stopPlayback() {
   playing = false;
   stopped = true;                    // 播放器已释放，后续需重新 Play
   document.body.classList.remove("playing");
+  // 动态唱片封面：按停止时归零并恢复原始状态
+  if (coverStyle === "dynamic") dynReset();
   document.getElementById("btnStop").classList.add("active");
   document.getElementById("curTime").textContent = "0:00";
   document.getElementById("seek").value = 0;
@@ -2141,6 +2192,7 @@ function openSettings() {
   document.getElementById("setRememberPlay").checked = !!rememberPlay;
   document.getElementById("setWaveStyle").value = waveStyle;
   document.getElementById("setTheme").value = uiTheme;
+  document.getElementById("setCoverStyle").value = coverStyle;
   Call.ByID(MID.getCloseToTray).then((on) => {
     document.getElementById("setCloseToTray").checked = !!on;
   });
@@ -2273,6 +2325,11 @@ document.getElementById("setWaveStyle").addEventListener("change", function () {
 // 主题切换（深色/浅色，即时生效，持久化）
 document.getElementById("setTheme").addEventListener("change", function () {
   applyUIMode(this.value);
+  saveAllSettings();
+});
+// 唱片封面样式切换（静态/动态，即时生效，持久化）
+document.getElementById("setCoverStyle").addEventListener("change", function () {
+  applyCoverStyle(this.value);
   saveAllSettings();
 });
 

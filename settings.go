@@ -40,6 +40,7 @@ type appSettings struct {
 	FxEQMode      bool       `json:"fxEqMode"`
 	RememberPlay  bool       `json:"rememberPlay"`
 	Theme         string     `json:"theme"` // 界面主题：dark|light
+	CoverStyle    string     `json:"coverStyle"` // 唱片封面样式：static（静态，当前效果）|dynamic（动态，黑胶+圆形封面共同旋转）
 	LastPlay      *playState `json:"lastPlay,omitempty"`
 	AudioDeviceID string     `json:"audioDeviceId"` // 用户选定的声卡输出设备 ID，空串表示跟随系统默认
 }
@@ -62,10 +63,11 @@ type toneSet struct {
 
 func defaultSettings() appSettings {
 	return appSettings{
-		WindowSize:  defaultWindowSize,
-		LeftWidth:   40,
-		FxEQ:        []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		FxTone:      toneSet{Speed: 1.0},
+		WindowSize: defaultWindowSize,
+		LeftWidth:  40,
+		FxEQ:       []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		FxTone:     toneSet{Speed: 1.0},
+		CoverStyle: "static",
 	}
 }
 

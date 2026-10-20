@@ -180,6 +180,21 @@ body.playing .cover-vinyl { opacity: 1; transform: scale(1); animation: spin 9s 
 body.playing .cover-hole, body.playing .cover-vinyl { animation-name: spin; animation-timing-function: linear; animation-iteration-count: infinite; }
 body.playing .cover-hole { animation-duration: 0s; }
 
+/* ===== 唱片封面·动态样式 =====
+   在原来黑胶唱片上叠加一个圆形封面；播放时黑胶与封面一起缓慢旋转。
+   旋转由 JS 驱动（见 app.js）：暂停时停在当前角度、停止时归零并恢复原始状态。 */
+body.dynamic-cover .cover-vinyl {
+  opacity: 1; transform: scale(1);
+  transition: none;
+}
+body.dynamic-cover .cover-hole {
+  width: 56%; border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0,0,0,.5), 0 0 24px var(--disc-glow, var(--glow)), 0 0 0 2px rgba(0,0,0,.9);
+}
+/* 动态模式下格式信息固定在圆形封面正上方（圆形封面 56% 垂直居中，顶部约在 22% 处） */
+body.dynamic-cover .np-formatinfo { top: calc(22% - 30px); }
+
 /* 黑胶唱片上方的格式信息条 */
 .np-formatinfo {
   position: absolute; z-index: 4;
