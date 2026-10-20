@@ -158,6 +158,9 @@ body.ui-scaling { opacity: 0; }
   background: linear-gradient(145deg, #2a2a34, #16161c);
   transition: box-shadow .8s ease;
 }
+/* 仅「从未播放/曲目被清空」的默认封面占位状态（np-meta 带 np-empty）去掉阴影，避免突兀；
+   播放过（含暂停、停止）后阴影保持原样 */
+body:has(.np-meta.np-empty) .cover-hole { box-shadow: none; }
 #coverImg { width: 100%; height: 100%; object-fit: cover; display: block; }
 #coverImg:not([src]), #coverImg[src=""] { opacity: 0; }
 /* vinyl disc behind cover */
