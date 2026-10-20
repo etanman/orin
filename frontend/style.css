@@ -208,11 +208,12 @@ body.dynamic-cover .tonearm {
   position: absolute; z-index: 10;
   inset: 0;        /* 100% 覆盖 cover-wrap，SVG 坐标 = wrap 百分比 */
   pointer-events: none;
+  color: var(--glow);  /* 唱头针尖小亮点取封面色 */
 }
 /* 默认抬起：唱臂绕支点向上抬起 -45°，唱臂完全离开黑胶盘区域 */
 body.dynamic-cover .tonearm-body { transform: rotate(-45deg); transition: transform .8s cubic-bezier(.4,0,.2,1); }
-/* 播放时落针：摆幅为原来的 1/4（-45° / 4 ≈ -11°） */
-body.dynamic-cover.playing .tonearm-body { transform: rotate(-11deg); }
+/* 播放时落针：摆幅缩小到原来 1/4（原摆 45°，现在摆 ~11°，落针在 -34°） */
+body.dynamic-cover.playing .tonearm-body { transform: rotate(-28deg); }
 
 /* 黑胶唱片上方的格式信息条 */
 .np-formatinfo {
