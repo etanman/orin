@@ -203,6 +203,81 @@ body.dynamic-cover .np-formatinfo { top: -24px; }
 
 /* ===== 唱针：仅动态模式显示 ===== */
 .tonearm { display: none; }
+
+/* ===== 唱片封面·CD盒样式 =====
+   cover-wrap 保持 1:1（波形/格式信息位置与静态/动态完全一致），
+   盒子保持原尺寸，仅里面的封面内容缩小（右侧留卡钉带、上下内缩）。
+   纯静态，不旋转。 */
+body.cd-cover .cover-vinyl { display: none; }
+body.cd-cover .tonearm { display: none; }
+body.cd-cover .cover-wrap {
+  /* 1:1 不变，与静态/动态保持一致——波形/格式信息直接复用默认位置 */
+}
+body.cd-cover .cover-wrap::before {
+  /* CD 盒整体外框（保持原尺寸：宽 76% × 高 64%，居中） */
+  content: "";
+  position: absolute; z-index: 4;
+  left: 12%; right: 12%; top: 18%; bottom: 18%;
+  border-radius: 5px;
+  border: 2px solid rgba(255,255,255,.22);
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,.06) inset,
+    0 10px 24px rgba(0,0,0,.45),
+    0 0 40px var(--disc-glow, var(--glow));
+  /* 书脊竖纹：密度更细（0.6px 亮条 + 1.2px 间距） */
+  background: repeating-linear-gradient(
+      90deg,
+      #1a1a26 0px, #1a1a26 0.6px,
+      #32323e 0.6px, #32323e 1.2px
+    );
+  background-size: 12% 100%;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+body.light.cd-cover .cover-wrap::before {
+  border-color: rgba(0,0,0,.18);
+  box-shadow:
+    0 10px 24px rgba(0,0,0,.12),
+    0 0 50px var(--disc-glow, var(--glow));
+}
+/* CD 封面：只缩封面内容，不动盒子。
+   必须重置 width/height，让 left/right/top/bottom 决定尺寸（否则右缘出界）。
+   封面在盒子封面区内整体内缩（上下不贴边框、右侧留卡钉带），视觉小于盒子。 */
+body.cd-cover .cover-hole {
+  position: absolute;
+  width: auto; height: auto;
+  left: 22%;        /* 可视化调整结果（用户确认）：左 22% */
+  right: 14%;       /* 右 14% */
+  top: 19%; bottom: 18.8%;  /* 上 19%、下 18.8% */
+  aspect-ratio: unset;
+  border-radius: 0 2px 2px 0;
+  box-shadow: none;
+  overflow: hidden;
+  -webkit-mask-image: none;
+          mask-image: none;
+}
+/* 卡钉：贴近盒子右边缘（盒子右缘 12%） */
+body.cd-cover .cover-wrap::after {
+  content: "";
+  position: absolute; z-index: 5;
+  right: calc(12% + 2px);
+  top: 19%; bottom: 18.8%;
+  width: 4px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(255,255,255,.3) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 50% 70%, rgba(255,255,255,.3) 0 2px, transparent 2.5px);
+}
+body.light.cd-cover .cover-wrap::after {
+  background:
+    radial-gradient(circle at 50% 25%, rgba(0,0,0,.25) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 50% 75%, rgba(0,0,0,.25) 0 2px, transparent 2.5px);
+}
+body.cd-cover #coverImg {
+  -webkit-mask-image: none;
+          mask-image: none;
+}
+
 body.dynamic-cover .tonearm {
   display: block;
   position: absolute; z-index: 10;
@@ -691,6 +766,29 @@ body.dragging .drop-hint { display: flex; }
   box-shadow: 0 6px 20px var(--glow); transition: transform .15s;
 }
 .set-done:hover { transform: scale(1.04); }
+/* 设置项内的小按钮 */
+.set-mini-btn {
+  flex: none; padding: 4px 10px; border: 1px solid var(--border); border-radius: 7px;
+  background: rgba(255,255,255,.05); color: var(--text); font-size: 12px; cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.set-mini-btn:hover { background: rgba(255,255,255,.12); border-color: var(--accent2); }
+/* CD 封面可视化调整面板：悬浮于封面区域 */
+.cover-adj {
+  position: fixed; z-index: 60; right: 18px; top: 86px; width: 230px;
+  padding: 12px 14px; border-radius: 12px;
+  background: rgba(22,22,28,.88); border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 12px 34px rgba(0,0,0,.5), 0 0 30px var(--glow);
+  backdrop-filter: blur(6px);
+}
+body.light .cover-adj { background: rgba(255,255,255,.9); border-color: rgba(0,0,0,.15); }
+.cover-adj.hidden { display: none; }
+.cover-adj-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.cover-adj-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
+.cover-adj-row label { flex: none; width: 22px; font-size: 12px; color: var(--muted); }
+.cover-adj-row .set-range { flex: 1; }
+.cover-adj-foot { display: flex; gap: 8px; margin-top: 10px; }
+.cover-adj-foot .set-mini-btn { flex: 1; }
 
 /* ===== 右键菜单 ===== */
 .ctx-menu {

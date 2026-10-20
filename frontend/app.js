@@ -158,17 +158,75 @@ function applyUIMode(theme) {
 }
 applyUIMode(uiTheme); // 立即应用，避免启动时先深后浅的闪烁
 
-// ===== 唱片封面样式（静态 / 动态） =====
-let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|dynamic
+// ===== 唱片封面样式（唱片 / 唱机 / CD） =====
+let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|dynamic|cd
 function applyCoverStyle(mode) {
   const prev = coverStyle;
-  coverStyle = mode === "dynamic" ? "dynamic" : "static";
+  if (mode !== "dynamic" && mode !== "cd") mode = "static";
+  coverStyle = mode;
   document.body.classList.toggle("dynamic-cover", coverStyle === "dynamic");
-  // 从动态切回静态时，清除 JS 注入的旋转变换，恢复原始状态
-  if (coverStyle === "static" && prev === "dynamic") dynReset();
+  document.body.classList.toggle("cd-cover", coverStyle === "cd");
+  // 离开 CD 模式时，清除调整面板注入的内联定位，避免影响其它模式
+  if (mode !== "cd") {
+    const h = document.querySelector(".cover-hole");
+    if (h) { h.style.left = ""; h.style.right = ""; h.style.top = ""; h.style.bottom = ""; }
+    const p = document.getElementById("coverAdjPanel");
+    if (p) p.classList.add("hidden");
+  }
+  // 从动态切回唱片/CD 时，清除 JS 注入的旋转变换，恢复原始状态
+  if (prev === "dynamic") dynReset();
   try { localStorage.setItem("orin.coverStyle", coverStyle); } catch (_) {}
 }
 applyCoverStyle(coverStyle); // 立即应用
+
+// ===== CD 封面可视化调整面板（仅 CD 模式；拖滑块实时预览） =====
+const adjPanel = document.getElementById("coverAdjPanel");
+const adjBtn = document.getElementById("btnCoverAdj");
+const adjClose = document.getElementById("coverAdjClose");
+const adjReset = document.getElementById("adjReset");
+const adjCopy = document.getElementById("adjCopy");
+const cdHole = document.querySelector(".cover-hole");
+// 滑块 id -> [数值显示 id, CSS 属性]
+const adjDefs = [
+  ["adjL", "adjLV", "left"],
+  ["adjR", "adjRV", "right"],
+  ["adjT", "adjTV", "top"],
+  ["adjB", "adjBV", "bottom"],
+];
+function cdApply() {
+  if (!cdHole) return;
+  let s = "";
+  for (const [id, vid, prop] of adjDefs) {
+    const v = parseFloat(document.getElementById(id).value).toFixed(1);
+    s += prop + ":" + v + "%";
+    cdHole.style[prop] = v + "%";
+    const lv = document.getElementById(vid);
+    if (lv) lv.textContent = v + "%";
+  }
+  return s;
+}
+if (adjBtn) adjBtn.addEventListener("click", () => {
+  if (!adjPanel || coverStyle !== "cd") { notify("请先切换到 CD 封面效果"); return; }
+  adjPanel.classList.remove("hidden");
+  cdApply();
+});
+if (adjClose) adjClose.addEventListener("click", () => { if (adjPanel) adjPanel.classList.add("hidden"); });
+if (adjReset) adjReset.addEventListener("click", () => {
+  const vals = [22, 14, 19, 18.8];
+  adjDefs.forEach((d, i) => { document.getElementById(d[0]).value = vals[i]; });
+  cdApply();
+});
+if (adjCopy) adjCopy.addEventListener("click", () => {
+  const vals = adjDefs.map(d => parseFloat(document.getElementById(d[0]).value));
+  const css = `left:${vals[0]}%; right:${vals[1]}%; top:${vals[2]}%; bottom:${vals[3]}%;`;
+  (navigator.clipboard && navigator.clipboard.writeText)
+    ? navigator.clipboard.writeText(css).then(() => notify("已复制数值：" + css), () => fallbackCopy(css) && notify("已复制数值"))
+    : (fallbackCopy(css) && notify("已复制数值"));
+});
+for (const [id] of adjDefs) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("input", cdApply);
+}
 
 // ===== 动态唱片封面旋转控制 =====
 // 动态模式下播放时黑胶+圆形封面缓慢匀速旋转；暂停时停在当前角度（transform 保留）；

@@ -194,7 +194,9 @@
             <select id="setCoverStyle" class="fx-preset set-select">
               <option value="static">唱片</option>
               <option value="dynamic">唱机</option>
+              <option value="cd">CD</option>
             </select>
+            <button type="button" id="btnCoverAdj" class="set-mini-btn" title="可视化调整 CD 封面位置尺寸">调整</button>
           </div>
           <div class="set-row">
             <label class="set-label" for="setLeftWidth">左右栏比例</label>
@@ -310,6 +312,38 @@
 
   <!-- 轻量提示气泡（toast） -->
   <div id="toast" class="toast"></div>
+
+  <!-- CD 封面可视化调整面板（仅 CD 模式显示） -->
+  <div id="coverAdjPanel" class="cover-adj hidden">
+    <div class="cover-adj-head">
+      <span>CD 封面调整</span>
+      <button type="button" id="coverAdjClose" class="set-mini-btn">关闭</button>
+    </div>
+    <div class="cover-adj-row">
+      <label>左</label>
+      <input type="range" id="adjL" class="set-range" min="8" max="40" step="0.1" value="22" />
+      <span class="set-val" id="adjLV">22.0%</span>
+    </div>
+    <div class="cover-adj-row">
+      <label>右</label>
+      <input type="range" id="adjR" class="set-range" min="6" max="38" step="0.1" value="14" />
+      <span class="set-val" id="adjRV">14.0%</span>
+    </div>
+    <div class="cover-adj-row">
+      <label>上</label>
+      <input type="range" id="adjT" class="set-range" min="8" max="40" step="0.1" value="19" />
+      <span class="set-val" id="adjTV">19.0%</span>
+    </div>
+    <div class="cover-adj-row">
+      <label>下</label>
+      <input type="range" id="adjB" class="set-range" min="8" max="40" step="0.1" value="18.8" />
+      <span class="set-val" id="adjBV">18.8%</span>
+    </div>
+    <div class="cover-adj-foot">
+      <button type="button" id="adjReset" class="set-mini-btn">重置22/14/19/18.8</button>
+      <button type="button" id="adjCopy" class="set-mini-btn">复制数值</button>
+    </div>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>
