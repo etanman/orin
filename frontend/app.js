@@ -129,6 +129,8 @@ function applyTheme(c1, c2) {
   // 黑胶唱盘/封面光晕专用色：始终用压暗前的原始封面色，保证浅色主题下依然能"照亮"黑色唱盘；
   // 浅色主题透明度提高到 .55（白底上 .4 偏弱），深色保持 .4
   setCSSVar("--disc-glow", "rgba(" + c1 + ", " + (document.body.classList.contains("light") ? ".55" : ".4") + ")");
+  // 磁带四孔：取压暗前的原始封面色加深 55%（孔洞嵌在黑壳上的暗色主题色）
+  setCSSVar("--cas-hole", c1.split(",").map(v => Math.round(+v * 0.45)).join(", "));
   // 浅色模式：主题色压暗保证白底可见；近白色（无封面默认）直接换深灰
   if (document.body.classList.contains("light")) { c1 = adjustForLight(c1); c2 = adjustForLight(c2); }
   col1 = c1; col2 = c2; // 频谱画布同步使用调整后的颜色
@@ -170,7 +172,7 @@ function applyUIMode(theme) {
 applyUIMode(uiTheme); // 立即应用，避免启动时先深后浅的闪烁
 
 // ===== 唱片封面样式（唱片 / 唱机 / CD） =====
-let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|dynamic|cd
+let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|dynamic|cd|cassette
 // dyn 的 DOM 引用与状态必须声明在 applyCoverStyle 首次调用之前：
 // 启动时若保存的是"唱机"，applyCoverStyle 会立即触发 dynReset()，
 // 若这些声明在其后，会 TDZ 崩溃（Cannot access before initialization），整个前端随之假死。
@@ -179,10 +181,11 @@ const dynHole = document.querySelector(".cover-hole");
 let dynAngle = 0, dynPrev = 0, dynRaf = 0;
 function applyCoverStyle(mode) {
   const prev = coverStyle;
-  if (mode !== "dynamic" && mode !== "cd") mode = "static";
+  if (mode !== "dynamic" && mode !== "cd" && mode !== "cassette") mode = "static";
   coverStyle = mode;
   document.body.classList.toggle("dynamic-cover", coverStyle === "dynamic");
   document.body.classList.toggle("cd-cover", coverStyle === "cd");
+  document.body.classList.toggle("cassette-cover", coverStyle === "cassette");
   // 离开 CD 模式时，清除调整面板注入的内联定位，避免影响其它模式
   if (mode !== "cd") {
     const h = document.querySelector(".cover-hole");
@@ -190,8 +193,8 @@ function applyCoverStyle(mode) {
     const p = document.getElementById("coverAdjPanel");
     if (p) p.classList.add("hidden");
   }
-  // 从动态切回唱片/CD 时，清除 JS 注入的旋转变换，恢复原始状态
-  if (prev === "dynamic") dynReset();
+  // 从动态/磁带切回其它模式时，清除 JS 注入的旋转变换与轮子角度，恢复原始状态
+  if (prev === "dynamic" || prev === "cassette") dynReset();
   try { localStorage.setItem("orin.coverStyle", coverStyle); } catch (_) {}
 }
 applyCoverStyle(coverStyle); // 立即应用
@@ -250,15 +253,23 @@ for (const [id] of adjDefs) {
 // 按停止时才归零并清除变换（恢复原始状态）。
 // （dynVinyl/dynHole/dynRaf 声明已前移到 applyCoverStyle 之前，见"唱片封面样式"节）
 function dynSet(angle) {
-  if (dynVinyl) dynVinyl.style.transform = "scale(1) rotate(" + angle + "deg)";
-  if (dynHole) dynHole.style.transform = "rotate(" + angle + "deg)";
+  // 黑胶+圆形封面只在唱机模式下旋转；磁带模式的标签区也复用 .cover-hole，
+  // 若无条件写入会把磁带封面一起转（曾实际发生），故限定 dynamic。
+  if (coverStyle === "dynamic") {
+    if (dynVinyl) dynVinyl.style.transform = "scale(1) rotate(" + angle + "deg)";
+    if (dynHole) dynHole.style.transform = "rotate(" + angle + "deg)";
+  }
+  // 磁带模式：轮子转角经 CSS 变量下发，.cas-reel 消费
+  document.body.style.setProperty("--cas-angle", angle.toFixed(2) + "deg");
 }
 function dynStart() {
-  if (coverStyle !== "dynamic" || dynRaf) return;
+  if ((coverStyle !== "dynamic" && coverStyle !== "cassette") || dynRaf) return;
   dynPrev = 0;
   const step = (ts) => {
-    if (coverStyle !== "dynamic" || !document.body.classList.contains("playing")) { dynRaf = 0; return; }
-    if (dynPrev) dynAngle = ((dynAngle + (ts - dynPrev) * (360 / 16000)) % 360 + 360) % 360; // 16s 一圈
+    if ((coverStyle !== "dynamic" && coverStyle !== "cassette") || !document.body.classList.contains("playing")) { dynRaf = 0; return; }
+    // 磁带轮子 5s 一圈（轮径小，视觉上比黑胶 16s 略快才像真实走带）
+    const speed = (coverStyle === "cassette" ? 360 / 5000 : 360 / 16000);
+    if (dynPrev) dynAngle = ((dynAngle + (ts - dynPrev) * speed) % 360 + 360) % 360;
     dynPrev = ts;
     dynSet(dynAngle);
     dynRaf = requestAnimationFrame(step);
@@ -274,6 +285,7 @@ function dynReset() {
   dynAngle = 0;
   if (dynVinyl) dynVinyl.style.transform = "";
   if (dynHole) dynHole.style.transform = "";
+  document.body.style.removeProperty("--cas-angle"); // 磁带轮子归零
 }
 
 // ===== 动态环境色：从封面提取主色调 =====
@@ -684,6 +696,7 @@ document.getElementById("vol").addEventListener("input", function () {
   currentVolume = this.value / 100;
   Call.ByID(MID.setVolume, currentVolume);
   this.style.setProperty("--val", this.value + "%");
+  saveVolumeDebounced();
 });
 
 // 音量按钮：点击弹出/收起音量调节条，点击其它处自动收起
@@ -709,6 +722,7 @@ function stepVolume(d) {
   Call.ByID(MID.setVolume, currentVolume);
   inp.value = v;
   inp.style.setProperty("--val", v + "%");
+  saveVolumeDebounced();
 }
 document.getElementById("volMinus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(-5); });
 document.getElementById("volPlus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(5); });
@@ -872,6 +886,7 @@ function saveAllSettings() {
     rememberPlay: !!rememberPlay,
     theme: uiTheme,
     coverStyle: coverStyle,
+    volume: currentVolume,
   };
   if (Call) {
     Call.ByID(MID.setSettings, payload).catch(() => {});
@@ -885,7 +900,14 @@ function saveAllSettings() {
     localStorage.setItem("orin.autoPlay", autoPlay ? "1" : "0");
     localStorage.setItem("orin.leftW", String(currentLeftW));
     localStorage.setItem("orin.rememberPlay", rememberPlay ? "1" : "0");
+    localStorage.setItem("orin.volume", String(currentVolume));
   } catch (_) {}
+}
+// 音量变动节流保存：拖动/连点时不频繁写盘，停顿 500ms 后落盘一次
+let volSaveTimer = null;
+function saveVolumeDebounced() {
+  clearTimeout(volSaveTimer);
+  volSaveTimer = setTimeout(saveAllSettings, 500);
 }
 // 音效设置变动的快捷保存
 function saveFX() { saveAllSettings(); }
@@ -1160,7 +1182,7 @@ function bindBackendEvents() {
     playing = isPlay;
     document.body.classList.toggle("playing", isPlay);
     // 动态唱片封面：播放时开始旋转，暂停时停在当前角度
-    if (coverStyle === "dynamic") { if (isPlay) dynStart(); else dynStop(); }
+    if (coverStyle === "dynamic" || coverStyle === "cassette") { if (isPlay) dynStart(); else dynStop(); }
     setLyricFollow(isPlay); // 播放时跟随歌词，暂停/停止后解除跟随以便自由翻看
     document.getElementById("btnStop").classList.remove("active");
     if (Array.isArray(d.wave) && d.wave.length) lastWave = d.wave;
@@ -1708,7 +1730,7 @@ function stopPlayback() {
   stopped = true;                    // 播放器已释放，后续需重新 Play
   document.body.classList.remove("playing");
   // 动态唱片封面：按停止时归零并恢复原始状态
-  if (coverStyle === "dynamic") dynReset();
+  if (coverStyle === "dynamic" || coverStyle === "cassette") dynReset();
   document.getElementById("btnStop").classList.add("active");
   document.getElementById("curTime").textContent = "0:00";
   document.getElementById("seek").value = 0;
@@ -1760,6 +1782,16 @@ async function init() {
         if (cfg.theme === "light" || cfg.theme === "dark") applyUIMode(cfg.theme);
         if (cfg.leftWidth > 0 && cfg.leftWidth !== 40) {
           currentLeftW = cfg.leftWidth;
+        }
+        // 音量持久化恢复（0..1），并同步音量滑条 UI
+        if (typeof cfg.volume === "number" && cfg.volume > 0 && cfg.volume <= 1) {
+          currentVolume = cfg.volume;
+          const vol = document.getElementById("vol");
+          if (vol) {
+            const pct = Math.round(currentVolume * 100);
+            vol.value = pct;
+            vol.style.setProperty("--val", pct + "%");
+          }
         }
         if (Array.isArray(cfg.fxEQ) && cfg.fxEQ.length === 10 && cfg.fxEQ.some(v => v !== 0)) fxEQ = cfg.fxEQ.slice();
         syncPresetDisplay(); // 恢复预设下拉框显示，避免值还在却显示"自定义"
@@ -2381,6 +2413,7 @@ document.getElementById("setVolume").addEventListener("input", function () {
   Call.ByID(MID.setVolume, currentVolume);
   const vol = document.getElementById("vol");
   vol.value = v; vol.style.setProperty("--val", v + "%");
+  saveVolumeDebounced();
 });
 // 自动播放开关（打开程序后自动开始播放）
 document.getElementById("setAutoPlay").addEventListener("change", function () {

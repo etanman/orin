@@ -43,6 +43,7 @@ type appSettings struct {
 	CoverStyle    string     `json:"coverStyle"` // 唱片封面样式：static（静态，当前效果）|dynamic（动态，黑胶+圆形封面共同旋转）
 	LastPlay      *playState `json:"lastPlay,omitempty"`
 	AudioDeviceID string     `json:"audioDeviceId"` // 用户选定的声卡输出设备 ID，空串表示跟随系统默认
+	Volume        float64    `json:"volume"`        // 用户音量 0..1，0 表示未初始化（前端回退默认 0.8）
 }
 
 // playState 记录上次播放的曲目与进度（仅 RememberPlay 开启时维护）。

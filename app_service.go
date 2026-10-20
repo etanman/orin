@@ -109,6 +109,7 @@ func (s *AppService) SetAppSettings(in appSettings) {
 	cur.RememberPlay = in.RememberPlay
 	cur.Theme = in.Theme
 	cur.CoverStyle = in.CoverStyle
+	cur.Volume = in.Volume // 音量持久化（0..1），重启恢复
 	_ = saveConfig(cur)
 }
 

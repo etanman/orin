@@ -86,7 +86,7 @@ body.ui-scaling { opacity: 0; }
   position: absolute; top: 38px; right: 0; z-index: 50;
   min-width: 200px; padding: 6px; border-radius: 12px;
   background: var(--panel2); border: 1px solid var(--border);
-  box-shadow: 0 20px 50px rgba(0,0,0,.6), 0 0 30px var(--glow);
+  box-shadow: 0 20px 50px rgba(0,0,0,.6);
   display: none; flex-direction: column; transform-origin: top right;
 }
 .menu-dropdown.open { display: flex; animation: menuIn .15s ease; }
@@ -877,6 +877,120 @@ body.light .vol-pop .vol-btn:hover { background: rgba(0,0,0,.07); }
 /* 进度/音量条轨道：填充段深灰、未填段黑透明，白底下清晰可读（原 --border 浅灰几乎看不见） */
 body.light .seek, body.light .volume {
   background: linear-gradient(to right, #555 0%, #8a8a94 var(--val, 0%), rgba(0, 0, 0, .16) var(--val, 0%));
+}
+
+/* ==================== 唱片封面·磁带样式 ====================
+   黑色外壳 + 标签区（复用 cover-hole 铺专辑封面）+ 顶部色条（封面主题色）
+   + 双卷带轮（播放时旋转：JS rAF 写 --cas-angle，暂停冻结、停止归零）
+   + 中间磁带窗 + 底部斜纹装饰条。纯 CSS 结构，无第三方库。 */
+.cassette-back, .cassette-front { display: none; }
+body.cassette-cover .cassette-back,
+body.cassette-cover .cassette-front {
+  display: block; position: absolute; inset: 0; pointer-events: none;
+}
+body.cassette-cover .cassette-back { z-index: 2; }
+body.cassette-cover .cassette-front { z-index: 4; }
+body.cassette-cover .cover-vinyl,
+body.cassette-cover .tonearm { display: none; }
+/* 格式信息与 CD 模式一致：置于封面图下方（bottom 5%） */
+body.cassette-cover .np-formatinfo { top: auto; bottom: 5%; }
+
+/* 外壳：长方形磁带盒（比例约 1.5:1），深浅主题均黑色（与 CD 书脊同一规则） */
+.cas-shell {
+  position: absolute; left: 5%; right: 5%; top: 20%; bottom: 20%;
+  background: linear-gradient(180deg, #1e1e25, #131318);
+  border: 1px solid #2e2e38; border-radius: 9px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .5), 0 0 34px var(--disc-glow, var(--glow));
+}
+body.light .cas-shell {
+  border-color: rgba(0, 0, 0, .25);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, .15), 0 0 46px var(--disc-glow, var(--glow));
+}
+/* 标签区：复用 cover-hole 铺满专辑封面（重置宽高，left/right/top/bottom 定位） */
+body.cassette-cover .cover-hole {
+  position: absolute; width: auto; height: auto; aspect-ratio: unset;
+  left: 10%; right: 10%; top: 25%; bottom: 41.5%;
+  border-radius: 4px; overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .4), 0 0 0 2px rgba(0, 0, 0, .55);
+}
+body.light.cassette-cover .cover-hole {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 2px rgba(0, 0, 0, .3);
+}
+body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
+/* 顶部色条：取封面主题色（与标签区同步内缩对位） */
+.cas-bar {
+  position: absolute; left: 10%; right: 10%; top: 25%; height: 6.5%;
+  background: var(--accent, #3d6b6e); opacity: .95;
+  border-radius: 4px 4px 0 0;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .25);
+}
+/* 底部斜纹装饰条 */
+.cas-stripe {
+  position: absolute; left: 10%; right: 10%; top: 60.2%; height: 3.6%;
+  background: repeating-linear-gradient(-55deg, var(--accent, #3d6b6e) 0 7px, transparent 7px 15px);
+  opacity: .85; border-radius: 2px;
+}
+/* 中间磁带窗：深色内凹 + 棕色走带（两侧深、中间亮的模拟磁带卷） */
+.cas-window {
+  position: absolute; left: 38%; right: 38%; top: 36.2%; bottom: 52.8%;
+  background: #0b0b0f; border-radius: 6px; overflow: hidden;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .85), inset 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.cas-tape {
+  position: absolute; inset: 8% 5%;
+  border-radius: 3px; opacity: .96;
+  background: linear-gradient(90deg, #45362c 0%, #63503f 28%, #d9d0c5 50%, #63503f 72%, #45362c 100%);
+}
+/* 卷带轮：白色齿盘，转角由 --cas-angle 驱动（JS rAF：播放推进、暂停冻结、停止归零） */
+.cas-reel {
+  position: absolute; width: 15%; height: 15%; top: 34.25%;
+  transform: rotate(var(--cas-angle, 0deg));
+  will-change: transform;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45));
+}
+.cas-reel-l { left: 21.5%; }
+.cas-reel-r { left: 63.5%; }
+/* 外壳螺丝：四角（贴角、加大）带十字槽，画在外壳层；中央螺丝移到前层（cassette-front::after）避免被梯形盖住 */
+.cas-shell::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background:
+    /* 四角十字槽：横竖细椭圆（at 百分比 = 真实中心定位，与螺丝圆同心） */
+    radial-gradient(ellipse 4.5px 0.6px at 3% 5%,   #101014 99%, transparent 100%),
+    radial-gradient(ellipse 4.5px 0.6px at 97% 5%,  #101014 99%, transparent 100%),
+    radial-gradient(ellipse 4.5px 0.6px at 3% 95%,  #101014 99%, transparent 100%),
+    radial-gradient(ellipse 4.5px 0.6px at 97% 95%, #101014 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 3% 5%,   #101014 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 97% 5%,  #101014 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 3% 95%,  #101014 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 97% 95%, #101014 99%, transparent 100%),
+    /* 四角螺丝圆 */
+    radial-gradient(circle 5.2px at 3% 5%,   #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
+    radial-gradient(circle 5.2px at 97% 5%,  #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
+    radial-gradient(circle 5.2px at 3% 95%,  #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
+    radial-gradient(circle 5.2px at 97% 95%, #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px);
+}
+/* 前层：4 个圆孔（封面主题色加深 + 暗边，盖过梯形） */
+.cassette-front::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(circle 3.8px at 32% 74.2%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .45) 3.8px, rgba(0, 0, 0, .7) 4.2px, transparent 4.6px),
+    radial-gradient(circle 3.8px at 26% 76.8%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .45) 3.8px, rgba(0, 0, 0, .7) 4.2px, transparent 4.6px),
+    radial-gradient(circle 3.8px at 74% 76.8%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .45) 3.8px, rgba(0, 0, 0, .7) 4.2px, transparent 4.6px),
+    radial-gradient(circle 3.8px at 68% 74.2%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .45) 3.8px, rgba(0, 0, 0, .7) 4.2px, transparent 4.6px);
+}
+/* 中央螺丝+十字槽：画在梯形自身伪元素上（必定盖在梯形上部），全局 65% ≈ 梯形内 17.2% */
+.cas-trapezoid::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 4.5px 0.6px at 50% 17%, #101014 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 50% 17%, #101014 99%, transparent 100%),
+    radial-gradient(circle 5.2px at 50% 17%, #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px);
+}
+/* 底段大梯形：上窄下宽（两侧外斜），位于标签下方中央 */
+.cas-trapezoid {
+  position: absolute; left: 18%; right: 18%; top: 62.5%; height: 14.5%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06) 0, rgba(255, 255, 255, .06) 1.5px, #212129 1.5px, #191920 100%);
+  clip-path: polygon(9.4% 0, 90.6% 0, 100% 100%, 0 100%);
 }
 /* 悬停反馈由白透明改为黑透明，浅色底上才看得见 */
 body.light .tb-btn:hover, body.light .menu-item:hover, body.light .cdrop-item:hover,
