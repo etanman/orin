@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Orin Player</title>
-<link rel="stylesheet" href="style.css?v=40" />
+<link rel="stylesheet" href="style.css?v=43" />
 </head>
 <body>
   <!-- 动态环境光背景 -->
@@ -31,6 +31,8 @@
         <button class="menu-item" id="miClear"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>清空列表</button>
         <div class="menu-sep"></div>
         <button class="menu-item" id="miSettings"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>设置</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" id="miAbout"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01"/><path d="M11 12h1v4h1"/></svg></span>关于</button>
       </div>
     </div>
     <div class="tb-controls">
@@ -294,6 +296,22 @@
     </div>
   </div>
 
+  <!-- 关于对话框（模态） -->
+  <div class="modal-mask" id="aboutMask">
+    <div class="modal about-modal">
+      <div class="modal-titlebar">
+        <span class="modal-title">关于</span>
+        <button class="modal-close" id="btnAboutClose" title="关闭">✕</button>
+      </div>
+      <div class="about-body">
+        <img class="about-logo" src="/orin-mini.png" alt="Orin" />
+        <div class="about-name">Orin 播放器</div>
+        <div class="about-version">版本 1.0.0</div>
+        <div class="about-desc">简洁、沉浸式的本地音乐播放器，支持 FLAC / APE / WAV / MP3 等格式解码，"唱机 / 唱片 / CD / 磁带"多种播放界面。</div>
+      </div>
+    </div>
+  </div>
+
   <!-- 详细信息对话框 -->
   <div class="modal-mask" id="propsMask">
     <div class="modal props-modal">
@@ -332,6 +350,8 @@
     <div class="ctx-item" id="ctxReveal">打开所在文件夹</div>
     <div class="ctx-item danger" id="ctxRemove">从列表中移除</div>
     <div class="ctx-item" id="ctxProps">详细信息</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" id="ctxExport">导出歌曲列表</div>
   </div>
 
   <!-- 右键菜单：歌词 -->

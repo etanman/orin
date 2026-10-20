@@ -1989,6 +1989,7 @@ document.getElementById("miSettings").addEventListener("click", () => { toggleMe
 document.addEventListener("click", (e) => {
   if (!document.getElementById("menuDropdown").contains(e.target)) toggleMenu(false);
 });
+document.getElementById("miAbout").addEventListener("click", () => { toggleMenu(false); openAbout(); });
 
 // ===== 歌曲列表右键菜单 =====
 ctxMenuEl = document.getElementById("ctxMenu");
@@ -2294,6 +2295,39 @@ function closeProps() { propsMask.classList.remove("open"); }
 ctxPropsBtn.addEventListener("click", openProps);
 document.getElementById("btnPropsClose").addEventListener("click", closeProps);
 propsMask.addEventListener("click", (e) => { if (e.target === propsMask) closeProps(); });
+
+// ===== 导出歌曲列表（右键菜单） =====
+document.getElementById("ctxExport").addEventListener("click", () => {
+  closeCtxMenu();
+  exportPlaylist();
+});
+function exportPlaylist() {
+  if (!tracks.length) { notify("列表为空，无可导出歌曲"); return; }
+  // 生成 M3U 播放列表：每首歌曲 #EXTINF（时长 + 标题/艺术家）+ 文件路径
+  let lines = ["#EXTM3U"];
+  for (const t of tracks) {
+    const title = t.title || t.path || "未命名";
+    const artist = t.artist || "未知艺术家";
+    lines.push("#EXTINF:" + Math.round(t.duration || 0) + "," + title + " - " + artist);
+    lines.push(t.path || "");
+  }
+  const content = lines.join("\n") + "\n";
+  try {
+    const blob = new Blob([content], { type: "audio/x-mpegurl" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "歌曲列表.m3u";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify("已导出 " + tracks.length + " 首歌曲（M3U）");
+  } catch (e) {
+    notify("导出失败");
+  }
+}
+
 document.addEventListener("click", (e) => {
   if (grpMenuEl && !grpMenuEl.contains(e.target)) closeGrpMenu();
   if (lyrMenuEl && !lyrMenuEl.contains(e.target)) closeLyrMenu();
@@ -2368,6 +2402,13 @@ function closeSettings() { settingsMask.classList.remove("open"); }
 
 document.getElementById("btnSettingsClose").addEventListener("click", closeSettings);
 settingsMask.addEventListener("mousedown", (e) => { if (e.target === settingsMask) closeSettings(); });
+
+// ===== 关于对话框 =====
+const aboutMask = document.getElementById("aboutMask");
+function openAbout() { aboutMask.classList.add("open"); }
+function closeAbout() { aboutMask.classList.remove("open"); }
+document.getElementById("btnAboutClose").addEventListener("click", closeAbout);
+aboutMask.addEventListener("mousedown", (e) => { if (e.target === aboutMask) closeAbout(); });
 
 // 布局：左侧宽度
 let currentLeftW = parseInt(localStorage.getItem("orin.leftW") || "40", 10);
