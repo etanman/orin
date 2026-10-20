@@ -47,11 +47,11 @@
         <div class="cover-vinyl"></div>
         <div class="np-formatinfo" id="npFormatInfo"></div>
         <div class="cover-hole">
-          <img id="coverImg" src="/orin.png" alt="封面" />
+          <img id="coverImg" src="/orin-b.jpg" alt="封面" />
         </div>
         <canvas id="waveCanvas" class="wave-canvas"></canvas>
       </div>
-      <div class="np-meta">
+      <div class="np-meta np-empty">
         <div class="np-title" id="npTitle">—</div>
         <div class="np-artist" id="npArtist">—</div>
         <div class="np-album" id="npAlbum">—</div>
@@ -168,6 +168,13 @@
         <!-- 布局设置 -->
         <div class="set-group">
           <div class="set-group-title">布局</div>
+          <div class="set-row">
+            <label class="set-label" for="setTheme">主题</label>
+            <select id="setTheme" class="fx-preset">
+              <option value="dark">深色</option>
+              <option value="light">浅色</option>
+            </select>
+          </div>
           <div class="set-row">
             <label class="set-label" for="setLeftWidth">左右栏比例</label>
             <input type="range" id="setLeftWidth" class="set-range" min="40" max="60" value="40" />

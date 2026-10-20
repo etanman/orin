@@ -104,6 +104,7 @@ func (s *AppService) SetAppSettings(in appSettings) {
 	cur.FxTone = in.FxTone
 	cur.FxEQMode = in.FxEQMode
 	cur.RememberPlay = in.RememberPlay
+	cur.Theme = in.Theme
 	_ = saveConfig(cur)
 }
 

@@ -114,6 +114,10 @@ function setCSSVar(name, rgb) {
 // on-accent 依据主题色亮度选择：亮色背景用深色文字、暗色背景用白色文字，
 // 从而让"完成"按钮、开关、滑块等以 accent 为背景的控件在任何封面主题下都清晰可读。
 function applyTheme(c1, c2) {
+  lastThemeRaw = [c1, c2]; // 保存原始封面色，切换深浅主题时按新模式重算
+  // 浅色模式：主题色压暗保证白底可见；近白色（无封面默认）直接换深灰
+  if (document.body.classList.contains("light")) { c1 = adjustForLight(c1); c2 = adjustForLight(c2); }
+  col1 = c1; col2 = c2; // 频谱画布同步使用调整后的颜色
   setCSSVar("--accent", c1);
   setCSSVar("--accent2", c2);
   setCSSVar("--glow", "rgba(" + c1 + ", .4)");
@@ -123,6 +127,33 @@ function applyTheme(c1, c2) {
   const lum = 0.299 * +p[0] + 0.587 * +p[1] + 0.114 * +p[2];
   setCSSVar("--on-accent", lum > 170 ? "20, 20, 26" : "250, 250, 250");
 }
+
+// ===== 界面主题（深色 / 浅色） =====
+let lastThemeRaw = null; // 最近一次封面取色原始值
+let uiTheme = localStorage.getItem("orin.theme") || "dark"; // dark|light
+// 浅色模式下的主题色变换：保持色相、整体压暗；过亮的颜色（含无封面的默认白）换成深灰
+function adjustForLight(c) {
+  const p = (c || "255,255,255").split(",").map((x) => parseInt(x, 10) || 0);
+  const lum = 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+  if (lum > 200) return "70, 70, 80";
+  return p.map((v) => Math.round(v * 0.68)).join(", ");
+}
+// 默认封面随主题区分：深色 orin-b.jpg / 浅色 orin-w.jpg
+let coverIsDefault = true; // 当前封面区是否正显示默认占位图（主题切换时只换占位图，不动歌曲封面）
+function defaultCover() { return uiTheme === "light" ? "/orin-w.jpg" : "/orin-b.jpg"; }
+function applyUIMode(theme) {
+  uiTheme = theme === "light" ? "light" : "dark";
+  document.body.classList.toggle("light", uiTheme === "light");
+  try { localStorage.setItem("orin.theme", uiTheme); } catch (_) {}
+  // 按新模式重算主题色（从原始封面色出发，避免二次压暗）
+  if (lastThemeRaw) applyTheme(lastThemeRaw[0], lastThemeRaw[1]);
+  // 当前显示的是默认占位封面时，随主题同步换图
+  if (coverIsDefault) {
+    const img = document.getElementById("coverImg");
+    if (img) img.src = defaultCover();
+  }
+}
+applyUIMode(uiTheme); // 立即应用，避免启动时先深后浅的闪烁
 
 // ===== 动态环境色：从封面提取主色调 =====
 // 确定性伪随机（同 seed 光斑位置固定，避免每次重排闪烁）
@@ -214,7 +245,7 @@ function extractColors(imgEl) {
 // ===== 封面加载 =====
 async function loadCover(track) {
   const img = document.getElementById("coverImg");
-  if (!track) { img.src = "/orin.png"; return; }
+  if (!track) { coverIsDefault = true; img.src = defaultCover(); return; }
   try {
     // 总是尝试取封面（内嵌或同目录 cover.jpg 均可），不再依赖 hasCover 标志，避免旧库漏显
     const dataUrl = await Call.ByID(MID.cover, track.path);
@@ -222,17 +253,21 @@ async function loadCover(track) {
       img.onload = () => {
         if (track === tracks[current]) extractColors(img);
       };
+      coverIsDefault = false;
       img.src = dataUrl;
       return;
     }
   } catch (e) { /* 无封面 */ }
-  // 无封面：用 Orin 默认封面占位
-  img.src = "/orin.png";
+  // 无封面：用 Orin 默认封面占位（随主题区分深浅图）
+  coverIsDefault = true;
+  img.src = defaultCover();
   extractColors(null);
 }
 
 // ===== 音波动画（基于真实音频频谱的跳动柱形） =====
 const waveCvs = document.getElementById("waveCanvas");
+// 未播放占位控制：empty 类让三行占位字符与面板同色（字符保留，布局不变）
+const npMetaEl = document.querySelector(".np-meta");
 const waveCtx = waveCvs.getContext("2d");
 let analyser = null;       // AnalyserNode（响应真实音频）
 let audioCtx = null;
@@ -302,6 +337,9 @@ function drawWaveBars(vals, W, H, bw, gap, c1, c2) {
   }
 }
 
+// 频谱白色墨迹：浅色主题下换深灰，保证白底可见
+function waveInk(a) { return document.body.classList.contains("light") ? "rgba(40,40,48," + a + ")" : "rgba(255,255,255," + a + ")"; }
+
 // 细柱 + 峰值点：底部锚定细柱，峰值帽跟随上升、缓慢回落（明显慢于柱体）；纯白色，不随封面主题
 function drawWavePeak(vals, W, H, bw, gap) {
   const bw2 = bw * 0.95;
@@ -318,13 +356,13 @@ function drawWavePeak(vals, W, H, bw, gap) {
     const x = i * (bw + gap) + (bw - bw2) / 2;
     const y = base - target;
     const grad = waveCtx.createLinearGradient(0, y, 0, base);
-    grad.addColorStop(0, "rgba(255,255,255,.95)");
-    grad.addColorStop(1, "rgba(255,255,255,.28)");
+    grad.addColorStop(0, waveInk(.95));
+    grad.addColorStop(1, waveInk(.28));
     waveCtx.fillStyle = grad;
     waveCtx.fillRect(x, y, bw2, target);
     // 峰值帽（细薄横条）
     const py = Math.max(2, base - wavePeaks[i] - 4);
-    waveCtx.fillStyle = "rgba(255,255,255,.95)";
+    waveCtx.fillStyle = waveInk(.95);
     waveCtx.fillRect(x, py, bw2, 2);
   }
 }
@@ -450,7 +488,8 @@ function playIndex(i) {
   document.getElementById("seek").value = 0;
   setSeekFill(0, 1);
   // 交由 Go 后端：libav 解码 + oto 直送声卡。cueOffset/cueEnd 由后端定位与限长。
-  Call.ByID(MID.play, t.path, t.cueOffset || 0, t.cueEnd || 0).then(err => {
+  // promise 在 resolve 时后端 Load 已完成，供恢复播放等场景 await 后再 seek
+  const p = Call.ByID(MID.play, t.path, t.cueOffset || 0, t.cueEnd || 0).then(err => {
     if (err) {
       document.body.classList.remove("playing");
       document.getElementById("npTitle").textContent = "无法播放 — " + (t.title || t.path);
@@ -460,28 +499,32 @@ function playIndex(i) {
   loadCover(t);
   loadLyricsFor(t);
   updatePlayingMarks(); // 只刷新正在播放/选中标记，不重建列表，避免闪烁
+  return p;
 }
 
-// 启动时恢复上次播放的曲目与进度（静音加载→定位→暂停→恢复音量，避免开机响一声）。
+// 启动时恢复上次播放的曲目与进度（静音加载→定位→恢复音量，避免开机响一声）。
+// 与"打开时自动播放"组合：自动播放开启时定位后继续播放，关闭时恢复为暂停态只保留曲目与进度。
+// 返回是否成功恢复（失败时调用方可回退到自动播放列表第一首）。
 async function restoreLastPlay() {
-  if (!rememberPlay || !Call) return;
+  if (!rememberPlay || !Call) return false;
   let st = null;
   try { st = await Call.ByID(MID.getLastPlay); } catch (_) {}
-  if (!st || !st.path) return;
+  if (!st || !st.path) return false;
   const idx = tracks.findIndex(t => t.path === st.path && (t.cueOffset || 0) === (st.cueOffset || 0));
-  if (idx < 0) return;
+  if (idx < 0) return false;
   const savedVol = currentVolume || 0.8;
   lastPlaySave = Date.now(); // 抑制恢复瞬间的节流落盘，避免用 pos=0 覆盖存档
   try {
     await Call.ByID(MID.setVolume, 0);
-    playIndex(idx); // 复用：列表选中/封面/歌词/引擎加载
-    await new Promise(r => setTimeout(r, 300)); // 等后端解码器就绪
-    if (st.pos > 0) await Call.ByID(MID.seek, st.pos);
-    await Call.ByID(MID.pause); // 恢复为暂停态，只保留曲目与进度
+    await playIndex(idx); // 复用：列表选中/封面/歌词/引擎加载；await 等后端 Load 真正完成
+    if (st.pos > 0) await Call.ByID(MID.seek, st.pos); // Load 完成后 seek 才不会被丢弃（冷启动可能超过 300ms）
+    if (!autoPlay) await Call.ByID(MID.pause); // 未开自动播放：恢复为暂停态；已开：定位后保持播放
     document.getElementById("curTime").textContent = fmtTime(st.pos);
     await Call.ByID(MID.setVolume, savedVol);
+    return true;
   } catch (_) {
     try { Call.ByID(MID.setVolume, savedVol); } catch (_) {}
+    return false;
   }
 }
 
@@ -579,6 +622,97 @@ FX_PRESETS.forEach((p, i) => {
   presetSel.appendChild(opt);
 });
 
+// ===== 自绘下拉框 =====
+// WebView2 原生 select 弹层带白边且无法通过 CSS 修改，故隐藏原生 select（保留作数据桥），
+// 用自绘按钮+列表替代；现有代码对 select 的 value 读写与 change 监听完全不受影响。
+function enhanceSelect(sel) {
+  if (!sel || sel.dataset.cdrop) return;
+  sel.dataset.cdrop = "1";
+  sel.classList.add("cdrop-native");
+
+  const wrap = document.createElement("div");
+  wrap.className = "cdrop" + (sel.classList.contains("set-select") ? " set-select" : "");
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "cdrop-btn";
+  const btnText = document.createElement("span");
+  btnText.className = "cdrop-text";
+  const arrow = document.createElement("span");
+  arrow.className = "cdrop-arrow";
+  btn.appendChild(btnText);
+  btn.appendChild(arrow);
+  const list = document.createElement("div");
+  list.className = "cdrop-list";
+  wrap.appendChild(btn);
+  wrap.appendChild(list);
+
+  function rebuild() {
+    list.innerHTML = "";
+    Array.from(sel.options).forEach((opt) => {
+      const item = document.createElement("div");
+      item.className = "cdrop-item";
+      item.textContent = opt.textContent;
+      item.dataset.value = opt.value;
+      item.addEventListener("click", (e) => {
+        e.stopPropagation();
+        sel.value = opt.value;
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        close();
+      });
+      list.appendChild(item);
+    });
+  }
+  function sync() {
+    const opt = sel.options[sel.selectedIndex];
+    btnText.textContent = opt ? opt.textContent : "";
+    Array.from(list.children).forEach((el) => {
+      el.classList.toggle("on", el.dataset.value === sel.value);
+    });
+  }
+  function open() {
+    rebuild();
+    sync();
+    // 下方空间不足时向上展开
+    const r = wrap.getBoundingClientRect();
+    list.classList.toggle("up", r.bottom + 250 > window.innerHeight && r.top > 260);
+    wrap.classList.add("open");
+  }
+  function close() { wrap.classList.remove("open"); }
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    wrap.classList.contains("open") ? close() : open();
+  });
+  btn.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  document.addEventListener("click", close);
+
+  // 选项动态重建（声卡列表等）后同步
+  new MutationObserver(() => { rebuild(); sync(); }).observe(sel, { childList: true });
+  // 程序性修改 value / selectedIndex 时同步显示
+  const valDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  const idxDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex");
+  Object.defineProperty(sel, "value", {
+    configurable: true,
+    get() { return valDesc.get.call(this); },
+    set(v) { valDesc.set.call(this, v); sync(); },
+  });
+  Object.defineProperty(sel, "selectedIndex", {
+    configurable: true,
+    get() { return idxDesc.get.call(this); },
+    set(v) { idxDesc.set.call(this, v); sync(); },
+  });
+
+  rebuild();
+  sync();
+}
+enhanceSelect(presetSel);
+enhanceSelect(document.getElementById("setWaveStyle"));
+enhanceSelect(document.getElementById("setAudioDevice"));
+enhanceSelect(document.getElementById("setTheme"));
+
 // 当前图形 EQ 增益（dB）
 let fxEQ = [0,0,0,0,0,0,0,0,0,0];
 // 旋钮（tone）状态：低/中/高(dB) + 速度 + 变调(半音)
@@ -609,6 +743,7 @@ function saveAllSettings() {
     fxTone: { bass: TONE.bass, mid: TONE.mid, treble: TONE.treble, speed: TONE.speed, pitch: TONE.pitch },
     fxEqMode: eqModeToggle.checked,
     rememberPlay: !!rememberPlay,
+    theme: uiTheme,
   };
   if (Call) {
     Call.ByID(MID.setSettings, payload).catch(() => {});
@@ -950,6 +1085,7 @@ function fmtTrackInfo(t) {
 function renderNowPlaying() {
   const t = tracks[current];
   if (!t) return;
+  npMetaEl.classList.remove("np-empty");
   document.getElementById("npTitle").textContent = t.title || t.pathName || t.path;
   document.getElementById("npArtist").textContent = t.artist || "未知艺术家";
   document.getElementById("npAlbum").textContent = t.album ? (t.album + (t.year ? " · " + t.year : "")) : "";
@@ -1489,6 +1625,7 @@ async function init() {
         if (cfg.waveStyle) waveStyle = cfg.waveStyle;
         if (typeof cfg.autoPlay === "boolean" && cfg.autoPlay !== false) autoPlay = cfg.autoPlay;
         if (typeof cfg.rememberPlay === "boolean") rememberPlay = cfg.rememberPlay;
+        if (cfg.theme === "light" || cfg.theme === "dark") applyUIMode(cfg.theme);
         if (cfg.leftWidth > 0 && cfg.leftWidth !== 40) {
           currentLeftW = cfg.leftWidth;
         }
@@ -1545,8 +1682,10 @@ async function init() {
     // 恢复上次保存的播放列表
     await loadSaved();
 
-    // 恢复上次播放的曲目与进度（仅"记住上次播放状态"开启时）
-    await restoreLastPlay();
+    // 恢复上次播放的曲目与进度（仅"记住上次播放状态"开启时）；
+    // 恢复失败且开了自动播放时，回退播放列表第一首
+    const restored = await restoreLastPlay();
+    if (!restored && autoPlay && current < 0 && tracks.length) playIndex(0);
 
     // 初始化音频频谱分析
     initAudioAnalyser();
@@ -1600,7 +1739,8 @@ async function loadSaved() {
       tracks = saved;
       collapsedGroups.clear();
       renderQueue();
-      if (current < 0 && tracks.length && autoPlay) playIndex(0);
+      // 记住播放状态开启时由 restoreLastPlay 决定是否自动播放，这里不抢先播第一首
+      if (current < 0 && tracks.length && autoPlay && !rememberPlay) playIndex(0);
     }
   } catch (e) { /* no saved library yet */ }
 }
@@ -1633,6 +1773,7 @@ function clearList() {
   playing = false;
   renderQueue();
   persistTracks();
+  npMetaEl.classList.add("np-empty");
   document.getElementById("npTitle").textContent = "—";
   document.getElementById("npArtist").textContent = "—";
   document.getElementById("npAlbum").textContent = "—";
@@ -1715,6 +1856,7 @@ function removeGroup() {
     // 移除的是正在播放的分组 → 停止播放并复位显示
     current = -1; selected = -1;
     Call.ByID(MID.stop); playing = false;
+    npMetaEl.classList.add("np-empty");
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
     document.getElementById("npAlbum").textContent = "—";
@@ -1834,6 +1976,7 @@ function removeTrack() {
     // 移除的是正在播放的曲目 → 停止播放并复位显示
     current = -1; selected = -1;
     Call.ByID(MID.stop); playing = false;
+    npMetaEl.classList.add("np-empty");
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
     document.getElementById("npAlbum").textContent = "—";
@@ -1866,6 +2009,7 @@ function removeTracks(list) {
   if (removedCurrent) {
     current = -1; selected = -1;
     Call.ByID(MID.stop); playing = false;
+    npMetaEl.classList.add("np-empty");
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
     document.getElementById("npAlbum").textContent = "—";
@@ -1993,6 +2137,7 @@ function openSettings() {
   document.getElementById("setAutoPlay").checked = !!autoPlay;
   document.getElementById("setRememberPlay").checked = !!rememberPlay;
   document.getElementById("setWaveStyle").value = waveStyle;
+  document.getElementById("setTheme").value = uiTheme;
   Call.ByID(MID.getCloseToTray).then((on) => {
     document.getElementById("setCloseToTray").checked = !!on;
   });
@@ -2120,6 +2265,11 @@ document.getElementById("setCloseToTray").addEventListener("change", function ()
 // 频谱样式切换（即时生效，持久化）
 document.getElementById("setWaveStyle").addEventListener("change", function () {
   waveStyle = this.value;
+  saveAllSettings();
+});
+// 主题切换（深色/浅色，即时生效，持久化）
+document.getElementById("setTheme").addEventListener("change", function () {
+  applyUIMode(this.value);
   saveAllSettings();
 });
 

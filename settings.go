@@ -39,6 +39,7 @@ type appSettings struct {
 	FxTone        toneSet    `json:"fxTone"`
 	FxEQMode      bool       `json:"fxEqMode"`
 	RememberPlay  bool       `json:"rememberPlay"`
+	Theme         string     `json:"theme"` // 界面主题：dark|light
 	LastPlay      *playState `json:"lastPlay,omitempty"`
 	AudioDeviceID string     `json:"audioDeviceId"` // 用户选定的声卡输出设备 ID，空串表示跟随系统默认
 }
