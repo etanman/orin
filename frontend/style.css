@@ -186,14 +186,33 @@ body.playing .cover-hole { animation-duration: 0s; }
 body.dynamic-cover .cover-vinyl {
   opacity: 1; transform: scale(1);
   transition: none;
+  width: 82%;   /* 缩小黑胶，给唱臂基座留出右侧空间 */
 }
 body.dynamic-cover .cover-hole {
-  width: 56%; border-radius: 50%;
+  width: 46%; border-radius: 50%;
   overflow: hidden;
   box-shadow: 0 4px 16px rgba(0,0,0,.5), 0 0 24px var(--disc-glow, var(--glow)), 0 0 0 2px rgba(0,0,0,.9);
 }
+/* 中心挖孔：只遮封面图片本身，不影响容器的 box-shadow（光晕/投影/边框） */
+body.dynamic-cover #coverImg {
+  -webkit-mask-image: radial-gradient(circle at center, transparent 5px, black 6px);
+          mask-image: radial-gradient(circle at center, transparent 5px, black 6px);
+}
 /* 动态模式格式信息：放在 cover-wrap 外部顶部，与静态模式同一位置 */
 body.dynamic-cover .np-formatinfo { top: -24px; }
+
+/* ===== 唱针：仅动态模式显示 ===== */
+.tonearm { display: none; }
+body.dynamic-cover .tonearm {
+  display: block;
+  position: absolute; z-index: 10;
+  inset: 0;        /* 100% 覆盖 cover-wrap，SVG 坐标 = wrap 百分比 */
+  pointer-events: none;
+}
+/* 默认抬起：唱臂绕支点向上抬起 -45°，唱臂完全离开黑胶盘区域 */
+body.dynamic-cover .tonearm-body { transform: rotate(-45deg); transition: transform .8s cubic-bezier(.4,0,.2,1); }
+/* 播放时落针：0°，唱头落在封面外围的黑胶盘上 */
+body.dynamic-cover.playing .tonearm-body { transform: rotate(0deg); }
 
 /* 黑胶唱片上方的格式信息条 */
 .np-formatinfo {
