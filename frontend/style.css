@@ -211,8 +211,8 @@ body.dynamic-cover .tonearm {
 }
 /* 默认抬起：唱臂绕支点向上抬起 -45°，唱臂完全离开黑胶盘区域 */
 body.dynamic-cover .tonearm-body { transform: rotate(-45deg); transition: transform .8s cubic-bezier(.4,0,.2,1); }
-/* 播放时落针：0°，唱头落在封面外围的黑胶盘上 */
-body.dynamic-cover.playing .tonearm-body { transform: rotate(0deg); }
+/* 播放时落针：摆幅为原来的 1/4（-45° / 4 ≈ -11°） */
+body.dynamic-cover.playing .tonearm-body { transform: rotate(-11deg); }
 
 /* 黑胶唱片上方的格式信息条 */
 .np-formatinfo {
