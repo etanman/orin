@@ -727,6 +727,22 @@ function stepVolume(d) {
 document.getElementById("volMinus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(-5); });
 document.getElementById("volPlus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(5); });
 
+// ===== 封面双击：列表滚动定位到正在播放的歌曲（未播放/停止时无效） =====
+function locatePlayingTrack() {
+  if (current < 0 || !tracks[current]) return;
+  const grpKey = (tracks[current].album || "").trim();
+  if (grpKey && collapsedGroups.has(grpKey)) { // 所在分组收起时先展开再定位
+    collapsedGroups.delete(grpKey);
+    renderQueue();
+  }
+  const row = queueEl.querySelector('.track[data-idx="' + current + '"]');
+  if (!row) return; // 过滤视图下找不到该行
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+  row.classList.add("locate-flash");
+  setTimeout(() => row.classList.remove("locate-flash"), 1600);
+}
+document.getElementById("coverWrap").addEventListener("dblclick", locatePlayingTrack);
+
 // ===== 音效调节（均衡器 + 播放速度）=====
 // ===== 音效面板：10 段图形 EQ（推子）+ 高频/中频/低频/速度 旋钮 =====
 // EQ 频段（Hz）

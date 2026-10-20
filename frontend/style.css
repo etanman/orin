@@ -992,6 +992,12 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
   background: linear-gradient(180deg, rgba(255, 255, 255, .06) 0, rgba(255, 255, 255, .06) 1.5px, #212129 1.5px, #191920 100%);
   clip-path: polygon(9.4% 0, 90.6% 0, 100% 100%, 0 100%);
 }
+/* 封面双击定位：正在播放行短暂高亮提示后渐隐 */
+.track.locate-flash { animation: locateFlash 1.6s ease; }
+@keyframes locateFlash {
+  0% { background: var(--line-accent, rgba(61, 107, 110, .3)); }
+  100% { background: transparent; }
+}
 /* 悬停反馈由白透明改为黑透明，浅色底上才看得见 */
 body.light .tb-btn:hover, body.light .menu-item:hover, body.light .cdrop-item:hover,
 body.light .ctx-item:hover, body.light .fx-close:hover, body.light .fx-reset:hover,
