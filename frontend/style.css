@@ -216,13 +216,27 @@ body.cd-cover .np-formatinfo { top: auto; bottom: 5%; }
    cover-wrap 保持 1:1（波形/格式信息位置与静态/动态完全一致），
    盒子保持原尺寸，仅里面的封面内容缩小（右侧留卡钉带、上下内缩）。
    纯静态，不旋转。 */
-body.cd-cover .cover-vinyl { display: none; }
+/* CD 模式：黑胶盘元素改造为盒子内部的黑灰垫底层（防透出主题背景色形成白色边带）。
+   垫底独立成层（z2 < 盒子 z4），盒子 ::before 保持原版结构——
+   书脊直角条纹直接压在圆角边框上，不与垫底合并（合并会让书脊暗条纹与垫底
+   同色融合、直角轮廓消失，看起来书脊也被圆角裁剪） */
+body.cd-cover .cover-vinyl {
+  display: block;
+  left: 12%; right: 12%; top: 18%; bottom: 18%;
+  width: auto; height: auto; aspect-ratio: unset;
+  border-radius: 5px;
+  background: #1c1c22;
+  box-shadow: none;
+  opacity: 1; transform: none;
+  transition: none; animation: none;
+}
 body.cd-cover .tonearm { display: none; }
 body.cd-cover .cover-wrap {
   /* 1:1 不变，与静态/动态保持一致——波形/格式信息直接复用默认位置 */
 }
 body.cd-cover .cover-wrap::before {
-  /* CD 盒整体外框（保持原尺寸：宽 76% × 高 64%，居中） */
+  /* CD 盒整体外框（保持原尺寸：宽 76% × 高 64%，居中）。
+     盒子内部垫底已拆分到 .cover-vinyl（z2），此处保持原版单层书脊结构 */
   content: "";
   position: absolute; z-index: 4;
   left: 12%; right: 12%; top: 18%; bottom: 18%;
@@ -232,20 +246,13 @@ body.cd-cover .cover-wrap::before {
     0 0 0 1px rgba(255,255,255,.06) inset,
     0 10px 24px rgba(0,0,0,.45),
     0 0 40px var(--disc-glow, var(--glow));
-  /* 书脊竖纹：密度降低（1.4px 亮条 + 2.8px 间距，更稀疏）。
-     第二层整面垫黑灰：盒子内除书脊外原为透明，会透出主题背景色
-     （浅色主题下呈白色边带），垫黑灰后缝隙为深色 */
-  background:
-    repeating-linear-gradient(
+  /* 书脊竖纹：密度降低（1.4px 亮条 + 2.8px 间距，更稀疏） */
+  background: repeating-linear-gradient(
       90deg,
       #1a1a26 0px, #1a1a26 1.4px,
       #32323e 1.4px, #32323e 2.8px
-    ),
-    linear-gradient(#1c1c22, #1c1c22);
-  background-size: 12% 100%, 100% 100%;
-  /* 书脊层保持从边框内侧开始；垫底层延伸到边框下方（默认 padding-box 会让边框
-     半透明色直接叠在页面背景上：浅色主题下白边框叠米白=白圈、圆角弧被浅环模糊） */
-  background-origin: padding-box, border-box;
+    );
+  background-size: 12% 100%;
   background-repeat: no-repeat;
   pointer-events: none;
 }
@@ -302,7 +309,7 @@ body.dynamic-cover .tonearm {
   position: absolute; z-index: 10;
   inset: 0;        /* 100% 覆盖 cover-wrap，SVG 坐标 = wrap 百分比 */
   pointer-events: none;
-  color: var(--glow);  /* 唱头针尖小亮点取封面色 */
+  color: var(--disc-glow, var(--glow));  /* 唱头针尖小亮点取封面原始色：--glow 在浅色主题下被压暗（×0.68 或换深灰）会连带亮点变暗，--disc-glow 始终是压暗前的原始封面色 */
 }
 /* 默认抬起：唱臂绕支点向上抬起 -48°，唱臂完全离开黑胶盘区域 */
 body.dynamic-cover .tonearm-body { transform: rotate(-48deg); transition: transform .8s cubic-bezier(.4,0,.2,1); }
