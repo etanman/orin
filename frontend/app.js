@@ -115,6 +115,9 @@ function setCSSVar(name, rgb) {
 // 从而让"完成"按钮、开关、滑块等以 accent 为背景的控件在任何封面主题下都清晰可读。
 function applyTheme(c1, c2) {
   lastThemeRaw = [c1, c2]; // 保存原始封面色，切换深浅主题时按新模式重算
+  // 黑胶唱盘/封面光晕专用色：始终用压暗前的原始封面色，保证浅色主题下依然能"照亮"黑色唱盘；
+  // 浅色主题透明度提高到 .55（白底上 .4 偏弱），深色保持 .4
+  setCSSVar("--disc-glow", "rgba(" + c1 + ", " + (document.body.classList.contains("light") ? ".55" : ".4") + ")");
   // 浅色模式：主题色压暗保证白底可见；近白色（无封面默认）直接换深灰
   if (document.body.classList.contains("light")) { c1 = adjustForLight(c1); c2 = adjustForLight(c2); }
   col1 = c1; col2 = c2; // 频谱画布同步使用调整后的颜色
