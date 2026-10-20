@@ -2001,6 +2001,7 @@ ctxSetPlayingBtn = document.getElementById("ctxSetPlaying");
 
 function openCtxMenu(e, idx) {
   ctxTarget = idx;
+  closeGrpMenu(); closeLyrMenu();
   ctxMenuEl.classList.remove("hidden");
   const mw = ctxMenuEl.offsetWidth, mh = ctxMenuEl.offsetHeight;
   let x = e.clientX, y = e.clientY;
@@ -2069,6 +2070,7 @@ const lyricsPanel = document.getElementById("panel-lyrics");
 
 function openLyrMenu(e) {
   if (lyrics.length === 0) return;
+  closeGrpMenu(); closeCtxMenu();
   lyrMenuEl.classList.remove("hidden");
   const mw = lyrMenuEl.offsetWidth, mh = lyrMenuEl.offsetHeight;
   let x = e.clientX, y = e.clientY;

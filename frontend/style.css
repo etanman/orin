@@ -1023,7 +1023,7 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
 }
 /* 底段大梯形：上窄下宽（两侧外斜），位于标签下方中央 */
 .cas-trapezoid {
-  position: absolute; left: 18%; right: 18%; top: 62.5%; height: 14.5%;
+  position: absolute; left: 18%; right: 18%; top: 62.5%; height: calc(17.5% - 1px);
   background: linear-gradient(180deg, rgba(255, 255, 255, .06) 0, rgba(255, 255, 255, .06) 1.5px, #212129 1.5px, #191920 100%);
   clip-path: polygon(9.4% 0, 90.6% 0, 100% 100%, 0 100%);
 }
