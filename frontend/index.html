@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Orin Player</title>
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <!-- 动态环境光背景 -->
@@ -184,17 +184,28 @@
           <div class="set-group-title">布局</div>
           <div class="set-row">
             <label class="set-label" for="setTheme">主题</label>
-            <select id="setTheme" class="fx-preset">
+            <select id="setTheme" class="fx-preset set-select">
               <option value="dark">深色</option>
               <option value="light">浅色</option>
             </select>
           </div>
           <div class="set-row">
-            <label class="set-label" for="setCoverStyle">唱片封面</label>
+            <label class="set-label" for="setCoverStyle">封面风格</label>
             <select id="setCoverStyle" class="fx-preset set-select">
               <option value="static">唱片</option>
               <option value="dynamic">唱机</option>
               <option value="cd">CD</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <label class="set-label" for="setWaveStyle">频谱样式</label>
+            <select id="setWaveStyle" class="fx-preset set-select">
+              <option value="wave">琉璃光柱</option>
+              <option value="peak">流星坠雨</option>
+              <option value="line">涟漪波痕</option>
+              <option value="dots">繁星律动</option>
+              <option value="blocks">霓虹音阶</option>
+              <option value="led">炫彩灯条</option>
             </select>
           </div>
           <div class="set-row">
@@ -226,17 +237,6 @@
             <div class="set-toggle-wrap">
               <label class="fx-eqswitch"><input type="checkbox" id="setCloseToTray" /><span class="fx-eqswitch-track"><span class="fx-eqswitch-thumb"></span></span></label>
             </div>
-          </div>
-          <div class="set-row">
-            <label class="set-label" for="setWaveStyle">频谱样式</label>
-            <select id="setWaveStyle" class="fx-preset set-select">
-              <option value="wave">琉璃光柱</option>
-              <option value="peak">流星坠雨</option>
-              <option value="line">涟漪波痕</option>
-              <option value="dots">繁星律动</option>
-              <option value="blocks">霓虹音阶</option>
-              <option value="led">炫彩灯条</option>
-            </select>
           </div>
         </div>
         <!-- 声卡 / 声音设置 -->
@@ -344,6 +344,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

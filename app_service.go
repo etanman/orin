@@ -93,6 +93,9 @@ func (s *AppService) GetAppSettings() appSettings {
 	return loadConfig()
 }
 
+// Log 供前端 JS 埋点，把执行进度写入 orin-crash.log，用于定位"界面假死"卡点。
+func (s *AppService) Log(msg string) { appendLog("JS: %s", msg) }
+
 // SetAppSettings 接收前端传入的设置并持久化。
 // 只覆盖前端管理的字段；WindowSize/CloseToTray/LastPlay 由各自接口单独维护，避免被覆盖。
 func (s *AppService) SetAppSettings(in appSettings) {

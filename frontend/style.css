@@ -200,6 +200,12 @@ body.dynamic-cover #coverImg {
 }
 /* 动态模式格式信息：放在 cover-wrap 外部顶部，与静态模式同一位置 */
 body.dynamic-cover .np-formatinfo { top: -24px; }
+/* 唱机模式：旋转完全交给 JS rAF 控制（可精确停在暂停角度/停止复位）。
+   必须禁用 CSS spin，否则 CSS 动画 transform（优先级高于内联 style.transform）与
+   JS 每帧写入的内联 transform 相互覆盖，持续触发强制重排/重绘风暴，
+   并发/重启后（rememberPlay 恢复播放 + 唱机模式）会让渲染主线程冻结假死。 */
+body.dynamic-cover.playing .cover-vinyl,
+body.dynamic-cover.playing .cover-hole { animation: none; }
 /* CD 模式格式信息：放到唱片封面（盒子）下方（盒子底边在 81.2%，其下还有空间；波形在 wrap 外底部，不冲突） */
 body.cd-cover .np-formatinfo { top: auto; bottom: 5%; }
 

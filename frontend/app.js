@@ -79,9 +79,20 @@ const MID = {
   getAudioDevices: fnv32a("main.AppService.GetAudioDevices"),
   getAudioDevice: fnv32a("main.AppService.GetAudioDevice"),
   setAudioDevice: fnv32a("main.AppService.SetAudioDevice"),
+  log: fnv32a("main.AppService.Log"),
 };
 
 // ===== 工具函数 =====
+// jsLog：静默上报前端异常到 orin-crash.log（经 Go AppService.Log），便于日后定位闪退/假死。
+// 不写 localStorage、不改界面；仅排障用，出错不影响主流程。
+function jsLog(msg) {
+  try {
+    if (typeof Call !== "undefined" && Call && MID.log) Call.ByID(MID.log, "[JS] " + msg).catch(() => {});
+  } catch (_) {}
+}
+// 全局未捕获错误/异常也写入日志，便于定位假死前的最后异常。
+window.addEventListener("error", (e) => jsLog("uncaught: " + (e && e.message) + " @ " + (e && e.filename || "") + ":" + (e && e.lineno || "")));
+window.addEventListener("unhandledrejection", (e) => jsLog("unhandledrejection: " + (e && e.reason && e.reason.message ? e.reason.message : String(e && e.reason))));
 function fmtTime(s) {
   s = Math.round(s || 0);
   const m = Math.floor(s / 60), sec = s % 60;
@@ -160,6 +171,12 @@ applyUIMode(uiTheme); // 立即应用，避免启动时先深后浅的闪烁
 
 // ===== 唱片封面样式（唱片 / 唱机 / CD） =====
 let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|dynamic|cd
+// dyn 的 DOM 引用与状态必须声明在 applyCoverStyle 首次调用之前：
+// 启动时若保存的是"唱机"，applyCoverStyle 会立即触发 dynReset()，
+// 若这些声明在其后，会 TDZ 崩溃（Cannot access before initialization），整个前端随之假死。
+const dynVinyl = document.querySelector(".cover-vinyl");
+const dynHole = document.querySelector(".cover-hole");
+let dynAngle = 0, dynPrev = 0, dynRaf = 0;
 function applyCoverStyle(mode) {
   const prev = coverStyle;
   if (mode !== "dynamic" && mode !== "cd") mode = "static";
@@ -231,9 +248,7 @@ for (const [id] of adjDefs) {
 // ===== 动态唱片封面旋转控制 =====
 // 动态模式下播放时黑胶+圆形封面缓慢匀速旋转；暂停时停在当前角度（transform 保留）；
 // 按停止时才归零并清除变换（恢复原始状态）。
-const dynVinyl = document.querySelector(".cover-vinyl");
-const dynHole = document.querySelector(".cover-hole");
-let dynAngle = 0, dynPrev = 0, dynRaf = 0;
+// （dynVinyl/dynHole/dynRaf 声明已前移到 applyCoverStyle 之前，见"唱片封面样式"节）
 function dynSet(angle) {
   if (dynVinyl) dynVinyl.style.transform = "scale(1) rotate(" + angle + "deg)";
   if (dynHole) dynHole.style.transform = "rotate(" + angle + "deg)";
@@ -731,6 +746,9 @@ FX_PRESETS.forEach((p, i) => {
 // ===== 自绘下拉框 =====
 // WebView2 原生 select 弹层带白边且无法通过 CSS 修改，故隐藏原生 select（保留作数据桥），
 // 用自绘按钮+列表替代；现有代码对 select 的 value 读写与 change 监听完全不受影响。
+// 所有自绘下拉框注册表：打开任意一个时自动收起其它（按钮点击 stopPropagation 会拦截
+// document 级关闭监听，故必须在 open 时显式互斥）
+const cdropAll = [];
 function enhanceSelect(sel) {
   if (!sel || sel.dataset.cdrop) return;
   sel.dataset.cdrop = "1";
@@ -779,6 +797,7 @@ function enhanceSelect(sel) {
     });
   }
   function open() {
+    cdropAll.forEach((d) => { if (d.wrap !== wrap) d.close(); }); // 互斥：先收起其它下拉
     rebuild();
     sync();
     // 下方空间不足时向上展开
@@ -788,6 +807,7 @@ function enhanceSelect(sel) {
   }
   function close() { wrap.classList.remove("open"); }
 
+  cdropAll.push({ wrap, close });
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
     wrap.classList.contains("open") ? close() : open();
@@ -1812,6 +1832,7 @@ async function init() {
     // 启动时若正在播放，自动载入歌词
     if (current >= 0 && tracks[current]) loadLyricsFor(tracks[current]);
   } catch (e) {
+    jsLog("init failed: " + (e && e.message ? e.message : String(e))); // 静默落盘，便于日后定位启动期故障
     console.error("init failed", e);
   }
 }
