@@ -19,3 +19,10 @@ sample.mp3
 orin-crash.log
 *.tmp
 .DS_Store
+
+# 分发/备份产物（不入库）
+lame.exe
+orin - 副本.exe
+orin-player.exe
+orin.zip
+orin1.png
