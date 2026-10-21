@@ -850,6 +850,11 @@ body.light .cover-adj { background: rgba(255,255,255,.9); border-color: rgba(0,0
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .toast.show { opacity: 1; }
+/* 浅色主题：白底深字，避免深底配深字看不清 */
+body.light .toast {
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 10px 30px rgba(0,0,0,.18);
+}
 
 /* ===== 详细信息对话框 ===== */
 .props-modal { width: min(620px, 94vw); }

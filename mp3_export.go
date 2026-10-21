@@ -1,0 +1,168 @@
+package main
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"unsafe"
+
+	"orin-player/libav"
+)
+
+// coverBytesFor 提取音频文件的封面图原始字节（嵌入封面优先，其次目录封面），
+// 复用 extractCover 的查找规则，把返回的 base64 data-url 解码回原始图片字节。
+func coverBytesFor(path string) []byte {
+	dataURL, ok := extractCover(path)
+	if !ok || dataURL == "" {
+		return nil
+	}
+	i := strings.Index(dataURL, ";base64,")
+	if i < 0 {
+		return nil
+	}
+	b, err := base64.StdEncoding.DecodeString(dataURL[i+8:])
+	if err != nil || len(b) == 0 {
+		return nil
+	}
+	return b
+}
+
+// pcmBlock 是每次从解码器读取/送入编码器的 PCM 块大小（字节）。
+// 44.1kHz/s16/立体声 = 176400 B/s；取 ~0.5s 一块，内存恒定且编码效率高。
+const pcmBlock = 88200
+
+// ExportTrackToMP3 将一条轨道（可为 CUE 子轨）转码为 MP3 写入 dest。
+// 复用 libav.Decoder（已输出 44.1kHz/s16/立体声交错 PCM），与 LAME 输入
+// 格式精确匹配，链路无任何二次重采样。
+func ExportTrackToMP3(t Track, dest string) error {
+	if !lameAvailable() {
+		appendLog("mp3: lame unavailable: %v", lameErr)
+		return lameErrUnavailable
+	}
+	if !libav.Enabled() {
+		return errors.New("音频解码器不可用")
+	}
+	if t.Path == "" || dest == "" {
+		return errors.New("源文件或目标路径为空")
+	}
+	appendLog("mp3: opening %s", t.Path)
+	dec, err := libav.Open(t.Path)
+	if err != nil {
+		return fmt.Errorf("打开源文件失败: %w", err)
+	}
+	defer dec.Close()
+
+	// CUE 子轨：seek 到分段起点，并限定读取总长
+	total := -1 // -1 = 读到文件末尾
+	if t.CueOffset > 0 {
+		if err := dec.Seek(float64(t.CueOffset)); err != nil {
+			return fmt.Errorf("定位 CUE 分段失败: %w", err)
+		}
+		if t.CueEnd > t.CueOffset {
+			sec := t.CueEnd - t.CueOffset
+			total = int(sec) * 44100 * 4 // 秒 → 字节
+		}
+	} else if t.CueEnd > 0 {
+		total = int(t.CueEnd) * 44100 * 4
+	}
+
+	// 组装 ID3v2.3 标签（标题/艺术家/专辑/年份/音轨/流派/封面）。
+	// 不交给 LAME 写（其 char* 接口按 Latin-1 处理中文会乱码、UTF-16 接口不稳定），
+	// 改为编码完成后用自写的 ID3v2.3 写入器插到文件头，保证中文/封面正确。
+	year := ""
+	if t.Year > 0 {
+		year = strconv.Itoa(t.Year)
+	}
+	trackNo := ""
+	if t.TrackNo > 0 {
+		trackNo = strconv.Itoa(t.TrackNo)
+		if t.TrackTotal > 0 {
+			trackNo += "/" + strconv.Itoa(t.TrackTotal)
+		}
+	}
+	artist := t.Artist
+	if artist == "" {
+		artist = t.AlbumArtist
+	}
+	tags := &id3v2Tags{
+		Title: t.Title, Artist: artist, Album: t.Album,
+		Year: year, Track: trackNo, Genre: t.Genre,
+		Cover: coverBytesFor(t.Path),
+	}
+
+	enc, err := NewLameEncoder(320, nil) // CBR 320kbps，MP3 最高码率
+	if err != nil {
+		appendLog("mp3: lame init failed: %v", err)
+		return err
+	}
+	defer enc.Close()
+	appendLog("mp3: lame ready, encoding...")
+
+	out, err := os.Create(dest)
+	if err != nil {
+		return fmt.Errorf("创建目标文件失败: %w", err)
+	}
+	// 失败时删除半成品，避免留下损坏的 mp3
+	ok := false
+	defer func() {
+		out.Close()
+		if !ok {
+			os.Remove(dest)
+		}
+	}()
+
+	buf := make([]byte, pcmBlock)
+	read := 0
+	for total < 0 || read < total {
+		want := pcmBlock
+		if total >= 0 && total-read < want {
+			want = total - read
+		}
+		n, rerr := dec.ReadInto(unsafe.Pointer(&buf[0]), want)
+		if n > 0 {
+			// n 可能不是 4 的整数倍（CUE 边界处），截断到完整立体声帧
+			n -= n % 4
+			if n > 0 {
+				frames, err := enc.Encode(buf[:n])
+				if err != nil {
+					return err
+				}
+				if len(frames) > 0 {
+					if _, err := out.Write(frames); err != nil {
+						return fmt.Errorf("写入失败: %w", err)
+					}
+				}
+			}
+			read += n
+		}
+		if rerr != nil {
+			break // EOF 或读取结束
+		}
+	}
+
+	tail, err := enc.Flush()
+	if err != nil {
+		return err
+	}
+	if len(tail) > 0 {
+		if _, err := out.Write(tail); err != nil {
+			return fmt.Errorf("写入失败: %w", err)
+		}
+	}
+	if err := out.Sync(); err != nil {
+		return fmt.Errorf("写入失败: %w", err)
+	}
+	// 关闭文件后再写 ID3 头（需要整体重读重写）
+	if err := out.Close(); err != nil {
+		return fmt.Errorf("写入失败: %w", err)
+	}
+	if err := writeID3v2ToFile(dest, tags); err != nil {
+		appendLog("mp3: write ID3 failed: %v", err)
+		return fmt.Errorf("写入 ID3 标签失败: %w", err)
+	}
+	ok = true
+	return nil
+}

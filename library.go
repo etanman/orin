@@ -264,6 +264,44 @@ func (s *LibraryService) LoadLibrary() ([]Track, error) {
 	return kept, nil
 }
 
+// PickMP3SavePath 只弹系统"另存为"对话框确定目标路径（默认"标题 - 艺术家.mp3"），
+// 不做转码。用户取消返回空路径。前端拿到路径后提示"正在导出"，再调 ExportMP3To。
+func (s *LibraryService) PickMP3SavePath(t Track) (string, error) {
+	defName := t.Title
+	artist := t.Artist
+	if artist == "" {
+		artist = t.AlbumArtist
+	}
+	if defName != "" && artist != "" {
+		defName = defName + " - " + artist
+	}
+	if defName == "" {
+		defName = filepath.Base(t.Path)
+		defName = strings.TrimSuffix(defName, filepath.Ext(defName))
+	}
+	dest, err := saveMP3Dialog(defName)
+	appendLog("PickMP3SavePath: dest=%q err=%v", dest, err)
+	if err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
+// ExportMP3To 将一条轨道转码为 MP3 写入指定路径（前端已通过 PickMP3SavePath 选定）。
+// 成功时返回写入路径，失败返回错误。
+func (s *LibraryService) ExportMP3To(t Track, dest string) (string, error) {
+	appendLog("ExportMP3To enter: path=%q dest=%q", t.Path, dest)
+	if dest == "" {
+		return "", nil
+	}
+	if err := ExportTrackToMP3(t, dest); err != nil {
+		appendLog("ExportMP3To encode error: %v", err)
+		return "", err
+	}
+	appendLog("ExportMP3To done: %s", dest)
+	return dest, nil
+}
+
 // refreshDurations 对库中信息缺失的记录（时长/采样率/声道/码率/位深）重新探测并更新；
 // 返回是否有任何修改。仅处理仍缺失的字段，一次即可自愈。
 func refreshDurations(tracks []Track) bool {

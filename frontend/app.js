@@ -54,6 +54,8 @@ const MID = {
   fileInfo: fnv32a("main.LibraryService.GetFileInfo"),
   saveLib: fnv32a("main.LibraryService.SaveLibrary"),
   loadLib: fnv32a("main.LibraryService.LoadLibrary"),
+  pickMP3Path: fnv32a("main.LibraryService.PickMP3SavePath"),
+  exportMP3To: fnv32a("main.LibraryService.ExportMP3To"),
   lyrics: fnv32a("main.LyricsService.GetLyrics"),
   saveLyrics: fnv32a("main.LyricsService.SaveLyricsToLibrary"),
   // 播放引擎（Go 后端 oto 直送声卡）
@@ -2327,6 +2329,28 @@ function exportPlaylist() {
     notify("已导出 " + tracks.length + " 首歌曲（M3U）");
   } catch (e) {
     notify("导出失败");
+  }
+}
+
+// ===== 导出 MP3 =====
+document.getElementById("ctxExportMP3").addEventListener("click", () => {
+  const i = ctxTarget;
+  closeCtxMenu();
+  if (i < 0 || i >= tracks.length) return;
+  exportTrackMP3(tracks[i]);
+});
+async function exportTrackMP3(t) {
+  if (!t || !t.path) return;
+  try {
+    // 1) 先弹"另存为"对话框选目标路径（Go 端同步弹框），取消则直接结束不提示
+    const dest = await Call.ByID(MID.pickMP3Path, t);
+    if (!dest) return;
+    // 2) 选定后提示"正在导出"，再开始转码
+    notify("正在导出 MP3…");
+    await Call.ByID(MID.exportMP3To, t, dest);
+    notify("已导出 MP3：" + dest);
+  } catch (e) {
+    notify("导出 MP3 失败：" + (e && e.message ? e.message : ""));
   }
 }
 
