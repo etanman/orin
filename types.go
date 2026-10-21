@@ -24,6 +24,7 @@ type Track struct {
 	HasCover      bool   `json:"hasCover"`
 	LyricPath     string `json:"lyricPath"` // bundled .lrc if found
 	Rating        int    `json:"rating"`    // user star rating 0-5 (0 = none)
+	IsCD          bool   `json:"isCD"`      // true 表示这是一个音频CD轨道（经 MCI 播放，非文件）
 }
 
 // PlayState is emitted to the frontend on every playback change.

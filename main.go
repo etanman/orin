@@ -36,6 +36,7 @@ func main() {
 			application.NewService(&LyricsService{}),
 			application.NewService(&AppService{}),
 			application.NewService(&AudioService{}),
+			application.NewService(&CDService{}),
 			application.NewServiceWithOptions(&MediaService{}, application.ServiceOptions{
 				Route: "/media",
 			}),

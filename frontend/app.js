@@ -58,6 +58,16 @@ const MID = {
   exportMP3To: fnv32a("main.LibraryService.ExportMP3To"),
   pickMP3Dir: fnv32a("main.LibraryService.PickMP3BatchDir"),
   exportMP3Batch: fnv32a("main.LibraryService.ExportMP3Batch"),
+  // CD 播放（MCI cdaudio，音频 CD 由光驱硬件播放）
+  cdOpen: fnv32a("main.CDService.OpenCD"),
+  cdPlay: fnv32a("main.CDService.Play"),
+  cdPause: fnv32a("main.CDService.Pause"),
+  cdResume: fnv32a("main.CDService.Resume"),
+  cdToggle: fnv32a("main.CDService.TogglePlay"),
+  cdStop: fnv32a("main.CDService.Stop"),
+  cdSeek: fnv32a("main.CDService.Seek"),
+  cdState: fnv32a("main.CDService.CDState"),
+  cdEject: fnv32a("main.CDService.Eject"),
   lyrics: fnv32a("main.LyricsService.GetLyrics"),
   saveLyrics: fnv32a("main.LyricsService.SaveLyricsToLibrary"),
   // 播放引擎（Go 后端 oto 直送声卡）
@@ -624,6 +634,21 @@ function playIndex(i) {
   document.getElementById("totTime").textContent = "0:00";
   document.getElementById("seek").value = 0;
   setSeekFill(0, 1);
+  // 音频 CD 轨道：经 MCI 光驱硬件播放，与文件播放（libav+oto）分开处理
+  if (t.isCD) {
+    cdMode = true;
+    cdStartPoller();
+    updatePlayingMarks();
+    return Call.ByID(MID.cdPlay, t.trackNo).then(err => {
+      if (err) {
+        document.body.classList.remove("playing");
+        document.getElementById("npTitle").textContent = "无法播放CD — " + (t.title || "");
+        document.getElementById("npFormatInfo").textContent = "";
+      }
+    });
+  }
+  // 从 CD 切回文件播放：复位 CD 会话与轮询
+  if (cdMode) { cdStopPoller(); cdMode = false; }
   // 交由 Go 后端：libav 解码 + oto 直送声卡。cueOffset/cueEnd 由后端定位与限长。
   // promise 在 resolve 时后端 Load 已完成，供恢复播放等场景 await 后再 seek
   const p = Call.ByID(MID.play, t.path, t.cueOffset || 0, t.cueEnd || 0).then(err => {
@@ -668,6 +693,7 @@ async function restoreLastPlay() {
 function togglePlay() {
   if (current < 0) { if (tracks.length) playIndex(0); return; }
   if (stopped) { stopped = false; playIndex(current); return; } // 停止后需重新加载播放
+  if (cdMode && tracks[current] && tracks[current].isCD) { Call.ByID(MID.cdToggle); return; }
   Call.ByID(MID.toggle);
 }
 function next(auto = false) {
@@ -678,12 +704,104 @@ function next(auto = false) {
   } else if (playMode === "one" && auto) { n = current; }
   else if (playMode === "all" && auto && current === tracks.length - 1) { n = 0; }
   else n = current + 1;
-  if (n >= tracks.length) { if (playMode === "all") n = 0; else { Call.ByID(MID.stop); return; } }
+  if (n >= tracks.length) {
+    if (playMode === "all") n = 0;
+    else { if (cdMode) { Call.ByID(MID.cdStop); } else { Call.ByID(MID.stop); } return; }
+  }
   playIndex(n);
 }
 function prev() {
-  if (current <= 0) { Call.ByID(MID.seek, 0); return; }
+  if (current <= 0) {
+    if (cdMode && tracks[0] && tracks[0].isCD) { Call.ByID(MID.cdSeek, 0); }
+    else Call.ByID(MID.seek, 0);
+    return;
+  }
   playIndex(current - 1);
+}
+
+// ===== 音频CD播放（MCI） =====
+// cdMode：当前正在播放 CD 轨道；cdTickTimer：CD 状态轮询定时器。
+let cdMode = false;
+let cdTickTimer = null;
+
+function cdStartPoller() {
+  if (cdTickTimer) return;
+  cdTickTimer = setInterval(cdTick, 250);
+}
+function cdStopPoller() {
+  if (cdTickTimer) { clearInterval(cdTickTimer); cdTickTimer = null; }
+}
+
+// cdTick 周期性读取 CD 状态刷新界面；检测到轨道结束自动进下一首。
+function cdTick() {
+  if (!cdMode) { cdStopPoller(); return; }
+  Call.ByID(MID.cdState).then(st => {
+    if (!st || !st.active) { cdStopPoller(); cdMode = false; return; }
+    const isPlay = !!st.playing;
+    playing = isPlay;
+    document.body.classList.toggle("playing", isPlay);
+    if (coverStyle === "dynamic" || coverStyle === "cassette") { if (isPlay) dynStart(); else dynStop(); }
+    setLyricFollow(isPlay);
+    document.getElementById("btnStop").classList.remove("active");
+    if (current < 0 || !tracks[current] || !tracks[current].isCD) { cdStopPoller(); cdMode = false; return; }
+    const t = tracks[current];
+    // 光驱当前轨道与列表项不一致 → 已串轨/到达下一首，同步并自动进下首
+    if (st.track > 0 && st.track !== t.trackNo) {
+      cdAdvanceToTrack(st.track);
+      return;
+    }
+    const cur = st.pos || 0, dur = st.dur || 0;
+    document.getElementById("curTime").textContent = fmtTime(cur);
+    document.getElementById("totTime").textContent = fmtTime(dur);
+    document.getElementById("seek").max = dur || 100;
+    document.getElementById("seek").value = Math.min(cur, dur || cur);
+    setSeekFill(cur, dur || 1);
+    updateLyrics(Math.max(0, cur) * 1000);
+    // 轨道播到末尾（MCI 会停在 to 位置）→ 自动进下一首
+    if (dur > 0 && cur >= dur - 0.8 && !isPlay) cdAutoNext(false);
+  }).catch(() => {});
+}
+
+// cdAdvanceToTrack 把播放焦点切到指定轨道号对应的列表项并自动播放。
+function cdAdvanceToTrack(trackNo) {
+  const idx = tracks.findIndex(x => x.isCD && x.trackNo === trackNo);
+  if (idx >= 0 && idx !== current) { playIndex(idx); return; }
+  cdTick(); // 位置未变，继续
+}
+
+// cdAutoNext 轨道播完自动进下一首（遵循 loop 模式）。
+function cdAutoNext(manual) {
+  if (playMode === "one") { Call.ByID(MID.cdSeek, 0); return; }
+  if (current + 1 < tracks.length && tracks[current + 1] && tracks[current + 1].isCD) {
+    playIndex(current + 1);
+  } else if (playMode === "all" && tracks.length && tracks[0] && tracks[0].isCD) {
+    playIndex(0);
+  } else {
+    Call.ByID(MID.cdStop);
+  }
+}
+
+// openCD 检测音频 CD，加入播放列表并播第一首。
+async function openCD() {
+  const cdTracks = await Call.ByID(MID.cdOpen).catch(() => null);
+  if (!cdTracks || !cdTracks.length) {
+    notify("未检测到音频CD，请放入光盘后重试");
+    return;
+  }
+  // 停止当前文件/CD 播放并清空列表，替换为 CD 曲目
+  if (cdMode) { Call.ByID(MID.cdStop); cdStopPoller(); cdMode = false; }
+  Call.ByID(MID.stop);
+  tracks = cdTracks;
+  current = -1;
+  selected = -1;
+  selTracks.clear();
+  collapsedGroups.clear();
+  playing = false;
+  stopped = false;
+  renderQueue();
+  await persistTracks();
+  if (tracks.length) playIndex(0);
+  notify("已加载音频CD，共 " + cdTracks.length + " 首");
 }
 
 function setSeekFill(val, max) {
@@ -694,6 +812,7 @@ function setSeekFill(val, max) {
 document.getElementById("seek").addEventListener("input", function () {
   let target = parseFloat(this.value) || 0;
   // 后端 Position 相对片段起点，进度条值即片段内相对秒，直接传送。
+  if (cdMode && tracks[current] && tracks[current].isCD) { Call.ByID(MID.cdSeek, target); return; }
   Call.ByID(MID.seek, target);
 });
 document.getElementById("vol").addEventListener("input", function () {
@@ -1207,6 +1326,8 @@ let wasPlaying = false; // 上一帧播放状态（检测暂停瞬间）
 function bindBackendEvents() {
   if (!Events || !Events.On) return;
   Events.On("playback-state", (ev) => {
+    // CD 模式：界面状态由 cdTick 单独刷新，忽略 oto 引擎的空状态，避免互相覆盖
+    if (cdMode) return;
     const d = (ev && ev.data) || {};
     const isPlay = !!d.playing;
     playing = isPlay;
@@ -1765,7 +1886,13 @@ document.getElementById("btnClose").addEventListener("click", () => Call.ByID(MI
 document.getElementById("btnPlay").addEventListener("click", togglePlay);
 document.getElementById("btnStop").addEventListener("click", stopPlayback);
 function stopPlayback() {
-  Call.ByID(MID.stop);
+  if (cdMode && tracks[current] && tracks[current].isCD) {
+    Call.ByID(MID.cdStop);
+    cdStopPoller();
+    cdMode = false;
+  } else {
+    Call.ByID(MID.stop);
+  }
   playing = false;
   stopped = true;                    // 播放器已释放，后续需重新 Play
   document.body.classList.remove("playing");
@@ -1974,6 +2101,7 @@ function clearList() {
   selected = -1;
   selTracks.clear();
   collapsedGroups.clear();
+  if (cdMode) { Call.ByID(MID.cdStop); cdStopPoller(); cdMode = false; }
   Call.ByID(MID.stop);
   playing = false;
   renderQueue();
@@ -2008,6 +2136,7 @@ document.getElementById("btnMenu").addEventListener("click", (e) => {
 });
 document.getElementById("miOpenFiles").addEventListener("click", () => { toggleMenu(false); pickAndOpenFiles(); });
 document.getElementById("miOpenFolder").addEventListener("click", () => { toggleMenu(false); pickAndOpenFolder(); });
+document.getElementById("miOpenCD").addEventListener("click", () => { toggleMenu(false); openCD(); });
 document.getElementById("miClear").addEventListener("click", () => { toggleMenu(false); clearList(); });
 document.getElementById("miSettings").addEventListener("click", () => { toggleMenu(false); openSettings(); });
 document.addEventListener("click", (e) => {
@@ -2061,8 +2190,9 @@ function removeGroup() {
   tracks.splice(a, len);
   if (removedCurrent) {
     // 移除的是正在播放的分组 → 停止播放并复位显示
+    if (cdMode) { Call.ByID(MID.cdStop); cdStopPoller(); cdMode = false; } else Call.ByID(MID.stop);
     current = -1; selected = -1;
-    Call.ByID(MID.stop); playing = false;
+    playing = false;
     npMetaEl.classList.add("np-empty");
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
@@ -2182,8 +2312,9 @@ function removeTrack() {
   tracks.splice(i, 1);
   if (removedCurrent) {
     // 移除的是正在播放的曲目 → 停止播放并复位显示
+    if (cdMode) { Call.ByID(MID.cdStop); cdStopPoller(); cdMode = false; } else Call.ByID(MID.stop);
     current = -1; selected = -1;
-    Call.ByID(MID.stop); playing = false;
+    playing = false;
     npMetaEl.classList.add("np-empty");
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
@@ -2215,8 +2346,9 @@ function removeTracks(list) {
   tracks = tracks.filter(t => !rm.has(t));
   selTracks.clear();
   if (removedCurrent) {
+    if (cdMode) { Call.ByID(MID.cdStop); cdStopPoller(); cdMode = false; } else Call.ByID(MID.stop);
     current = -1; selected = -1;
-    Call.ByID(MID.stop); playing = false;
+    playing = false;
     npMetaEl.classList.add("np-empty");
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
