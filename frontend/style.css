@@ -669,6 +669,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 .pl-tab.readonly .pl-tab-name { font-style: italic; }
 .pl-tab-ico { font-size: 11px; flex: 0 0 auto; }
 .pl-tab-ico.fav { color: #ff4d88; font-size: 12px; opacity: .5; }
+.pl-tab-ico.album { color: var(--accent2); font-size: 12px; opacity: .6; }
 .pl-tab-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* 拖动排序反馈：被拖拽标签半透明、目标位置虚线高亮 */
 .pl-tab.dragging { opacity: .45; }

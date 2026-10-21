@@ -830,8 +830,8 @@ async function openCD() {
     notify("未检测到音频CD，请放入光盘后重试");
     return;
   }
-  // 复用已存在的 CD 只读列表，否则新建一个
-  let pl = playlists.find(p => p.readonly);
+  // 复用已存在的 CD 只读列表，否则新建一个（排除“我喜爱的”/“专辑播放”虚拟列表）
+  let pl = playlists.find(p => p.readonly && !p.isFav && !p.isAlbum);
   if (!pl) { pl = { id: plGenId(), name: "音频CD", readonly: true, tracks: [] }; playlists.push(pl); }
   // 先切到 CD 列表（提交旧列表并停播），再填入新检测到的轨道，避免被旧轨道覆盖
   switchPlaylist(pl.id);
@@ -1936,7 +1936,7 @@ function renderAlbums() {
       if (entry) {
         entry.count++;
       } else {
-        albumMap.set(key, { name: album, artist, path: t.path, count: 1 });
+        albumMap.set(key, { key, name: album, artist, path: t.path, count: 1 });
       }
     });
   });
@@ -1954,6 +1954,10 @@ function renderAlbums() {
       '<div class="album-name">' + escapeHtml(a.name) + '</div>' +
       '<div class="album-artist">' + escapeHtml(a.artist) + '</div>';
     grid.appendChild(card);
+    // 双击封面：生成/冲掉“专辑播放”列表并切换到播放列表面板
+    (function (alb) {
+      card.addEventListener("dblclick", () => { ensureAlbumPlaylist(alb); });
+    })(a);
     const nameEl = card.querySelector(".album-name");
     const artistEl = card.querySelector(".album-artist");
     if (nameEl.scrollWidth > nameEl.clientWidth) nameEl.title = a.name;
@@ -2169,6 +2173,8 @@ async function doAddPaths(paths) {
     const active = plActive();
     // “我喜爱的”为聚合只读列表，不能直接添加歌曲
     if (active && active.isFav) { notify("我喜爱的列表不能添加歌曲"); return; }
+    // “专辑播放”为聚合只读列表，也不允许手动添加（单曲/目录/拖放均不可）
+    if (active && active.isAlbum) { notify("专辑播放列表不能手动添加歌曲"); return; }
     // 只读列表（如CD）不可增删：自动新建一个普通列表再加入
     if (plIsReadonly()) plNew();
     const added = await Call.ByID(MID.open, paths);
@@ -2210,6 +2216,9 @@ function persistTracks() {
     console.error("save failed", e);
   });
   rebuildFavList(); // 同步“我喜爱的”聚合内容（Go 端跳过 readonly，喜爱列表本身不入库）
+  // 同步“专辑播放”聚合内容：其它列表曲目变动时自动联动（go 端跳过 readonly，不落盘）
+  const alb = albumPlay();
+  if (alb) { alb.albumOrder = (alb.tracks || []).map(t => String(t.id)); rebuildAlbumList(); }
   return r;
 }
 async function loadSaved() {
@@ -2341,6 +2350,103 @@ function normalizeDefaultList() {
   }
 }
 
+// ===== “专辑播放”虚拟列表 =====
+// 单例临时聚合列表：双击专辑页封面创建，内容来自其它列表中属于该专辑的歌曲，
+// 不落盘（下次启动即消失）。支持拖拽排序（会话内顺序）与手动删除（会话内隐藏集），
+// 其它列表曲目变动时自动联动。
+const ALBUM_PL_ID = "albumplay";
+function albumPlay() { return playlists.find(p => p.isAlbum) || null; }
+
+// 聚合除专辑列表自身与“我喜爱的”之外，所有列表中属于目标专辑(albumKey)的曲目，
+// 并按文件路径去重；排除用户手动删除的曲目；顺序优先按 albumOrder 再按源顺序。
+function albumSourceTracks(albumKey) {
+  const seen = new Set();
+  const order = [];
+  (playlists || []).forEach(p => {
+    if (p.isFav || p.isAlbum) return;
+    (p.tracks || []).forEach(t => {
+      const key = ((t.album || "").trim().toLowerCase() + "|" + ((t.albumArtist || t.artist || "").trim() || "未知艺术家").toLowerCase());
+      if (key !== albumKey) return;
+      const pathKey = t.path || "";
+      if (pathKey && seen.has(pathKey)) return; // 同一文件跨列表只计一次
+      if (pathKey) seen.add(pathKey);
+      order.push(t);
+    });
+  });
+  return order;
+}
+
+// 重建“专辑播放”内容：汇总源曲目 → 剔除已手动删除 → 按 albumOrder 排序 → 回写顺序。
+function rebuildAlbumList() {
+  const alb = albumPlay();
+  if (!alb) return;
+  if (!Array.isArray(alb.albumOrder)) alb.albumOrder = [];
+  if (!(alb.albumRemoved instanceof Set)) alb.albumRemoved = new Set();
+  const src = albumSourceTracks(alb.albumKey);
+  const removedId = (k) => alb.albumRemoved.has(String(k));
+  const kept = [];
+  const keptKeys = new Set();
+  alb.albumOrder.forEach(k => {
+    const t = src.find(x => String(x.id) === String(k));
+    if (t) { kept.push(t); keptKeys.add(String(k)); }
+  });
+  const extras = src.filter(t => !keptKeys.has(String(t.id)));
+  const merged = kept.concat(extras).filter(t => !removedId(t.id));
+  if (alb.tracks.length !== merged.length || alb.tracks.some((t, i) => t !== merged[i])) {
+    alb.tracks = merged;
+    alb.albumOrder = merged.map(t => String(t.id));
+  }
+  // 当前正显示专辑列表时同步全局视图（防止越界）
+  if (plActive() && plActive().id === alb.id) {
+    if (current >= alb.tracks.length) current = -1;
+    if (selected >= alb.tracks.length) selected = -1;
+    selTracks.clear(); collapsedGroups.clear();
+    tracks = alb.tracks; viewTracks = alb.tracks;
+    renderQueue();
+  }
+}
+
+// 创建/复位单例“专辑播放”列表并切换到它、切换到播放列表面板。
+// 双击不同专辑封面即用新专辑曲目冲掉旧内容（重置顺序与删除集）。
+function ensureAlbumPlaylist(album) {
+  if (!album || !album.key) return null;
+  let alb = albumPlay();
+  if (!alb) {
+    alb = { id: ALBUM_PL_ID, name: "专辑播放", readonly: true, isAlbum: true, virtual: true,
+            albumKey: album.key, albumName: album.name, albumArtist: album.artist,
+            albumOrder: [], albumRemoved: new Set(), tracks: [] };
+    const defIdx = playlists.findIndex(p => p.protected);
+    const ins = defIdx >= 0 ? defIdx + 1 : playlists.length;
+    playlists.splice(ins, 0, alb);
+  } else {
+    // 已存在：若换专辑（或同名但艺术家不同）则重置内容/顺序/删除集
+    if (alb.albumKey !== album.key) {
+      alb.albumKey = album.key;
+      alb.albumName = album.name;
+      alb.albumArtist = album.artist;
+      alb.albumOrder = [];
+      alb.albumRemoved = new Set();
+    }
+  }
+  rebuildAlbumList();
+  switchPlaylist(alb.id);
+  // 界面切到“播放列表”面板，让用户看到刚生成的专辑播放列表
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(x => x.classList.add("hidden"));
+  document.getElementById("panel-list").classList.remove("hidden");
+  const listTab = document.querySelector('.tab[data-panel="list"]');
+  if (listTab) listTab.classList.add("active");
+  renderPlaylistTabs();
+  return alb;
+}
+
+// 标记专辑播放列表中的曲目为“手动删除”（会话内隐藏，源列表不受影响）。
+function markAlbumRemoved(alb, tracksToRemove) {
+  if (!alb) return;
+  if (!(alb.albumRemoved instanceof Set)) alb.albumRemoved = new Set();
+  tracksToRemove.forEach(t => { if (t && t.id != null) alb.albumRemoved.add(String(t.id)); });
+}
+
 // switchPlaylist：把当前激活列表的 tracks 提交回去，再切换到目标列表。
 // 切换时停止播放、重置选中/索引，使“播放队列 = 当前列表顺序”。
 function switchPlaylist(id, opts) {
@@ -2383,12 +2489,12 @@ function renderPlaylistTabs() {
   bar.innerHTML = "";
   playlists.forEach(p => {
     const tab = document.createElement("div");
-    tab.className = "pl-tab" + (p.id === activeListId ? " active" : "") + (p.readonly ? " readonly" : "") + (p.protected ? " protected" : "") + (p.isFav ? " fav" : "");
+    tab.className = "pl-tab" + (p.id === activeListId ? " active" : "") + (p.readonly ? " readonly" : "") + (p.protected ? " protected" : "") + (p.isFav ? " fav" : "") + (p.isAlbum ? " album" : "");
     tab.dataset.id = p.id;
     if (p.readonly) {
       const ico = document.createElement("span");
-      ico.className = "pl-tab-ico" + (p.isFav ? " fav" : "");
-      ico.textContent = p.isFav ? "♥" : "◉";
+      ico.className = "pl-tab-ico" + (p.isFav ? " fav" : "") + (p.isAlbum ? " album" : "");
+      ico.textContent = p.isFav ? "♥" : (p.isAlbum ? "♪" : "◉"); // 专辑播放用音符
       tab.appendChild(ico);
     }
     const name = document.createElement("span");
@@ -2401,7 +2507,7 @@ function renderPlaylistTabs() {
     // stopPropagation：避免冒泡到 document 的 contextmenu 监听导致刚打开的菜单被立刻关闭
     tab.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); plCtxMenu(e, p); });
     // 拖动排序
-    tab.draggable = !p.isFav; // “我喜爱的”固定在最左，不允许拖动
+    tab.draggable = !p.isFav && !p.isAlbum; // “我喜爱的”固定最左；“专辑播放”单例固定不参与标签拖动
     tab.addEventListener("dragstart", (e) => {
       dragPlId = p.id;
       e.dataTransfer.effectAllowed = "move";
@@ -2705,7 +2811,7 @@ ctxSetPlayingBtn = document.getElementById("ctxSetPlaying");
 function openCtxMenu(e, idx) {
   ctxTarget = idx;
   closeGrpMenu(); closeLyrMenu();
-  // “我喜爱的”为聚合列表，右键不提供“从列表中移除”
+  // “我喜爱的”为聚合列表，右键不提供“从列表中移除”；“专辑播放”可手动删除，保留该菜单
   const onFav = !!(plActive() && plActive().isFav);
   ctxRemoveBtn.style.display = onFav ? "none" : "";
   ctxMenuEl.classList.remove("hidden");
@@ -2743,6 +2849,9 @@ function removeGroup() {
   const g = groupStartEnd(start), a = g.a, b = g.b, len = b - a;
   const removedCurrent = (current >= a && current < b);
   const removedSelected = (selected >= a && selected < b);
+  // “专辑播放”：手动删除仅隐藏于本会话列表，源列表不受影响
+  const activeAlb = plActive() && plActive().isAlbum ? albumPlay() : null;
+  if (activeAlb) markAlbumRemoved(activeAlb, tracks.slice(a, b));
   tracks.splice(a, len);
   if (removedCurrent) {
     // 移除的是正在播放的分组 → 停止播放并复位显示
@@ -2864,6 +2973,9 @@ function removeTrack() {
   if (i < 0 || i >= tracks.length) return;
   // 右键目标在多选集合内 → 批量移除整个集合
   if (selTracks.size > 1 && selTracks.has(tracks[i])) { removeTracks([...selTracks]); return; }
+  // “专辑播放”：手动删除仅隐藏于本会话列表，源列表不受影响
+  const activeAlb = plActive() && plActive().isAlbum ? albumPlay() : null;
+  if (activeAlb) markAlbumRemoved(activeAlb, [tracks[i]]);
   const removedCurrent = (i === current);
   tracks.splice(i, 1);
   if (removedCurrent) {
@@ -2897,6 +3009,9 @@ function removeTrack() {
 function removeTracks(list) {
   const rm = new Set(list.filter(t => tracks.includes(t)));
   if (!rm.size) return;
+  // “专辑播放”：手动删除仅隐藏于本会话列表，源列表不受影响
+  const activeAlb = plActive() && plActive().isAlbum ? albumPlay() : null;
+  if (activeAlb) markAlbumRemoved(activeAlb, [...rm]);
   const removedCurrent = current >= 0 && rm.has(tracks[current]);
   const curTrack = (!removedCurrent && current >= 0) ? tracks[current] : null;
   tracks = tracks.filter(t => !rm.has(t));
