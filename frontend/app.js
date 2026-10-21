@@ -2096,6 +2096,9 @@ async function init() {
 async function doAddPaths(paths) {
   try {
     if (!playlists.length) ensurePlaylistDefault();
+    const active = plActive();
+    // “我喜爱的”为聚合只读列表，不能直接添加歌曲
+    if (active && active.isFav) { notify("我喜爱的列表不能添加歌曲"); return; }
     // 只读列表（如CD）不可增删：自动新建一个普通列表再加入
     if (plIsReadonly()) plNew();
     const added = await Call.ByID(MID.open, paths);
@@ -2124,18 +2127,22 @@ async function doAddPaths(paths) {
 function persistTracks() {
   if (!playlists.length) ensurePlaylistDefault();
   commitTracks(); // 把当前激活列表的 tracks 写回，再整体落盘
-  return Call.ByID(MID.saveLib, playlists).catch((e) => {
+  const r = Call.ByID(MID.saveLib, playlists).catch((e) => {
     console.error("save failed", e);
   });
+  rebuildFavList(); // 同步“我喜爱的”聚合内容（Go 端跳过 readonly，喜爱列表本身不入库）
+  return r;
 }
 async function loadSaved() {
   try {
     const saved = await Call.ByID(MID.loadLib);
     if (saved && saved.length) {
       playlists = saved;
-      normalizeDefaultList(); // 首个标签固定为“默认列表”
-      if (!activeListId) activeListId = playlists[0].id;
-      if (!playlists.find(p => p.id === activeListId)) activeListId = playlists[0].id;
+      ensureFavList();      // “我喜爱的”虚拟列表置于最左（不落盘，重新构建）
+      normalizeDefaultList(); // “默认列表”放在喜爱列表右侧
+      // 启动默认显示“默认列表”（而非喜爱列表）
+      const def = playlists.find(p => p.protected) || playlists.find(p => p.id === "default") || playlists[1] || playlists[0];
+      activeListId = def.id;
       // 先让全局 tracks 指向目标列表，避免 commitTracks 用空数组覆盖已加载数据
       tracks = plActive().tracks;
       switchPlaylist(activeListId, { silent: true, noCommit: true });
@@ -2151,30 +2158,84 @@ async function loadSaved() {
 // 确保至少存在一个普通列表
 function ensurePlaylistDefault() {
   if (!playlists.length) {
-    playlists = [{ id: "default", name: "默认列表", readonly: false, protected: true, tracks: [] }];
+    playlists = [];
+    ensureFavList(); // 喜爱列表置于最左
+    const def = { id: "default", name: "默认列表", readonly: false, protected: true, tracks: [] };
+    playlists.splice(1, 0, def); // 放在喜爱列表之后
     activeListId = "default";
     switchPlaylist("default", { silent: true, noCommit: true });
     renderPlaylistTabs();
   }
 }
 
-// 保证“默认列表”始终存在且位于第一个标签：
+// 保证存在“我喜爱的”虚拟列表（isFav），始终位于最左（默认列表左侧）。
+// 它是只读聚合列表：内容来自其他所有列表中 favorite=true 的歌曲，不落盘（Go 端跳过 readonly）。
+function ensureFavList() {
+  let fav = playlists.find(p => p.isFav);
+  if (!fav) {
+    fav = { id: "fav", name: "我喜爱的", readonly: true, isFav: true, virtual: true, tracks: [] };
+    playlists.unshift(fav);
+  } else if (playlists.indexOf(fav) !== 0) {
+    playlists.splice(playlists.indexOf(fav), 1);
+    playlists.unshift(fav);
+  }
+  rebuildFavList();
+  return fav;
+}
+
+// 重建“我喜爱的”列表：汇总除它之外的所有列表中标记红心（favorite）的歌曲。
+// 保留用户当前（可能已拖拽排序）的相对顺序：仍在喜爱集合中的曲目按现有顺序保留，
+// 新点亮红心的曲目按源列表自然顺序追加，被取消红心的曲目自动移除。
+function rebuildFavList() {
+  const fav = playlists.find(p => p.isFav);
+  if (!fav) return;
+  // 收集源列表中所有红心曲目（按 id 键控，保源自然顺序两去重）
+  const favIds = new Set();
+  const order = [];
+  const seen = new Set();
+  playlists.forEach(p => {
+    if (p.isFav) return;
+    (p.tracks || []).forEach(t => {
+      if (!t.favorite) return;
+      const k = String(t.id);
+      favIds.add(k);
+      if (!seen.has(k)) { seen.add(k); order.push(t); }
+    });
+  });
+  // 幸存者保持当前(user 拖拽后)顺序；新添者按源顺序追加
+  const kept = fav.tracks.filter(t => favIds.has(String(t.id)));
+  const keptKeys = new Set(kept.map(t => String(t.id)));
+  const extras = order.filter(t => !keptKeys.has(String(t.id)));
+  fav.tracks = kept.concat(extras);
+  // 当前正显示喜爱列表时同步全局 tracks/视图（撤消红心后移除，并防止越界）
+  if (plActive() && plActive().id === fav.id) {
+    if (current >= fav.tracks.length) current = -1;
+    if (selected >= fav.tracks.length) selected = -1;
+    selTracks.clear(); collapsedGroups.clear();
+    tracks = fav.tracks; viewTracks = fav.tracks;
+    renderQueue();
+  }
+}
+
+// 保证“默认列表”始终存在且位于第一个普通标签（喜爱列表右侧）：
 // 它允许清空/添加歌曲，但禁止改名与删除（protected）。
 function normalizeDefaultList() {
   let def = playlists.find(p => p.protected) || playlists.find(p => p.id === "default");
   if (!def) {
     // 没有默认列表：优先把第一个普通列表提升为默认，保留其曲目
-    def = playlists.find(p => !p.readonly);
+    def = playlists.find(p => !p.readonly && !p.isFav);
   }
+  const favIdx = playlists.findIndex(p => p.isFav);
+  const base = favIdx >= 0 ? favIdx + 1 : 0; // 默认列表放在“我喜爱的”右侧
   if (!def) {
     def = { id: "default", name: "默认列表", readonly: false, protected: true, tracks: [] };
-    playlists.unshift(def);
+    playlists.splice(base, 0, def);
   } else {
     def.readonly = false;
     def.protected = true;
     def.name = "默认列表";
     const i = playlists.indexOf(def);
-    if (i > 0) { playlists.splice(i, 1); playlists.unshift(def); }
+    if (i > base) { playlists.splice(i, 1); playlists.splice(base, 0, def); }
   }
 }
 
@@ -2220,11 +2281,12 @@ function renderPlaylistTabs() {
   bar.innerHTML = "";
   playlists.forEach(p => {
     const tab = document.createElement("div");
-    tab.className = "pl-tab" + (p.id === activeListId ? " active" : "") + (p.readonly ? " readonly" : "") + (p.protected ? " protected" : "");
+    tab.className = "pl-tab" + (p.id === activeListId ? " active" : "") + (p.readonly ? " readonly" : "") + (p.protected ? " protected" : "") + (p.isFav ? " fav" : "");
     tab.dataset.id = p.id;
     if (p.readonly) {
       const ico = document.createElement("span");
-      ico.className = "pl-tab-ico"; ico.textContent = "◉";
+      ico.className = "pl-tab-ico" + (p.isFav ? " fav" : "");
+      ico.textContent = p.isFav ? "♥" : "◉";
       tab.appendChild(ico);
     }
     const name = document.createElement("span");
@@ -2237,7 +2299,7 @@ function renderPlaylistTabs() {
     // stopPropagation：避免冒泡到 document 的 contextmenu 监听导致刚打开的菜单被立刻关闭
     tab.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); plCtxMenu(e, p); });
     // 拖动排序
-    tab.draggable = true;
+    tab.draggable = !p.isFav; // “我喜爱的”固定在最左，不允许拖动
     tab.addEventListener("dragstart", (e) => {
       dragPlId = p.id;
       e.dataTransfer.effectAllowed = "move";
@@ -2333,7 +2395,8 @@ function plReorderTabs(fromId, toId) {
   if (from < 0 || to < 0) return;
   const [moved] = playlists.splice(from, 1);
   playlists.splice(to, 0, moved); // 删除 from 后 to 已左移，直接插到 to 即可
-  normalizeDefaultList(); // 保底：默认列表固定在首位
+  ensureFavList();      // “我喜爱的”始终钉在最左
+  normalizeDefaultList(); // 默认列表固定在喜爱列表右侧
   renderPlaylistTabs();
   plRevealTab(fromId);
   persistTracks();
@@ -2424,6 +2487,7 @@ function plCtxMenu(e, p) {
   plTarget = p;
   const m = document.getElementById("plMenu");
   document.getElementById("plMenuRename").style.display = (p.readonly || p.protected) ? "none" : "";
+  document.getElementById("plMenuClear").style.display = p.readonly ? "none" : "";
   document.getElementById("plMenuDup").style.display = p.readonly ? "none" : "";
   document.getElementById("plMenuDelete").style.display = (p.readonly || p.protected || playlists.length <= 1) ? "none" : "";
   closeCtxMenu(); closeGrpMenu(); closeLyrMenu();
@@ -2539,6 +2603,9 @@ ctxSetPlayingBtn = document.getElementById("ctxSetPlaying");
 function openCtxMenu(e, idx) {
   ctxTarget = idx;
   closeGrpMenu(); closeLyrMenu();
+  // “我喜爱的”为聚合列表，右键不提供“从列表中移除”
+  const onFav = !!(plActive() && plActive().isFav);
+  ctxRemoveBtn.style.display = onFav ? "none" : "";
   ctxMenuEl.classList.remove("hidden");
   const mw = ctxMenuEl.offsetWidth, mh = ctxMenuEl.offsetHeight;
   let x = e.clientX, y = e.clientY;
@@ -2555,6 +2622,9 @@ const grpMenuEl = document.getElementById("grpMenu");
 const grpRemoveBtn = document.getElementById("grpRemove");
 function openGrpMenu(e) {
   closeCtxMenu(); closeLyrMenu();
+  // “我喜爱的”为聚合列表，右键不提供“整组从列表中移除”
+  const onFav = !!(plActive() && plActive().isFav);
+  grpRemoveBtn.style.display = onFav ? "none" : "";
   grpMenuEl.classList.remove("hidden");
   const mw = grpMenuEl.offsetWidth, mh = grpMenuEl.offsetHeight;
   let x = e.clientX, y = e.clientY;
