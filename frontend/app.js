@@ -708,6 +708,13 @@ btnVol.addEventListener("click", (e) => {
   e.stopPropagation();
   const open = volPop.classList.toggle("open");
   btnVol.classList.toggle("active", open);
+  // 与音效面板互斥：打开音量条时自动收起音效面板
+  if (open) {
+    const fx = document.getElementById("fxPop");
+    const fxBtn = document.getElementById("btnFx");
+    fx.classList.remove("open");
+    fxBtn.classList.remove("active");
+  }
 });
 document.addEventListener("click", (e) => {
   if (!volPop.contains(e.target) && e.target !== btnVol) {
@@ -1170,6 +1177,9 @@ btnFx.addEventListener("click", (e) => {
   const open = fxPop.classList.toggle("open");
   btnFx.classList.toggle("active", open);
   if (open) {
+    // 与音量条互斥：打开音效面板时自动收起音量条
+    volPop.classList.remove("open");
+    btnVol.classList.remove("active");
     ["bass", "mid", "treble", "speed", "pitch"].forEach(refreshKnob);
   }
 });
