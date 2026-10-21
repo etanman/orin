@@ -56,6 +56,8 @@ const MID = {
   loadLib: fnv32a("main.LibraryService.LoadLibrary"),
   pickMP3Path: fnv32a("main.LibraryService.PickMP3SavePath"),
   exportMP3To: fnv32a("main.LibraryService.ExportMP3To"),
+  pickMP3Dir: fnv32a("main.LibraryService.PickMP3BatchDir"),
+  exportMP3Batch: fnv32a("main.LibraryService.ExportMP3Batch"),
   lyrics: fnv32a("main.LyricsService.GetLyrics"),
   saveLyrics: fnv32a("main.LyricsService.SaveLyricsToLibrary"),
   // 播放引擎（Go 后端 oto 直送声卡）
@@ -1245,6 +1247,16 @@ function bindBackendEvents() {
     else if (a === "toggle") togglePlay();
     else if (a === "next") next();
   });
+  // 批量导出 MP3 进度：{index,total,file,pct[,done]}，驱动气泡进度条
+  Events.On("mp3-export-progress", (ev) => {
+    if (!exportProgActive) return;
+    const d = (ev && ev.data) || {};
+    const total = d.total || 1;
+    const idx = d.done ? total : Math.min(Number(d.index) + 1, total);
+    const pct = typeof d.pct === "number" ? d.pct : 0;
+    const file = (d.file && d.file !== "") ? "：" + d.file : "";
+    showExportProgress("正在导出 " + idx + "/" + total + (file), pct);
+  });
 }
 
 // ===== 渲染列表 =====
@@ -2347,7 +2359,13 @@ document.getElementById("ctxExportMP3").addEventListener("click", () => {
   const i = ctxTarget;
   closeCtxMenu();
   if (i < 0 || i >= tracks.length) return;
-  exportTrackMP3(tracks[i]);
+  const t = tracks[i];
+  // 右键目标在多选集合内且选中了多首 → 批量导出整个集合
+  if (selTracks.size > 1 && selTracks.has(t)) {
+    exportBatchMP3([...selTracks]);
+    return;
+  }
+  exportTrackMP3(t);
 });
 async function exportTrackMP3(t) {
   if (!t || !t.path) return;
@@ -2361,6 +2379,65 @@ async function exportTrackMP3(t) {
     notify("已导出 MP3：" + dest);
   } catch (e) {
     notify("导出 MP3 失败：" + (e && e.message ? e.message : ""));
+  }
+}
+
+// 独立进度条模式：notify 默认 2s 后消失；导出进度由事件持续刷新，避免自动关闭
+let exportProgActive = false;
+function showExportProgress(text, pct) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.innerHTML = ""; // 清空，重建成文本 + 进度条
+  const sp = document.createElement("span");
+  sp.className = "toast-text";
+  sp.textContent = text;
+  const bar = document.createElement("div");
+  bar.className = "toast-bar-wrap";
+  const fill = document.createElement("div");
+  fill.className = "toast-bar-fill";
+  fill.style.width = Math.round(Math.max(0, Math.min(1, pct)) * 100) + "%";
+  bar.appendChild(fill);
+  el.appendChild(sp);
+  el.appendChild(bar);
+  el.classList.add("show");
+}
+function hideExportProgress() {
+  exportProgActive = false;
+  const el = document.getElementById("toast");
+  if (!el) return;
+  // 若气泡已被 notify 替换为普通文本，则不再叠加强行隐藏（避免过早收起结果提示）
+  if (!el.querySelector(".toast-bar-wrap")) return;
+  el.classList.remove("show");
+}
+// 批量导出（多选）：选一次目录 → 逐首转码，事件驱动气泡进度条
+async function exportBatchMP3(list) {
+  const arr = list.filter(t => t && t.path);
+  if (!arr.length) return;
+  let dir;
+  try {
+    dir = await Call.ByID(MID.pickMP3Dir);
+  } catch (e) {
+    notify("选择目录失败：" + (e && e.message ? e.message : ""));
+    return;
+  }
+  if (!dir) return; // 用户取消
+  exportProgActive = true;
+  showExportProgress("正在导出 0/" + arr.length + "…", 0);
+  let res;
+  try {
+    res = await Call.ByID(MID.exportMP3Batch, arr, dir);
+  } catch (e) {
+    hideExportProgress();
+    notify("批量导出失败：" + (e && e.message ? e.message : ""));
+    return;
+  } finally {
+    exportProgActive = false;
+    setTimeout(hideExportProgress, 400);
+  }
+  if (res && res.failed > 0) {
+    notify("导出完成：" + res.ok + " 首成功，" + res.failed + " 首失败" + (res.err ? "（" + res.err + "）" : ""));
+  } else {
+    notify("已导出 " + (res ? res.ok : arr.length) + " 首 MP3 到 " + dir);
   }
 }
 

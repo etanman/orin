@@ -855,6 +855,18 @@ body.light .toast {
   background: rgba(255,255,255,.97);
   box-shadow: 0 10px 30px rgba(0,0,0,.18);
 }
+/* 批量导出时 toast 内嵌进度条 */
+.toast .toast-text { display: block; }
+.toast-bar-wrap {
+  margin: 7px auto 0; height: 6px; width: 180px;
+  border-radius: 3px; overflow: hidden; background: rgba(127,127,127,.25);
+}
+body.light .toast-bar-wrap { background: rgba(0,0,0,.1); }
+.toast-bar-fill {
+  height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  transition: width .15s ease;
+}
 
 /* ===== 详细信息对话框 ===== */
 .props-modal { width: min(620px, 94vw); }

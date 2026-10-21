@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type LibraryService struct {
@@ -300,6 +302,93 @@ func (s *LibraryService) ExportMP3To(t Track, dest string) (string, error) {
 	}
 	appendLog("ExportMP3To done: %s", dest)
 	return dest, nil
+}
+
+// PickMP3BatchDir 弹"选择文件夹"对话框，供批量导出 MP3 时确定输出目录。
+// 用户取消返回空路径。
+func (s *LibraryService) PickMP3BatchDir() (string, error) {
+	dir, err := pickFolderDialog()
+	appendLog("PickMP3BatchDir: dir=%q err=%v", dir, err)
+	if err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// mp3DefaultName 生成某条轨道的默认导出文件名（不含扩展名），与单曲导出一致。
+func mp3DefaultName(t Track) string {
+	name := t.Title
+	artist := t.Artist
+	if artist == "" {
+		artist = t.AlbumArtist
+	}
+	if name != "" && artist != "" {
+		name = name + " - " + artist
+	}
+	if name == "" {
+		name = filepath.Base(t.Path)
+		name = strings.TrimSuffix(name, filepath.Ext(name))
+	}
+	rep := strings.NewReplacer("\\", "＼", "/", "／", ":", "：", "*", "＊",
+		"?", "？", "\"", "＂", "<", "＜", ">", "＞", "|", "｜")
+	return rep.Replace(name)
+}
+
+// batchExportResult 返回批量导出的统计信息（成功数/失败数/首个错误描述）。
+type batchExportResult struct {
+	OK     int    `json:"ok"`
+	Failed int    `json:"failed"`
+	Err    string `json:"err,omitempty"`
+}
+
+// ExportMP3Batch 将多首轨道依次转码为 MP3 写入 dir 目录（文件名"标题 - 艺术家"）。
+// 通过事件 mp3-export-progress 上报整体进度 {index,total,file,pct}，供前端气泡进度条显示。
+// 返回统计；单个轨道失败不会中断整体，全部完成后返回汇总。
+func (s *LibraryService) ExportMP3Batch(tracks []Track, dir string) (batchExportResult, error) {
+	total := len(tracks)
+	if total == 0 {
+		return batchExportResult{}, nil
+	}
+	var res batchExportResult
+	var emitter *application.EventManager
+	if app := application.Get(); app != nil {
+		emitter = app.Event
+	}
+	for i, t := range tracks {
+		name := mp3DefaultName(t)
+		dest := filepath.Join(dir, name+".mp3")
+		pct := 0.0
+		emit := func() {
+			if emitter == nil {
+				return
+			}
+			emitter.Emit("mp3-export-progress", map[string]any{
+				"index": i, "total": total, "file": name,
+				"pct": (float64(i) + pct) / float64(total),
+			})
+		}
+		emit()
+		if err := ExportTrackToMP3Prog(t, dest, func(f float64) {
+			pct = f
+			emit()
+		}); err != nil {
+			appendLog("ExportMP3Batch track %d failed: %v", i, err)
+			res.Failed++
+			if res.Err == "" {
+				res.Err = name + ": " + err.Error()
+			}
+		} else {
+			res.OK++
+		}
+		pct = 1.0
+		emit()
+	}
+	if emitter != nil {
+		emitter.Emit("mp3-export-progress", map[string]any{
+			"index": total, "total": total, "file": "", "pct": 1.0, "done": true,
+		})
+	}
+	return res, nil
 }
 
 // refreshDurations 对库中信息缺失的记录（时长/采样率/声道/码率/位深）重新探测并更新；

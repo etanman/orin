@@ -38,6 +38,12 @@ const pcmBlock = 88200
 // 复用 libav.Decoder（已输出 44.1kHz/s16/立体声交错 PCM），与 LAME 输入
 // 格式精确匹配，链路无任何二次重采样。
 func ExportTrackToMP3(t Track, dest string) error {
+	return ExportTrackToMP3Prog(t, dest, nil)
+}
+
+// ExportTrackToMP3Prog 与 ExportTrackToMP3 相同，但接受可选进度回调 prog，
+// 在编码期间周期性上报 0.0~1.0（按已读/总字节估算），用于批量导出的进度条。
+func ExportTrackToMP3Prog(t Track, dest string, prog func(float64)) error {
 	if !lameAvailable() {
 		appendLog("mp3: lame unavailable: %v", lameErr)
 		return lameErrUnavailable
@@ -116,6 +122,26 @@ func ExportTrackToMP3(t Track, dest string) error {
 
 	buf := make([]byte, pcmBlock)
 	read := 0
+	// 非 CUE 且未限长时（total<0），借用库中时长估算总 PCM 字节用于进度
+	if total < 0 && t.Duration > 0 {
+		total = int(t.Duration) * 44100 * 4
+	}
+	report := func() {
+		if prog == nil {
+			return
+		}
+		var f float64
+		if total > 0 {
+			f = float64(read) / float64(total)
+		}
+		if f > 1 {
+			f = 1
+		}
+		if f < 0 {
+			f = 0
+		}
+		prog(f)
+	}
 	for total < 0 || read < total {
 		want := pcmBlock
 		if total >= 0 && total-read < want {
@@ -137,6 +163,7 @@ func ExportTrackToMP3(t Track, dest string) error {
 				}
 			}
 			read += n
+			report()
 		}
 		if rerr != nil {
 			break // EOF 或读取结束
