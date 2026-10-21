@@ -667,7 +667,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 }
 .pl-tab.readonly .pl-tab-name { font-style: italic; }
 .pl-tab-ico { font-size: 11px; flex: 0 0 auto; }
-.pl-tab-ico.fav { color: #ff4d88; font-size: 12px; opacity: .45; }
+.pl-tab-ico.fav { color: #ff4d88; font-size: 12px; opacity: .5; }
 .pl-tab-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* 拖动排序反馈：被拖拽标签半透明、目标位置虚线高亮 */
 .pl-tab.dragging { opacity: .45; }
@@ -779,9 +779,9 @@ body.playing .track-thumb.now::before {
 .track-fav { flex-shrink: 0; line-height: 1; user-select: none; display: inline-flex; align-items: center; }
 .track-fav svg { width: 15px; height: 15px; display: block; cursor: pointer; }
 .track-fav path { fill: none; stroke: #63636f; stroke-width: 1.8; stroke-linejoin: round; transition: fill .12s, stroke .12s; }
-.track-fav:hover path { stroke: #ff7aa8; opacity: .45; }
-.track-fav.on path { fill: #ff4d88; stroke: #ff4d88; opacity: .45; } /* 点亮：粉红 实心，45% 透明度 */
-.track-fav.on:hover path { fill: #ff6b9d; stroke: #ff6b9d; opacity: .45; }
+.track-fav:hover path { stroke: #ff7aa8; opacity: .5; }
+.track-fav.on path { fill: #ff4d88; stroke: #ff4d88; opacity: .5; } /* 点亮：粉红 实心，50% 透明度 */
+.track-fav.on:hover path { fill: #ff6b9d; stroke: #ff6b9d; opacity: .5; }
 
 /* 五星评级：固定位于时间前，行宽不足时歌名区(flex:1)自动截断 */
 .track-stars { flex-shrink: 0; white-space: nowrap; line-height: 1; user-select: none; display: flex; align-items: center; gap: 2px; }

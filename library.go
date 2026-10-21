@@ -250,6 +250,55 @@ func (s *LibraryService) SaveLibrary(playlists []Playlist) error {
 	return os.Rename(tmp, libraryFile())
 }
 
+// favFile returns the path of the file that persists the manual track order
+// of the special "我喜爱的"(favorite) virtual list. Its content is aggregated
+// from other lists, so only its order is stored here — separately from the library.
+func favFile() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir, _ = os.UserHomeDir()
+	}
+	config := filepath.Join(dir, "orin")
+	_ = os.MkdirAll(config, 0o755)
+	return filepath.Join(config, "fav.json")
+}
+
+// SaveFavOrder persists the ordered track-id list of the "我喜爱的" list so that
+// the user's manual drag-order survives restarts.
+func (s *LibraryService) SaveFavOrder(order []string) error {
+	if order == nil {
+		order = []string{}
+	}
+	b, err := json.Marshal(map[string]any{"version": 1, "order": order})
+	if err != nil {
+		return err
+	}
+	tmp := favFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, favFile())
+}
+
+// LoadFavOrder reads the previously saved manual order of the "我喜爱的" list.
+// A missing/invalid file yields an empty order (fallback to source-list order).
+func (s *LibraryService) LoadFavOrder() ([]string, error) {
+	b, err := os.ReadFile(favFile())
+	if err != nil {
+		return []string{}, nil
+	}
+	var v struct {
+		Order []string `json:"order"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return []string{}, nil
+	}
+	if v.Order == nil {
+		return []string{}, nil
+	}
+	return v.Order, nil
+}
+
 // genericTrack is the bare minimum shape used to sniff a legacy []Track library.
 type genericTrack struct {
 	Path        string `json:"path"`

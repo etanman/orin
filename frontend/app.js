@@ -84,6 +84,8 @@ const MID = {
   fileInfo: fnv32a("main.LibraryService.GetFileInfo"),
   saveLib: fnv32a("main.LibraryService.SaveLibrary"),
   loadLib: fnv32a("main.LibraryService.LoadLibrary"),
+  saveFavOrder: fnv32a("main.LibraryService.SaveFavOrder"),
+  loadFavOrder: fnv32a("main.LibraryService.LoadFavOrder"),
   pickMP3Path: fnv32a("main.LibraryService.PickMP3SavePath"),
   exportMP3To: fnv32a("main.LibraryService.ExportMP3To"),
   pickMP3Dir: fnv32a("main.LibraryService.PickMP3BatchDir"),
@@ -1639,12 +1641,14 @@ function renderQueue() {
           }
         }).catch(() => {});
       })(groupCoverEl.querySelector(".g-thumb"), t.path);
-      // 双击分组头：仅收纳/展开本组
+      // 双击分组头：仅收纳/展开本组（记住并恢复滚动位置，避免回到顶部）
       (function (key) {
         groupCoverEl.addEventListener("dblclick", () => {
+          const st = queueEl.scrollTop;
           if (collapsedGroups.has(key)) collapsedGroups.delete(key);
           else collapsedGroups.add(key);
           renderQueue();
+          requestAnimationFrame(() => { queueEl.scrollTop = st; });
         });
       })(grpKey);
       // 整组操作：拖拽排序 / 右键整组移除
@@ -1756,6 +1760,11 @@ function renderQueue() {
     });
     row.addEventListener("dragend", () => { row.classList.remove("dragging"); hideDragLine(); dragIndex = -1; });
     queueEl.appendChild(row);
+    // 标题/艺术家存在省略号（被截断）时才添加悬浮提示；未截断不提示
+    const titleEl = row.querySelector(".track-title");
+    const artistEl = row.querySelector(".track-artist");
+    if (titleEl.scrollWidth > titleEl.clientWidth) titleEl.title = t.title || t.path;
+    if (artistEl.scrollWidth > artistEl.clientWidth) artistEl.title = (t.artist || "未知艺术家") + (t.album ? " — " + t.album : "");
   }
   // 结束最后一组：写入数量
   if (grpCountEl) grpCountEl.textContent = grpCount + " 首";
@@ -1780,7 +1789,9 @@ function reorder(from, toIdx) {
   else if (from < current && current <= insert) current--;
   if (selected === from) selected = tracks.indexOf(moved);
   else if (from < selected && selected <= insert) selected--;
+  const st = queueEl.scrollTop; // 记住滚动位置，重排后恢复（避免跳到顶部）
   renderQueue();
+  requestAnimationFrame(() => { queueEl.scrollTop = st; });
   persistTracks();
 }
 
@@ -1815,7 +1826,9 @@ function reorderGroup(a, b, toIdx) {
   tracks.splice(Math.max(0, insert), 0, ...seg);
   current = curTrack ? tracks.indexOf(curTrack) : -1;
   selected = selTrack ? tracks.indexOf(selTrack) : -1;
+  const st = queueEl.scrollTop; // 记住滚动位置，重排后恢复（避免跳到顶部）
   renderQueue();
+  requestAnimationFrame(() => { queueEl.scrollTop = st; });
   persistTracks();
 }
 // 拖拽分组经过时的指示 / 放下逻辑（供分组头与曲目行共用）
@@ -2127,6 +2140,15 @@ async function doAddPaths(paths) {
 function persistTracks() {
   if (!playlists.length) ensurePlaylistDefault();
   commitTracks(); // 把当前激活列表的 tracks 写回，再整体落盘
+  // 先捕获“我喜爱的”当前顺序（含本次拖拽，fav.tracks 已被 reorder 就地修改），
+  // 再交给 rebuildFavList 用于排序，单独落盘到 fav.json。
+  const fav = playlists.find(p => p.isFav);
+  if (fav) {
+    fav.favOrder = (fav.tracks || []).map(t => String(t.id));
+    Call.ByID(MID.saveFavOrder, fav.favOrder).catch((e) => {
+      console.error("save fav order failed", e);
+    });
+  }
   const r = Call.ByID(MID.saveLib, playlists).catch((e) => {
     console.error("save failed", e);
   });
@@ -2140,6 +2162,7 @@ async function loadSaved() {
       playlists = saved;
       ensureFavList();      // “我喜爱的”虚拟列表置于最左（不落盘，重新构建）
       normalizeDefaultList(); // “默认列表”放在喜爱列表右侧
+      await loadFavOrder(); // 读入独立落盘的“我喜爱的”手排顺序
       // 启动默认显示“默认列表”（而非喜爱列表）
       const def = playlists.find(p => p.protected) || playlists.find(p => p.id === "default") || playlists[1] || playlists[0];
       activeListId = def.id;
@@ -2173,22 +2196,37 @@ function ensurePlaylistDefault() {
 function ensureFavList() {
   let fav = playlists.find(p => p.isFav);
   if (!fav) {
-    fav = { id: "fav", name: "我喜爱的", readonly: true, isFav: true, virtual: true, tracks: [] };
+    fav = { id: "fav", name: "我喜爱的", readonly: true, isFav: true, virtual: true, favOrder: [], tracks: [] };
     playlists.unshift(fav);
   } else if (playlists.indexOf(fav) !== 0) {
     playlists.splice(playlists.indexOf(fav), 1);
     playlists.unshift(fav);
   }
+  if (!Array.isArray(fav.favOrder)) fav.favOrder = [];
   rebuildFavList();
   return fav;
 }
 
+// 从独立 fav.json 读回“我喜爱的”手排顺序并据此重排聚合内容。
+async function loadFavOrder() {
+  const fav = playlists.find(p => p.isFav);
+  if (!fav) return;
+  let order = [];
+  try {
+    order = (await Call.ByID(MID.loadFavOrder)) || [];
+  } catch (e) { order = []; }
+  if (!Array.isArray(order)) order = [];
+  fav.favOrder = order;
+  rebuildFavList();
+}
+
 // 重建“我喜爱的”列表：汇总除它之外的所有列表中标记红心（favorite）的歌曲。
-// 保留用户当前（可能已拖拽排序）的相对顺序：仍在喜爱集合中的曲目按现有顺序保留，
-// 新点亮红心的曲目按源列表自然顺序追加，被取消红心的曲目自动移除。
+// 顺序优先按用户手排顺序（fav.favOrder，已单独落盘），仍在喜爱集合中的曲目按保存顺序排列，
+// 新点亮红心的曲目按源列表自然顺序追加，被取消红心的曲目自动移除；末尾回写当前顺序。
 function rebuildFavList() {
   const fav = playlists.find(p => p.isFav);
   if (!fav) return;
+  if (!Array.isArray(fav.favOrder)) fav.favOrder = [];
   // 收集源列表中所有红心曲目（按 id 键控，保源自然顺序两去重）
   const favIds = new Set();
   const order = [];
@@ -2202,11 +2240,18 @@ function rebuildFavList() {
       if (!seen.has(k)) { seen.add(k); order.push(t); }
     });
   });
-  // 幸存者保持当前(user 拖拽后)顺序；新添者按源顺序追加
-  const kept = fav.tracks.filter(t => favIds.has(String(t.id)));
-  const keptKeys = new Set(kept.map(t => String(t.id)));
+  const byId = (k) => order.find(t => String(t.id) === k);
+  // 已保存的手排顺序中仍存在的曲目，按保存顺序优先
+  const kept = [];
+  const keptKeys = new Set();
+  fav.favOrder.forEach(k => {
+    const t = byId(k);
+    if (t) { kept.push(t); keptKeys.add(k); }
+  });
+  // 新点亮红心（不在保存顺序里）的曲目按源顺序追加
   const extras = order.filter(t => !keptKeys.has(String(t.id)));
   fav.tracks = kept.concat(extras);
+  fav.favOrder = fav.tracks.map(t => String(t.id)); // 回写当前顺序
   // 当前正显示喜爱列表时同步全局 tracks/视图（撤消红心后移除，并防止越界）
   if (plActive() && plActive().id === fav.id) {
     if (current >= fav.tracks.length) current = -1;
