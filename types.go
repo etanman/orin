@@ -27,6 +27,21 @@ type Track struct {
 	IsCD          bool   `json:"isCD"`      // true 表示这是一个音频CD轨道（经 MCI 播放，非文件）
 }
 
+// Playlist is a named, ordered collection of tracks (foobar-style multi-playlist).
+type Playlist struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Readonly  bool    `json:"readonly"`  // true = 只读列表（如音频CD），不可增删/重排/改名/删除
+	Protected bool    `json:"protected"` // true = 默认列表，可清空/可加歌，但禁止改名与删除
+	Tracks    []Track `json:"tracks"`
+}
+
+// LibraryFile is the on-disk structure for the multi-playlist library.
+type LibraryFile struct {
+	Version   int        `json:"version"`
+	Playlists []Playlist `json:"playlists"`
+}
+
 // PlayState is emitted to the frontend on every playback change.
 type PlayState struct {
 	Playing  bool    `json:"playing"`

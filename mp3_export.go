@@ -126,6 +126,12 @@ func ExportTrackToMP3Prog(t Track, dest string, prog func(float64)) error {
 	if total < 0 && t.Duration > 0 {
 		total = int(t.Duration) * 44100 * 4
 	}
+	// Track.Duration 可能为 0（CUE 子轨、未扫描过的文件），从 decoder 真实拿时长补上
+	if total < 0 {
+		if info := dec.Info(); info != nil && info.DurationSec > 0 {
+			total = int(info.DurationSec) * 44100 * 4
+		}
+	}
 	report := func() {
 		if prog == nil {
 			return
@@ -133,12 +139,13 @@ func ExportTrackToMP3Prog(t Track, dest string, prog func(float64)) error {
 		var f float64
 		if total > 0 {
 			f = float64(read) / float64(total)
+		} else {
+			// 仍无可用时长估算：报 0 但不调用（避免无效事件风暴）
+			appendLog("mp3: total duration unavailable (total=%d t.Duration=%d), progress disabled for this track", total, t.Duration)
+			return
 		}
 		if f > 1 {
 			f = 1
-		}
-		if f < 0 {
-			f = 0
 		}
 		prog(f)
 	}

@@ -226,9 +226,20 @@ func libraryFile() string {
 	return filepath.Join(config, "library.json")
 }
 
-// SaveLibrary persists the current playlist to disk so it survives restarts.
-func (s *LibraryService) SaveLibrary(tracks []Track) error {
-	b, err := json.Marshal(tracks)
+// SaveLibrary persists all playlists to disk so they survive restarts.
+// Read-only playlists (audio CD) are transient hardware state and are not saved.
+func (s *LibraryService) SaveLibrary(playlists []Playlist) error {
+	savable := make([]Playlist, 0, len(playlists))
+	for _, p := range playlists {
+		if p.Readonly {
+			continue
+		}
+		if p.Tracks == nil {
+			p.Tracks = []Track{}
+		}
+		savable = append(savable, p)
+	}
+	b, err := json.Marshal(LibraryFile{Version: 1, Playlists: savable})
 	if err != nil {
 		return err
 	}
@@ -239,31 +250,78 @@ func (s *LibraryService) SaveLibrary(tracks []Track) error {
 	return os.Rename(tmp, libraryFile())
 }
 
-// LoadLibrary restores the previously saved playlist, skipping files that no
-// longer exist (keeping only paths still present on disk).
-func (s *LibraryService) LoadLibrary() ([]Track, error) {
+// genericTrack is the bare minimum shape used to sniff a legacy []Track library.
+type genericTrack struct {
+	Path        string `json:"path"`
+	CueOffset   int64  `json:"cueOffset"`
+	CueEnd      int64  `json:"cueEnd"`
+	Duration    int64  `json:"duration"`
+	SampleRate  int    `json:"sampleRate"`
+	Channels    int    `json:"channels"`
+	Bitrate     int    `json:"bitrate"`
+	BitsPerSample int  `json:"bitsPerSample"`
+}
+
+// LoadLibrary restores the previously saved multi-playlist library, skipping
+// tracks whose files no longer exist. Legacy single-[].-of-tracks libraries are
+// transparently wrapped into a single default playlist.
+func (s *LibraryService) LoadLibrary() ([]Playlist, error) {
 	b, err := os.ReadFile(libraryFile())
 	if err != nil {
 		return nil, err
 	}
-	var tracks []Track
-	if err := json.Unmarshal(b, &tracks); err != nil {
-		return nil, err
-	}
-	kept := tracks[:0]
-	for _, t := range tracks {
-		if _, err := os.Stat(t.Path); err == nil {
-			kept = append(kept, t)
+	// 尝试新格式：{version, playlists:[...]}
+	var lf LibraryFile
+	var oldTracks []genericTrack
+	if err := json.Unmarshal(b, &lf); err == nil && lf.Playlists != nil {
+		lf.Version = 1
+		for i := range lf.Playlists {
+			keep := lf.Playlists[i].Tracks[:0]
+			for _, t := range lf.Playlists[i].Tracks {
+				if t.IsCD { // CD 轨道不入库，重启后由前端重新探测
+					continue
+				}
+				if _, err := os.Stat(t.Path); err == nil {
+					keep = append(keep, t)
+				}
+			}
+			if refreshDurations(keep) {
+				s.mu.Lock()
+				_ = s.SaveLibrary(lf.Playlists)
+				s.mu.Unlock()
+			}
+			lf.Playlists[i].Tracks = keep
 		}
+		return lf.Playlists, nil
 	}
-	// 旧库中可能存在时长未解析（00:00）的记录（如早期 MP3/APE），
-	// 启动时自动用最新逻辑重新探测，并把修正结果写回库，一次即可自愈。
-	if refreshDurations(kept) {
-		s.mu.Lock()
-		_ = s.SaveLibrary(kept)
-		s.mu.Unlock()
+	// 兼容旧格式：[]Track（老库）
+	if err := json.Unmarshal(b, &oldTracks); err == nil {
+		pl := Playlist{ID: "default", Name: "默认列表", Protected: true, Tracks: make([]Track, 0, len(oldTracks))}
+		for _, g := range oldTracks {
+			if g.Path == "" {
+				continue
+			}
+			pl.Tracks = append(pl.Tracks, Track{
+				Path: g.Path, CueOffset: g.CueOffset, CueEnd: g.CueEnd,
+				Duration: g.Duration, SampleRate: g.SampleRate, Channels: g.Channels,
+				Bitrate: g.Bitrate, BitsPerSample: g.BitsPerSample,
+			})
+		}
+		kept := pl.Tracks[:0]
+		for _, t := range pl.Tracks {
+			if _, err := os.Stat(t.Path); err == nil {
+				kept = append(kept, t)
+			}
+		}
+		pl.Tracks = kept
+		if refreshDurations(pl.Tracks) {
+			s.mu.Lock()
+			_ = s.SaveLibrary([]Playlist{pl})
+			s.mu.Unlock()
+		}
+		return []Playlist{pl}, nil
 	}
-	return kept, nil
+	return nil, fmt.Errorf("unknown library format")
 }
 
 // PickMP3SavePath 只弹系统"另存为"对话框确定目标路径（默认"标题 - 艺术家.mp3"），
@@ -296,23 +354,49 @@ func (s *LibraryService) ExportMP3To(t Track, dest string) (string, error) {
 	if dest == "" {
 		return "", nil
 	}
-	if err := ExportTrackToMP3(t, dest); err != nil {
+	var emitter *application.EventManager
+	if app := application.Get(); app != nil {
+		emitter = app.Event
+	}
+	name := filepath.Base(dest)
+	// 与批量导出一致，通过 mp3-export-progress 事件（total=1）驱动前端进度条
+	emit := func(p float64) {
+		if emitter == nil {
+			return
+		}
+		emitter.Emit("mp3-export-progress", map[string]any{
+			"index": 0, "total": 1, "file": name, "pct": p,
+		})
+	}
+	emit(0)
+	if err := ExportTrackToMP3Prog(t, dest, emit); err != nil {
 		appendLog("ExportMP3To encode error: %v", err)
 		return "", err
+	}
+	emit(1)
+	if emitter != nil {
+		emitter.Emit("mp3-export-progress", map[string]any{
+			"index": 1, "total": 1, "file": "", "pct": 1.0, "done": true,
+		})
 	}
 	appendLog("ExportMP3To done: %s", dest)
 	return dest, nil
 }
 
-// PickMP3BatchDir 弹"选择文件夹"对话框，供批量导出 MP3 时确定输出目录。
-// 用户取消返回空路径。
+// PickMP3BatchDir 弹系统"另存为"对话框确定批量导出目录（与单曲导出保持一致，
+// 单/多任务都用保存窗口）。用户通过"另存为"窗口定位并选定目标文件夹后，
+// 取该路径的目录部分作为批量导出目录（文件名被忽略，批量导出时按
+// "标题 - 艺术家.mp3"自动命名）；用户取消返回空串且无错误。
 func (s *LibraryService) PickMP3BatchDir() (string, error) {
-	dir, err := pickFolderDialog()
-	appendLog("PickMP3BatchDir: dir=%q err=%v", dir, err)
+	dest, err := saveMP3Dialog("批量导出")
+	appendLog("PickMP3BatchDir: dest=%q err=%v", dest, err)
 	if err != nil {
 		return "", err
 	}
-	return dir, nil
+	if dest == "" {
+		return "", nil // 用户取消
+	}
+	return filepath.Dir(dest), nil
 }
 
 // mp3DefaultName 生成某条轨道的默认导出文件名（不含扩展名），与单曲导出一致。
@@ -354,17 +438,19 @@ func (s *LibraryService) ExportMP3Batch(tracks []Track, dir string) (batchExport
 	if app := application.Get(); app != nil {
 		emitter = app.Event
 	}
+	appendLog("ExportMP3Batch: %d tracks, emitter-nil=%v", total, emitter == nil)
 	for i, t := range tracks {
 		name := mp3DefaultName(t)
 		dest := filepath.Join(dir, name+".mp3")
 		pct := 0.0
 		emit := func() {
+			overall := (float64(i) + pct) / float64(total)
 			if emitter == nil {
 				return
 			}
 			emitter.Emit("mp3-export-progress", map[string]any{
 				"index": i, "total": total, "file": name,
-				"pct": (float64(i) + pct) / float64(total),
+				"pct": overall,
 			})
 		}
 		emit()

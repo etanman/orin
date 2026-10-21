@@ -627,11 +627,71 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 .list-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .search {
   flex: 1; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border);
-  background: var(--panel2); color: var(--text); font-size: 13px; outline: none; transition: all .2s;
+  background: var(--panel2); color: var(--text); font-size: 13px; outline: none; transition: box-shadow .2s;
 }
-.search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+.search:focus { border-color: var(--border); box-shadow: 0 0 14px 2px var(--glow); }
 .search::placeholder { color: var(--muted); }
 .list-info { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* ===== 多播放列表标签栏（方形、顶部圆角、激活页灰色三边描边、下不描） ===== */
+.pl-tabs {
+  position: relative;
+  display: flex; align-items: flex-end; gap: 1px;
+  margin: 0 -2px 8px; flex-wrap: nowrap;
+  overflow-x: auto; overflow-y: hidden; scroll-behavior: smooth;
+  min-height: 30px; padding: 0 0 0 2px; background: none; border: none;
+}
+/* 隐藏原生横向滚动条，用鼠标滚轮/触控板横向滚动 */
+.pl-tabs::-webkit-scrollbar { height: 0; }
+/* 右边缘淡出遮罩 + "..." 指示器：仅在标签溢出时显示 */
+.pl-tabs::after {
+  content: "..."; position: absolute; right: 0; top: 0; bottom: 0;
+  width: 36px;
+  background: linear-gradient(to right, transparent, rgba(22, 22, 28, .9));
+  color: var(--muted); font-size: 11px; letter-spacing: 1px;
+  display: none; /* 默认隐藏，overflow 时才显 */
+  align-items: flex-end; justify-content: flex-end; padding-bottom: 6px; padding-right: 8px;
+  pointer-events: none;
+}
+.pl-tabs.pl-tabs-overflow::after { display: flex; }
+.pl-tab {
+  display: inline-flex; align-items: center; gap: 5px;
+  flex: 0 1 auto; min-width: 50px; max-width: 180px;
+  padding: 6px 14px 5px; border-radius: 8px 8px 0 0;
+  border: 1px solid transparent; border-bottom: none; /* 透明描边占位，消除激活切换1px跳动 */
+  background: rgba(255, 255, 255, .045);
+  color: var(--muted); font-size: 12px; cursor: pointer;
+  transition: background .15s, color .15s;
+  user-select: none; white-space: nowrap; overflow: hidden; position: relative;
+}
+.pl-tab:hover { color: var(--text); background: rgba(255, 255, 255, .075); }
+.pl-tab.active {
+  color: var(--text); background: transparent;
+  border-color: var(--border);
+}
+.pl-tab.readonly .pl-tab-name { font-style: italic; }
+.pl-tab-ico { font-size: 11px; flex: 0 0 auto; }
+.pl-tab-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pl-add {
+  flex: 0 0 auto; width: 30px; height: 26px;
+  position: sticky; right: 0; z-index: 5; /* 标签再多也固定在右端，不被滚走 */
+  border: none; border-radius: 8px 8px 0 0;
+  background: rgba(255, 255, 255, .045); color: var(--muted);
+  font-size: 16px; line-height: 1; cursor: pointer; transition: background .15s, color .15s;
+  align-self: flex-end;
+}
+.pl-add:hover { color: var(--text); background: rgba(255, 255, 255, .075); }
+.pl-rename-input {
+  padding: 3px 6px; border-radius: 6px; border: 1px solid var(--accent);
+  background: var(--panel2); color: var(--text); font-size: 12px; outline: none; width: 100px;
+}
+/* 浅色主题：翻转明暗层 */
+body.light .pl-tabs::after { background: linear-gradient(to right, transparent, #f2f2f5); }
+body.light .pl-tab { background: rgba(0, 0, 0, .05); }
+body.light .pl-tab:hover { background: rgba(0, 0, 0, .09); }
+body.light .pl-tab.active { background: transparent; border-color: rgba(0, 0, 0, .18); }
+body.light .pl-add { background: rgba(0, 0, 0, .05); }
+body.light .pl-add:hover { background: rgba(0, 0, 0, .09); }
 
 .queue { flex: 1; overflow-y: auto; padding-right: 4px; position: relative; }
 .queue::-webkit-scrollbar { width: 8px; }
@@ -864,7 +924,7 @@ body.light .toast {
 body.light .toast-bar-wrap { background: rgba(0,0,0,.1); }
 .toast-bar-fill {
   height: 100%; border-radius: 3px;
-  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  background: linear-gradient(90deg, rgb(var(--accent)), rgb(var(--accent2)));
   transition: width .15s ease;
 }
 

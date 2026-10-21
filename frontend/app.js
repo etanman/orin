@@ -25,6 +25,34 @@ function randomIndex(exclude) {
   return r;
 }
 let audio = document.getElementById("audio");
+
+// ===== 多播放列表（foobar 风格）=====
+// playlists：全部列表；activeListId：当前激活列表 id。
+// tracks/current/viewTracks 等既有全局仍指向“激活列表”的曲目，切换列表时整体搬运。
+let playlists = [];        // [{id,name,readonly,tracks:[]}]
+let activeListId = null;   // 当前激活列表 id
+let plNewSeq = 0;          // 自动命名序号（播放列表 N）
+function plActive() { return playlists.find(p => p.id === activeListId) || playlists[0] || null; }
+function plIsReadonly() { const a = plActive(); return !!(a && a.readonly); }
+function plActiveIndex() { return playlists.findIndex(p => p.id === activeListId); }
+function plGenId() { return "pl-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7); }
+function plNextName() {
+  const used = new Set(playlists.map(p => p.name));
+  let n = plNewSeq + 1;
+  while (used.has("播放列表 " + n)) n++;
+  plNewSeq = n;
+  return "播放列表 " + n;
+}
+// 把当前全局 tracks 写回激活列表（凡整体替换 tracks 处需调用，保持数组绑定一致）
+function commitTracks() { const a = plActive(); if (a) a.tracks = tracks; }
+// 新建一个空列表并切换过去
+function plNew(init) {
+  const p = { id: plGenId(), name: init && init.name ? init.name : plNextName(), readonly: !!(init && init.readonly), tracks: [] };
+  playlists.push(p);
+  switchPlaylist(p.id);
+  renderPlaylistTabs();
+  return p;
+}
 let playing = false;         // 播放引擎是否正在播放（由 playback-state 事件驱动）
 let stopped = false;         // 是否处于“停止”状态（停止后播放器已被释放，需重新 Play 才能继续）
 let currentVolume = 0.8;     // 最后设置的音量（0..1，本地缓存）
@@ -672,8 +700,18 @@ async function restoreLastPlay() {
   let st = null;
   try { st = await Call.ByID(MID.getLastPlay); } catch (_) {}
   if (!st || !st.path) return false;
-  const idx = tracks.findIndex(t => t.path === st.path && (t.cueOffset || 0) === (st.cueOffset || 0));
-  if (idx < 0) return false;
+  // 跨全部播放列表查找上次播放的曲目；不在当前列表时自动切换过去
+  let list = null, idx = -1;
+  for (const p of playlists) {
+    const i = p.tracks.findIndex(t => t.path === st.path && (t.cueOffset || 0) === (st.cueOffset || 0));
+    if (i >= 0) { list = p; idx = i; break; }
+  }
+  if (!list || idx < 0) return false;
+  tracks = list.tracks;
+  if (list.id !== activeListId) {
+    switchPlaylist(list.id, { silent: true, noCommit: true });
+    tracks = list.tracks;
+  }
   const savedVol = currentVolume || 0.8;
   lastPlaySave = Date.now(); // 抑制恢复瞬间的节流落盘，避免用 pos=0 覆盖存档
   try {
@@ -781,25 +819,30 @@ function cdAutoNext(manual) {
   }
 }
 
-// openCD 检测音频 CD，加入播放列表并播第一首。
+// openCD 检测音频 CD，作为只读播放列表加入并自动播放。
 async function openCD() {
   const cdTracks = await Call.ByID(MID.cdOpen).catch(() => null);
   if (!cdTracks || !cdTracks.length) {
     notify("未检测到音频CD，请放入光盘后重试");
     return;
   }
-  // 停止当前文件/CD 播放并清空列表，替换为 CD 曲目
-  if (cdMode) { Call.ByID(MID.cdStop); cdStopPoller(); cdMode = false; }
-  Call.ByID(MID.stop);
+  // 复用已存在的 CD 只读列表，否则新建一个
+  let pl = playlists.find(p => p.readonly);
+  if (!pl) { pl = { id: plGenId(), name: "音频CD", readonly: true, tracks: [] }; playlists.push(pl); }
+  // 先切到 CD 列表（提交旧列表并停播），再填入新检测到的轨道，避免被旧轨道覆盖
+  switchPlaylist(pl.id);
+  pl.tracks = cdTracks;
   tracks = cdTracks;
   current = -1;
   selected = -1;
   selTracks.clear();
   collapsedGroups.clear();
+  viewTracks = tracks;
   playing = false;
   stopped = false;
+  renderPlaylistTabs();
   renderQueue();
-  await persistTracks();
+  persistTracks(); // CD 轨道不入库（后端跳过 isCD），仅保证列表管理状态一致
   if (tracks.length) playIndex(0);
   notify("已加载音频CD，共 " + cdTracks.length + " 首");
 }
@@ -2038,6 +2081,9 @@ async function init() {
 
 async function doAddPaths(paths) {
   try {
+    if (!playlists.length) ensurePlaylistDefault();
+    // 只读列表（如CD）不可增删：自动新建一个普通列表再加入
+    if (plIsReadonly()) plNew();
     const added = await Call.ByID(MID.open, paths);
     if (added && added.length) {
       // 若用户把文件拖到列表中间，则插入到该位置而非末尾
@@ -2047,6 +2093,8 @@ async function doAddPaths(paths) {
       const after = tracks.slice(insertAt);
       const playingTrack = (current >= 0 && current < tracks.length) ? tracks[current] : null;
       tracks = before.concat(added, after);
+      commitTracks(); // 写回激活列表
+      renderPlaylistTabs(); // 若因只读列表新建了列表，需刷新标签栏
       // 修正当前播放项索引（对象重定位）
       if (playingTrack) current = tracks.indexOf(playingTrack);
       renderQueue();
@@ -2060,7 +2108,9 @@ async function doAddPaths(paths) {
 
 // ===== 播放列表持久化 =====
 function persistTracks() {
-  return Call.ByID(MID.saveLib, tracks).catch((e) => {
+  if (!playlists.length) ensurePlaylistDefault();
+  commitTracks(); // 把当前激活列表的 tracks 写回，再整体落盘
+  return Call.ByID(MID.saveLib, playlists).catch((e) => {
     console.error("save failed", e);
   });
 }
@@ -2068,13 +2118,206 @@ async function loadSaved() {
   try {
     const saved = await Call.ByID(MID.loadLib);
     if (saved && saved.length) {
-      tracks = saved;
-      collapsedGroups.clear();
-      renderQueue();
+      playlists = saved;
+      normalizeDefaultList(); // 首个标签固定为“默认列表”
+      if (!activeListId) activeListId = playlists[0].id;
+      if (!playlists.find(p => p.id === activeListId)) activeListId = playlists[0].id;
+      // 先让全局 tracks 指向目标列表，避免 commitTracks 用空数组覆盖已加载数据
+      tracks = plActive().tracks;
+      switchPlaylist(activeListId, { silent: true, noCommit: true });
+      renderPlaylistTabs();
       // 记住播放状态开启时由 restoreLastPlay 决定是否自动播放，这里不抢先播第一首
       if (current < 0 && tracks.length && autoPlay && !rememberPlay) playIndex(0);
+    } else {
+      ensurePlaylistDefault();
     }
-  } catch (e) { /* no saved library yet */ }
+  } catch (e) { ensurePlaylistDefault(); }
+}
+
+// 确保至少存在一个普通列表
+function ensurePlaylistDefault() {
+  if (!playlists.length) {
+    playlists = [{ id: "default", name: "默认列表", readonly: false, protected: true, tracks: [] }];
+    activeListId = "default";
+    switchPlaylist("default", { silent: true, noCommit: true });
+    renderPlaylistTabs();
+  }
+}
+
+// 保证“默认列表”始终存在且位于第一个标签：
+// 它允许清空/添加歌曲，但禁止改名与删除（protected）。
+function normalizeDefaultList() {
+  let def = playlists.find(p => p.protected) || playlists.find(p => p.id === "default");
+  if (!def) {
+    // 没有默认列表：优先把第一个普通列表提升为默认，保留其曲目
+    def = playlists.find(p => !p.readonly);
+  }
+  if (!def) {
+    def = { id: "default", name: "默认列表", readonly: false, protected: true, tracks: [] };
+    playlists.unshift(def);
+  } else {
+    def.readonly = false;
+    def.protected = true;
+    def.name = "默认列表";
+    const i = playlists.indexOf(def);
+    if (i > 0) { playlists.splice(i, 1); playlists.unshift(def); }
+  }
+}
+
+// switchPlaylist：把当前激活列表的 tracks 提交回去，再切换到目标列表。
+// 切换时停止播放、重置选中/索引，使“播放队列 = 当前列表顺序”。
+function switchPlaylist(id, opts) {
+  opts = opts || {};
+  // 先提交当前列表（启动装载时全局 tracks 尚未指向目标列表，需跳过以免空数组覆盖）
+  if (!opts.noCommit) commitTracks();
+  const target = playlists.find(p => p.id === id);
+  if (!target) { ensurePlaylistDefault(); return; }
+  activeListId = target.id;
+  tracks = target.tracks;
+  current = -1;
+  selected = -1;
+  selTracks.clear();
+  collapsedGroups.clear();
+  viewTracks = tracks;
+  renderRef(); // 无论静默与否都重绘列表（silent 只表示不停播，供启动恢复使用）
+  renderPlaylistTabs();
+}
+function renderRef() { renderQueue(); }
+
+// ===== 多列表标签栏 =====
+let plTabsBound = false;
+function renderPlaylistTabs() {
+  const bar = document.getElementById("plTabs");
+  if (!bar) return;
+  // 给标签栏绑定鼠标滚轮→横向滚动（只绑一次，bar 容器本身不变）
+  if (!plTabsBound) {
+    bar.addEventListener("wheel", (e) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // 触控板横滑保留原生
+      bar.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }, { passive: false });
+    window.addEventListener("resize", () => plOverflowCheck(bar));
+    plTabsBound = true;
+  }
+  bar.innerHTML = "";
+  playlists.forEach(p => {
+    const tab = document.createElement("div");
+    tab.className = "pl-tab" + (p.id === activeListId ? " active" : "") + (p.readonly ? " readonly" : "") + (p.protected ? " protected" : "");
+    tab.dataset.id = p.id;
+    if (p.readonly) {
+      const ico = document.createElement("span");
+      ico.className = "pl-tab-ico"; ico.textContent = "◉";
+      tab.appendChild(ico);
+    }
+    const name = document.createElement("span");
+    name.className = "pl-tab-name";
+    name.textContent = p.name;
+    tab.appendChild(name);
+    // 删除按钮已去掉（易误删），统一通过右键菜单管理
+    tab.addEventListener("click", () => { if (p.id !== activeListId) switchPlaylist(p.id); });
+    tab.addEventListener("dblclick", () => { if (!p.readonly && !p.protected) plRename(p.id); });
+    // stopPropagation：避免冒泡到 document 的 contextmenu 监听导致刚打开的菜单被立刻关闭
+    tab.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); plCtxMenu(e, p); });
+    bar.appendChild(tab);
+  });
+  const add = document.createElement("button");
+  add.className = "pl-add"; add.textContent = "+"; add.title = "新建播放列表";
+  add.addEventListener("click", () => plNew());
+  bar.appendChild(add);
+  plOverflowCheck(bar);
+}
+
+function plOverflowCheck(bar) {
+  if (!bar) bar = document.getElementById("plTabs");
+  if (!bar) return;
+  // scrollWidth 包含 sticky + 按钮，clientWidth 是可视宽度
+  const overflow = bar.scrollWidth > bar.clientWidth + 1; // +1 容忍亚像素误差
+  bar.classList.toggle("pl-tabs-overflow", overflow);
+}
+
+// 标签重命名：内联输入框
+function plRename(id) {
+  const p = playlists.find(x => x.id === id);
+  if (!p || p.readonly || p.protected) return;
+  const tab = document.querySelector('.pl-tab[data-id="' + id + '"] .pl-tab-name');
+  if (!tab) return;
+  bubbleRename(tab, (val) => { p.name = val.trim() || p.name; renderPlaylistTabs(); persistTracks(); });
+}
+// 通用的内联改名（用于标签名节点）
+function bubbleRename(el, onDone) {
+  const old = el.textContent;
+  const inp = document.createElement("input");
+  inp.className = "pl-rename-input"; inp.value = old;
+  el.replaceWith(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const finish = (ok) => { if (done) return; done = true; if (ok && inp.value.trim()) onDone(inp.value.trim()); else renderPlaylistTabs(); };
+  inp.addEventListener("blur", () => finish(false));
+  inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); });
+}
+
+// 删除列表
+function plDelete(id) {
+  const idx = playlists.findIndex(p => p.id === id);
+  if (idx < 0) return;
+  const p = playlists[idx];
+  if (p.readonly) return; // 只读列表不可删除
+  if (p.protected) return; // 默认列表禁止删除
+  if (playlists.length <= 1) { clearList(); return; } // 仅剩一个时清空它
+  if (p.id === activeListId) {
+    // 删除激活标签时回到它左侧的标签（idx-1，至少为 0；默认列表不会被删，故必然存在）
+    const prevId = playlists[Math.max(0, idx - 1)].id;
+    activeListId = null;
+    playlists.splice(idx, 1);
+    // 当前全局 tracks 属于“被删除的那个列表”，绝不能提交给切换后的列表，
+    // 否则会用它（通常为空）覆盖目标列表的曲目。故 noCommit。
+    switchPlaylist(prevId, { noCommit: true });
+  } else {
+    playlists.splice(idx, 1);
+    renderPlaylistTabs();
+  }
+  persistTracks();
+}
+
+// 标签右键菜单：重命名 / 清空 / 复制 / 删除（使用固定 plMenu 元素，样式与列表右键菜单一致）
+let plTarget = null; // 当前右键菜单指向的播放列表对象
+function plCtxMenu(e, p) {
+  plTarget = p;
+  const m = document.getElementById("plMenu");
+  document.getElementById("plMenuRename").style.display = (p.readonly || p.protected) ? "none" : "";
+  document.getElementById("plMenuDup").style.display = p.readonly ? "none" : "";
+  document.getElementById("plMenuDelete").style.display = (p.readonly || p.protected || playlists.length <= 1) ? "none" : "";
+  closeCtxMenu(); closeGrpMenu(); closeLyrMenu();
+  m.classList.remove("hidden");
+  const mw = m.offsetWidth, mh = m.offsetHeight;
+  let x = e.clientX, y = e.clientY;
+  if (x + mw > window.innerWidth - 8) x = window.innerWidth - mw - 8;
+  if (y + mh > window.innerHeight - 8) y = window.innerHeight - mh - 8;
+  m.style.left = x + "px";
+  m.style.top = y + "px";
+}
+function closePlMenu() { const m = document.getElementById("plMenu"); if (m) m.classList.add("hidden"); plTarget = null; }
+document.getElementById("plMenuRename").addEventListener("click", () => { if (plTarget) plRename(plTarget.id); closePlMenu(); });
+document.getElementById("plMenuClear").addEventListener("click", () => { if (plTarget) plClear(plTarget.id); closePlMenu(); });
+document.getElementById("plMenuDup").addEventListener("click", () => { if (plTarget) plDuplicate(plTarget.id); closePlMenu(); });
+document.getElementById("plMenuDelete").addEventListener("click", () => { if (plTarget) plDelete(plTarget.id); closePlMenu(); });
+function plClear(id) {
+  const p = playlists.find(x => x.id === id);
+  if (!p || p.readonly) return;
+  const wasActive = p.id === activeListId;
+  p.tracks = [];
+  if (wasActive) { tracks = p.tracks; current = -1; selected = -1; selTracks.clear(); collapsedGroups.clear(); viewTracks = tracks; renderQueue(); }
+  renderPlaylistTabs();
+  persistTracks();
+}
+function plDuplicate(id) {
+  const p = playlists.find(x => x.id === id);
+  if (!p || p.readonly) return;
+  const copy = { id: plGenId(), name: p.name + " 副本", readonly: false, tracks: p.tracks.slice() };
+  playlists.push(copy);
+  switchPlaylist(copy.id);
+  renderPlaylistTabs();
+  persistTracks();
 }
 
 // ===== 菜单：打开文件 / 打开文件夹 / 清空 =====
@@ -2096,7 +2339,9 @@ async function pickAndOpenFolder() {
   if (dir) doAddPaths([dir]);
 }
 function clearList() {
+  if (plIsReadonly()) { notify("只读列表（CD）不能清空"); return; }
   tracks = [];
+  commitTracks();
   current = -1;
   selected = -1;
   selTracks.clear();
@@ -2344,6 +2589,7 @@ function removeTracks(list) {
   const removedCurrent = current >= 0 && rm.has(tracks[current]);
   const curTrack = (!removedCurrent && current >= 0) ? tracks[current] : null;
   tracks = tracks.filter(t => !rm.has(t));
+  commitTracks();
   selTracks.clear();
   if (removedCurrent) {
     if (cdMode) { Call.ByID(MID.cdStop); cdStopPoller(); cdMode = false; } else Call.ByID(MID.stop);
@@ -2501,17 +2747,29 @@ document.getElementById("ctxExportMP3").addEventListener("click", () => {
 });
 async function exportTrackMP3(t) {
   if (!t || !t.path) return;
+  let dest;
   try {
     // 1) 先弹"另存为"对话框选目标路径（Go 端同步弹框），取消则直接结束不提示
-    const dest = await Call.ByID(MID.pickMP3Path, t);
+    dest = await Call.ByID(MID.pickMP3Path, t);
     if (!dest) return;
-    // 2) 选定后提示"正在导出"，再开始转码
-    notify("正在导出 MP3…");
-    await Call.ByID(MID.exportMP3To, t, dest);
-    notify("已导出 MP3：" + dest);
   } catch (e) {
     notify("导出 MP3 失败：" + (e && e.message ? e.message : ""));
+    return;
   }
+  // 2) 选中后进入进度条模式（total=1），由 mp3-export-progress 事件驱动
+  exportProgActive = true;
+  showExportProgress("正在导出 1/1…", 0);
+  try {
+    await Call.ByID(MID.exportMP3To, t, dest);
+  } catch (e) {
+    hideExportProgress();
+    notify("导出 MP3 失败：" + (e && e.message ? e.message : ""));
+    return;
+  } finally {
+    exportProgActive = false;
+    setTimeout(hideExportProgress, 400);
+  }
+  notify("已导出 MP3：" + dest);
 }
 
 // 独立进度条模式：notify 默认 2s 后消失；导出进度由事件持续刷新，避免自动关闭
@@ -2519,7 +2777,18 @@ let exportProgActive = false;
 function showExportProgress(text, pct) {
   const el = document.getElementById("toast");
   if (!el) return;
-  el.innerHTML = ""; // 清空，重建成文本 + 进度条
+  const pctStr = Math.round(Math.max(0, Math.min(1, pct)) * 100) + "%";
+  // 已有进度条时只更新文本和 fill 宽度，避免 innerHTML="" 重建 DOM 导致进度不流畅
+  const existingBar = el.querySelector(".toast-bar-wrap");
+  if (existingBar) {
+    const sp = el.querySelector(".toast-text");
+    if (sp) sp.textContent = text;
+    const fill = existingBar.querySelector(".toast-bar-fill");
+    if (fill) fill.style.width = pctStr;
+    el.classList.add("show");
+    return;
+  }
+  el.innerHTML = "";
   const sp = document.createElement("span");
   sp.className = "toast-text";
   sp.textContent = text;
@@ -2527,7 +2796,7 @@ function showExportProgress(text, pct) {
   bar.className = "toast-bar-wrap";
   const fill = document.createElement("div");
   fill.className = "toast-bar-fill";
-  fill.style.width = Math.round(Math.max(0, Math.min(1, pct)) * 100) + "%";
+  fill.style.width = pctStr;
   bar.appendChild(fill);
   el.appendChild(sp);
   el.appendChild(bar);
@@ -2574,17 +2843,20 @@ async function exportBatchMP3(list) {
 }
 
 document.addEventListener("click", (e) => {
+  const plm = document.getElementById("plMenu");
+  if (plm && !plm.contains(e.target)) closePlMenu();
   if (grpMenuEl && !grpMenuEl.contains(e.target)) closeGrpMenu();
   if (lyrMenuEl && !lyrMenuEl.contains(e.target)) closeLyrMenu();
   if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
 });
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault(); // 阻止浏览器原生右键菜单（行/分组已在元素级 stopPropagation 并打开自定义菜单）
+  closePlMenu();
   closeGrpMenu();
   closeCtxMenu();
   closeLyrMenu();
 });
-window.addEventListener("blur", () => { closeGrpMenu(); closeCtxMenu(); closeLyrMenu(); });
+window.addEventListener("blur", () => { closePlMenu(); closeGrpMenu(); closeCtxMenu(); closeLyrMenu(); });
 
 // ===== 设置窗口（模态） =====
 const settingsMask = document.getElementById("settingsMask");
