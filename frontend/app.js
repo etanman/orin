@@ -46,13 +46,15 @@ function plNextName() {
 // 把当前全局 tracks 写回激活列表（凡整体替换 tracks 处需调用，保持数组绑定一致）
 function commitTracks() { const a = plActive(); if (a) a.tracks = tracks; }
 // 新建一个空列表并切换过去
-function plNew(init) {
-  const p = { id: plGenId(), name: init && init.name ? init.name : plNextName(), readonly: !!(init && init.readonly), tracks: [] };
-  playlists.push(p);
-  switchPlaylist(p.id);
-  renderPlaylistTabs();
-  return p;
-}
+  function plNew(init) {
+    const p = { id: plGenId(), name: init && init.name ? init.name : plNextName(), readonly: !!(init && init.readonly), tracks: [] };
+    playlists.push(p);
+    switchPlaylist(p.id);
+    renderPlaylistTabs();
+    plRevealTab(p.id); // 若新标签落在隐藏/溢出区域，自动滚动到可见区
+    persistTracks(); // 立即落盘，确保新建的列表（即便为空）在重启后仍存在
+    return p;
+  }
 let playing = false;         // 播放引擎是否正在播放（由 playback-state 事件驱动）
 let stopped = false;         // 是否处于“停止”状态（停止后播放器已被释放，需重新 Play 才能继续）
 let currentVolume = 0.8;     // 最后设置的音量（0..1，本地缓存）
@@ -1694,7 +1696,10 @@ function renderQueue() {
         '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
         '<div class="track-artist">' + escapeHtml(t.artist || "未知艺术家") + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
       '</div>' +
-      '<div class="track-stars">' + [1, 2, 3, 4, 5].map((n) => { const on = (t.rating | 0) >= n; return '<span class="star' + (on ? " on" : "") + '" data-n="' + n + '"><svg viewBox="0 0 24 24"><path d="M12 2.4l2.86 6.36 6.86.6-5.19 4.55 1.55 6.72L12 17.2l-6.08 3.63 1.55-6.72L2.28 9.36l6.86-.6z"/></svg></span>'; }).join("") + '</div>' +
+      '<span class="track-fav' + (t.favorite ? " on" : "") + '" title="我喜爱的">' +
+        '<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>' +
+      '</span>' +
+      '<div class="track-stars" title="评级">' + [1, 2, 3, 4, 5].map((n) => { const on = (t.rating | 0) >= n; return '<span class="star' + (on ? " on" : "") + '" data-n="' + n + '"><svg viewBox="0 0 24 24"><path d="M12 2.4l2.86 6.36 6.86.6-5.19 4.55 1.55 6.72L12 17.2l-6.08 3.63 1.55-6.72L2.28 9.36l6.86-.6z"/></svg></span>'; }).join("") + '</div>' +
       '<span class="track-dur">' + fmtTime(t.duration) + '</span>';
     // 五星评级：点击设置 1-5 星，再点同级星清除为 0；不触发行选中/播放
     const starsEl = row.querySelector(".track-stars");
@@ -1708,6 +1713,15 @@ function renderQueue() {
       persistTracks();
     });
     starsEl.addEventListener("dblclick", (e) => e.stopPropagation());
+    // 喜爱（心形）：点击点亮/取消，粉红色填充；不触发行选中/播放
+    const favEl = row.querySelector(".track-fav");
+    favEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      t.favorite = !t.favorite;
+      favEl.classList.toggle("on", t.favorite);
+      persistTracks();
+    });
+    favEl.addEventListener("dblclick", (e) => e.stopPropagation());
     row.addEventListener("click", (e) => selectTrack(i, e));
     row.addEventListener("dblclick", () => playIndex(i));
     row.addEventListener("contextmenu", (e) => {
@@ -2186,6 +2200,10 @@ function renderRef() { renderQueue(); }
 
 // ===== 多列表标签栏 =====
 let plTabsBound = false;
+let plMoreBtn = null;          // 溢出“⋮”按钮（标签超出时显示）
+let plRightBound = false;      // 右侧 ⋮/+ 按钮列是否已构建（只构建一次，位于滚动容器之外）
+let plMoreOpen = false;        // 下拉菜单是否展开
+let dragPlId = null;           // 拖动排序：当前被拖拽的列表 id
 function renderPlaylistTabs() {
   const bar = document.getElementById("plTabs");
   if (!bar) return;
@@ -2218,22 +2236,143 @@ function renderPlaylistTabs() {
     tab.addEventListener("dblclick", () => { if (!p.readonly && !p.protected) plRename(p.id); });
     // stopPropagation：避免冒泡到 document 的 contextmenu 监听导致刚打开的菜单被立刻关闭
     tab.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); plCtxMenu(e, p); });
+    // 拖动排序
+    tab.draggable = true;
+    tab.addEventListener("dragstart", (e) => {
+      dragPlId = p.id;
+      e.dataTransfer.effectAllowed = "move";
+      try { e.dataTransfer.setData("text/plain", p.id); } catch (_) {}
+      tab.classList.add("dragging");
+    });
+    tab.addEventListener("dragend", () => {
+      dragPlId = null;
+      tab.classList.remove("dragging");
+      bar.querySelectorAll(".pl-tab.drop-target").forEach(t => t.classList.remove("drop-target"));
+    });
+    tab.addEventListener("dragover", (e) => {
+      if (!dragPlId || dragPlId === p.id) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      bar.querySelectorAll(".pl-tab.drop-target").forEach(t => t.classList.remove("drop-target"));
+      tab.classList.add("drop-target");
+    });
+    tab.addEventListener("dragleave", () => tab.classList.remove("drop-target"));
+    tab.addEventListener("drop", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      plReorderTabs(dragPlId, p.id);
+    });
     bar.appendChild(tab);
   });
-  const add = document.createElement("button");
-  add.className = "pl-add"; add.textContent = "+"; add.title = "新建播放列表";
-  add.addEventListener("click", () => plNew());
-  bar.appendChild(add);
+  // 右侧按钮列：作为 pl-bar 的独立兄弟（在滚动容器之外），只构建一次，不遮挡标签
+  if (!plRightBound) {
+    const rightHost = document.querySelector(".pl-right");
+    if (rightHost) {
+      plMoreBtn = document.createElement("button");
+      plMoreBtn.className = "pl-more"; plMoreBtn.textContent = "⋮"; plMoreBtn.title = "全部列表";
+      plMoreBtn.addEventListener("click", () => plMoreToggle());
+      rightHost.appendChild(plMoreBtn);
+      const add = document.createElement("button");
+      add.className = "pl-add"; add.textContent = "+"; add.title = "新建播放列表";
+      add.addEventListener("click", () => plNew());
+      rightHost.appendChild(add);
+      plRightBound = true;
+    }
+  }
+  plMoreRebuild();
   plOverflowCheck(bar);
 }
 
 function plOverflowCheck(bar) {
   if (!bar) bar = document.getElementById("plTabs");
   if (!bar) return;
-  // scrollWidth 包含 sticky + 按钮，clientWidth 是可视宽度
+  // bar 为受 flex 约束的滚动容器，scrollWidth 是标签内容宽，clientWidth 是可视宽
   const overflow = bar.scrollWidth > bar.clientWidth + 1; // +1 容忍亚像素误差
   bar.classList.toggle("pl-tabs-overflow", overflow);
+  if (plMoreBtn) {
+    plMoreBtn.style.display = overflow ? "inline-flex" : "none"; // 按钮在容器之外，显式控制显隐
+    if (!overflow) plMoreHide();
+  }
 }
+
+// 重建“⋮”下拉菜单：列出全部播放列表（激活项高亮），点击切换到对应列表
+function plMoreRebuild() {
+  const m = document.getElementById("plMoreMenu");
+  if (!m) return;
+  m.innerHTML = "";
+  playlists.forEach(p => {
+    const it = document.createElement("div");
+    it.className = "pl-more-item" + (p.id === activeListId ? " active" : "");
+    it.innerHTML = '<span class="m-dot">' + (p.id === activeListId ? "●" : "") + '</span><span class="m-name"></span>';
+    it.querySelector(".m-name").textContent = p.name;
+    it.addEventListener("click", () => { plMoreHide(); if (p.id !== activeListId) { switchPlaylist(p.id); plRevealTab(p.id); } });
+    m.appendChild(it);
+  });
+}
+
+// 把指定 id 的标签滚动到标签栏可视区域（用于从⋮下拉选择后定位）
+function plRevealTab(id) {
+  const bar = document.getElementById("plTabs");
+  if (!bar) return;
+  const tab = bar.querySelector('.pl-tab[data-id="' + id + '"]');
+  if (!tab) return;
+  const barR = bar.getBoundingClientRect();
+  const r = tab.getBoundingClientRect();
+  const left = r.left - barR.left + bar.scrollLeft;   // 标签相对 bar 内容区左端
+  const right = r.right - barR.left + bar.scrollLeft;
+  const vL = bar.scrollLeft;
+  const vR = bar.scrollLeft + bar.clientWidth;        // 右侧按钮在容器之外，标签对齐到容器可视右缘即可
+  if (left < vL) bar.scrollLeft = Math.max(0, left - 6);                // 在左：向左滚到顶
+  else if (right > vR) bar.scrollLeft = right - bar.clientWidth + 6;    // 在右：让标签右侧贴容器右缘
+}
+
+// 拖动排序：把 fromId 列表移动到 toId 位置（前），默认列表保持固定在首位
+function plReorderTabs(fromId, toId) {
+  if (!fromId || fromId === toId) return;
+  const from = playlists.findIndex(x => x.id === fromId);
+  const to = playlists.findIndex(x => x.id === toId);
+  if (from < 0 || to < 0) return;
+  const [moved] = playlists.splice(from, 1);
+  playlists.splice(to, 0, moved); // 删除 from 后 to 已左移，直接插到 to 即可
+  normalizeDefaultList(); // 保底：默认列表固定在首位
+  renderPlaylistTabs();
+  plRevealTab(fromId);
+  persistTracks();
+}
+
+// 在“⋮”按钮处定位并显示下拉菜单
+function plMoreShow() {
+  const m = document.getElementById("plMoreMenu");
+  if (!m || !plMoreBtn) return;
+  plMoreRebuild();
+  // 先显示（但不可见）以取得真实宽高，避免 display:none 时 offsetWidth=0 导致定位靠右越界
+  m.classList.remove("hidden");
+  m.style.visibility = "hidden";
+  const mw = m.offsetWidth, mh = m.offsetHeight;
+  const r = plMoreBtn.getBoundingClientRect();
+  let x = r.right - mw; if (x < 8) x = 8;
+  if (x + mw > window.innerWidth - 8) x = window.innerWidth - mw - 8; // 防右越界
+  let y = r.bottom + 4;
+  if (y + mh > window.innerHeight - 8) y = r.top - mh - 4;
+  m.style.left = x + "px";
+  m.style.top = y + "px";
+  m.style.visibility = "";
+  plMoreOpen = true;
+}
+function plMoreHide() {
+  const m = document.getElementById("plMoreMenu");
+  if (m) m.classList.add("hidden");
+  plMoreOpen = false;
+}
+function plMoreToggle() {
+  if (plMoreOpen) plMoreHide(); else plMoreShow();
+}
+// 点击下拉菜单以外的区域时关闭
+document.addEventListener("click", (e) => {
+  if (!plMoreOpen) return;
+  const m = document.getElementById("plMoreMenu");
+  if (m && (m.contains(e.target) || e.target === plMoreBtn)) return;
+  plMoreHide();
+});
 
 // 标签重命名：内联输入框
 function plRename(id) {

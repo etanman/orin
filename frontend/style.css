@@ -633,30 +633,26 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 .search::placeholder { color: var(--muted); }
 .list-info { font-size: 12px; color: var(--muted); white-space: nowrap; }
 
-/* ===== 多播放列表标签栏（方形、顶部圆角、激活页灰色三边描边、下不描） ===== */
+/* ===== 多播放列表标签栏（方形、顶部圆角、激活页灰色三边描边、下不描） =====
+   外层 pl-bar 为普通 flex 行：左侧 pl-tabs 是可滚动的标签容器（宽度受 flex 约束，
+   由窗口边界限制），右侧 pl-right（⋮/+) 作为独立兄弟列，不遮挡标签，天然不会盖住任何内容。 */
+.pl-bar {
+  display: flex; align-items: flex-end; gap: 0;
+  margin: 0 -2px 8px; min-height: 30px;
+}
 .pl-tabs {
+  flex: 1 1 auto; min-width: 0; /* 宽度由 flex 约束，溢出时截断并横向滚动 */
   position: relative;
   display: flex; align-items: flex-end; gap: 1px;
-  margin: 0 -2px 8px; flex-wrap: nowrap;
+  flex-wrap: nowrap;
   overflow-x: auto; overflow-y: hidden; scroll-behavior: smooth;
-  min-height: 30px; padding: 0 0 0 2px; background: none; border: none;
+  min-height: 0; padding: 0 0 0 2px; background: none; border: none;
 }
 /* 隐藏原生横向滚动条，用鼠标滚轮/触控板横向滚动 */
 .pl-tabs::-webkit-scrollbar { height: 0; }
-/* 右边缘淡出遮罩 + "..." 指示器：仅在标签溢出时显示 */
-.pl-tabs::after {
-  content: "..."; position: absolute; right: 0; top: 0; bottom: 0;
-  width: 36px;
-  background: linear-gradient(to right, transparent, rgba(22, 22, 28, .9));
-  color: var(--muted); font-size: 11px; letter-spacing: 1px;
-  display: none; /* 默认隐藏，overflow 时才显 */
-  align-items: flex-end; justify-content: flex-end; padding-bottom: 6px; padding-right: 8px;
-  pointer-events: none;
-}
-.pl-tabs.pl-tabs-overflow::after { display: flex; }
 .pl-tab {
   display: inline-flex; align-items: center; gap: 5px;
-  flex: 0 1 auto; min-width: 50px; max-width: 180px;
+  flex: 0 0 auto; min-width: 80px; max-width: 180px; /* 不压缩：超出则以“⋮”下拉列出全部列表 */
   padding: 6px 14px 5px; border-radius: 8px 8px 0 0;
   border: 1px solid transparent; border-bottom: none; /* 透明描边占位，消除激活切换1px跳动 */
   background: rgba(255, 255, 255, .045);
@@ -672,26 +668,67 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 .pl-tab.readonly .pl-tab-name { font-style: italic; }
 .pl-tab-ico { font-size: 11px; flex: 0 0 auto; }
 .pl-tab-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.pl-add {
-  flex: 0 0 auto; width: 30px; height: 26px;
-  position: sticky; right: 0; z-index: 5; /* 标签再多也固定在右端，不被滚走 */
-  border: none; border-radius: 8px 8px 0 0;
-  background: rgba(255, 255, 255, .045); color: var(--muted);
-  font-size: 16px; line-height: 1; cursor: pointer; transition: background .15s, color .15s;
-  align-self: flex-end;
+/* 拖动排序反馈：被拖拽标签半透明、目标位置虚线高亮 */
+.pl-tab.dragging { opacity: .45; }
+.pl-tab.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
+/* 右侧按钮列：作为 pl-bar 的独立兄弟而非标签滚动容器内部，宽度自占位，不遮挡标签 */
+.pl-right {
+  flex: 0 0 auto; display: inline-flex; align-items: flex-end; gap: 0;
+  margin-left: 4px; /* 与左侧标签区留出空隙 */
 }
-.pl-add:hover { color: var(--text); background: rgba(255, 255, 255, .075); }
+.pl-add {
+  flex: 0 0 auto; width: 32px; height: 26px;
+  border: none; border-radius: 8px 8px 0 0;
+  background: transparent; color: var(--muted); /* 默认灰色，与普通标签文字一致 */
+  font-size: 20px; line-height: 1; cursor: pointer; transition: background .15s, color .15s;
+}
+.pl-add:hover { color: var(--text); background: var(--panel2); }
+/* 溢出“⋮”按钮：仅当标签超出可视区时显示，位于 + 左侧、紧邻 */
+.pl-more {
+  flex: 0 0 auto; width: 30px; height: 26px;
+  display: none; align-items: center; justify-content: center;
+  border: none; border-radius: 8px 8px 0 0;
+  background: transparent; color: var(--muted); /* 默认灰色，与普通标签文字一致 */
+  font-size: 15px; line-height: 1; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.pl-tabs.pl-tabs-overflow .pl-more { display: inline-flex; }
+.pl-more:hover { color: var(--text); background: var(--panel2); }
+/* 溢出下拉菜单：列出全部播放列表，点击切换 */
+.pl-more-menu {
+  position: fixed; z-index: 1100; min-width: 190px; max-width: 300px; max-height: 60vh;
+  overflow-y: auto; padding: 5px;
+  background: rgba(28, 28, 36, .97); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 10px 34px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(10px);
+}
+.pl-more-menu.hidden { display: none; }
+.pl-more-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; font-size: 13px; color: var(--text);
+  border-radius: 7px; cursor: pointer; user-select: none; white-space: nowrap;
+  transition: background .12s;
+}
+.pl-more-item:hover { background: rgba(255, 255, 255, .08); }
+.pl-more-item.active { color: var(--accent2); font-weight: 600; }
+.pl-more-item .m-dot { width: 14px; flex: 0 0 auto; color: var(--muted); font-size: 10px; text-align: center; }
+.pl-more-item .m-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.pl-more-item.active .m-dot { color: var(--accent2); }
+/* 浅色主题：翻转明暗层 */
+body.light .pl-more { background: transparent; }
+body.light .pl-more:hover { background: var(--panel2); }
+body.light .pl-more-menu { background: rgba(255, 255, 255, .97); border-color: rgba(0, 0, 0, .18); }
+body.light .pl-more-item:hover { background: rgba(0, 0, 0, .08); }
 .pl-rename-input {
   padding: 3px 6px; border-radius: 6px; border: 1px solid var(--accent);
   background: var(--panel2); color: var(--text); font-size: 12px; outline: none; width: 100px;
 }
 /* 浅色主题：翻转明暗层 */
-body.light .pl-tabs::after { background: linear-gradient(to right, transparent, #f2f2f5); }
 body.light .pl-tab { background: rgba(0, 0, 0, .05); }
 body.light .pl-tab:hover { background: rgba(0, 0, 0, .09); }
 body.light .pl-tab.active { background: transparent; border-color: rgba(0, 0, 0, .18); }
-body.light .pl-add { background: rgba(0, 0, 0, .05); }
-body.light .pl-add:hover { background: rgba(0, 0, 0, .09); }
+body.light .pl-add { background: transparent; }
+body.light .pl-add:hover { background: var(--panel2); }
 
 .queue { flex: 1; overflow-y: auto; padding-right: 4px; position: relative; }
 .queue::-webkit-scrollbar { width: 8px; }
@@ -736,6 +773,14 @@ body.playing .track-thumb.now::before {
 .track.playing .track-title { color: var(--accent2); }
 .track-artist { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track-dur { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* 喜爱（心形）：固定位于星级前，点击点亮为粉红填充 */
+.track-fav { flex-shrink: 0; line-height: 1; user-select: none; display: inline-flex; align-items: center; }
+.track-fav svg { width: 15px; height: 15px; display: block; cursor: pointer; }
+.track-fav path { fill: none; stroke: #63636f; stroke-width: 1.8; stroke-linejoin: round; transition: fill .12s, stroke .12s; }
+.track-fav:hover path { stroke: #ff7aa8; opacity: .45; }
+.track-fav.on path { fill: #ff4d88; stroke: #ff4d88; opacity: .45; } /* 点亮：粉红 实心，45% 透明度 */
+.track-fav.on:hover path { fill: #ff6b9d; stroke: #ff6b9d; opacity: .45; }
 
 /* 五星评级：固定位于时间前，行宽不足时歌名区(flex:1)自动截断 */
 .track-stars { flex-shrink: 0; white-space: nowrap; line-height: 1; user-select: none; display: flex; align-items: center; gap: 2px; }
@@ -1114,6 +1159,8 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
 body.light .tb-btn:hover, body.light .menu-item:hover, body.light .cdrop-item:hover,
 body.light .ctx-item:hover, body.light .fx-close:hover, body.light .fx-reset:hover,
 body.light .modal-close:hover { background: rgba(0, 0, 0, .06); }
+/* 关闭按钮保持红色悬停（与深色主题一致，覆盖上方的浅色通用悬停） */
+body.light .tb-close:hover { background: #e81123; color: #fff; }
 body.light .ctx-item:active { background: rgba(0, 0, 0, .1); }
 /* 写死白色的播放/音量图标改深灰 */
 body.light #btnPlay:before { border-left-color: #2b2b33; }

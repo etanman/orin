@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Orin Player</title>
-<link rel="stylesheet" href="style.css?v=58" />
+<link rel="stylesheet" href="style.css?v=72" />
 </head>
 <body>
   <!-- 动态环境光背景 -->
@@ -192,7 +192,10 @@
 
       <!-- 播放列表面板 -->
       <div class="panel" id="panel-list">
-        <div class="pl-tabs" id="plTabs"></div>
+        <div class="pl-bar">
+          <div class="pl-tabs" id="plTabs"></div>
+          <div class="pl-right"></div>
+        </div>
         <div class="list-toolbar">
           <input type="text" id="searchBox" class="search" placeholder="搜索歌曲、艺术家、专辑…" />
           <div class="list-info" id="listInfo">0 首</div>
@@ -375,6 +378,9 @@
     <div class="ctx-item danger" id="plMenuDelete">删除列表</div>
   </div>
 
+  <!-- 标签溢出下拉菜单：列出全部播放列表，点击切换（内容由 renderPlaylistTabs 动态生成） -->
+  <div id="plMoreMenu" class="pl-more-menu hidden"></div>
+
   <!-- 轻量提示气泡（toast） -->
   <div id="toast" class="toast"></div>
 
@@ -410,6 +416,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=23"></script>
-</body>
-</html>
+  <script type="module" src="app.js?v=34"></script>
+  </body>
+  </html>
