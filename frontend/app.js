@@ -1916,12 +1916,69 @@ function updateLyrics(ms) {
 }
 
 // ===== 标签页 =====
+// 专辑墙：汇总所有列表的专辑，按文件路径去重，网格自适应换行
+function renderAlbums() {
+  const grid = document.getElementById("albumsGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  const seenPaths = new Set();
+  const albumMap = new Map(); // key -> { name, artist, path, count }
+  (playlists || []).forEach(p => {
+    (p.tracks || []).forEach(t => {
+      const album = (t.album || "").trim();
+      if (!album) return; // 无专辑标签不参与专辑墙
+      const pathKey = t.path || "";
+      if (pathKey && seenPaths.has(pathKey)) return; // 同一文件跨列表只计一次
+      if (pathKey) seenPaths.add(pathKey);
+      const artist = (t.albumArtist || t.artist || "").trim() || "未知艺术家";
+      const key = album.toLowerCase() + "|" + artist.toLowerCase();
+      const entry = albumMap.get(key);
+      if (entry) {
+        entry.count++;
+      } else {
+        albumMap.set(key, { name: album, artist, path: t.path, count: 1 });
+      }
+    });
+  });
+  const albums = Array.from(albumMap.values())
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"));
+  if (!albums.length) {
+    grid.innerHTML = '<div class="empty">暂无专辑</div>';
+    return;
+  }
+  albums.forEach(a => {
+    const card = document.createElement("div");
+    card.className = "album-card";
+    card.innerHTML =
+      '<div class="album-cover"></div>' +
+      '<div class="album-name">' + escapeHtml(a.name) + '</div>' +
+      '<div class="album-artist">' + escapeHtml(a.artist) + '</div>';
+    grid.appendChild(card);
+    const nameEl = card.querySelector(".album-name");
+    const artistEl = card.querySelector(".album-artist");
+    if (nameEl.scrollWidth > nameEl.clientWidth) nameEl.title = a.name;
+    if (artistEl.scrollWidth > artistEl.clientWidth) artistEl.title = a.artist;
+    // 异步加载封面（内嵌或同目录 cover.jpg 均可）
+    if (a.path) {
+      const coverEl = card.querySelector(".album-cover");
+      Call.ByID(MID.cover, a.path).then(d => {
+        if (d && coverEl && coverEl.isConnected) {
+          const img = document.createElement("img");
+          img.src = d;
+          coverEl.appendChild(img);
+        }
+      }).catch(() => {});
+    }
+  });
+}
+
 document.querySelectorAll(".tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
     document.querySelectorAll(".panel").forEach(x => x.classList.add("hidden"));
     tab.classList.add("active");
     document.getElementById("panel-" + tab.dataset.panel).classList.remove("hidden");
+    if (tab.dataset.panel === "albums") renderAlbums();
   });
 });
 
