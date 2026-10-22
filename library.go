@@ -42,6 +42,10 @@ func (s *LibraryService) OpenPaths(paths []string) ([]Track, error) {
 			out = append(out, s.expandCUE(p)...)
 			continue
 		}
+		if ext == ".m3u" || ext == ".m3u8" {
+			out = append(out, s.expandM3U(p)...)
+			continue
+		}
 		if isAudioFile(p) {
 			out = append(out, safeScan(p))
 		}
@@ -141,6 +145,37 @@ func (s *LibraryService) expandCUE(cuePath string) []Track {
 		tr.TrackNo = t.Index
 		tr.TrackTotal = len(tracks)
 		out = append(out, tr)
+	}
+	return out
+}
+
+// expandM3U parses a .m3u/.m3u8 playlist into audio tracks.
+// Supports both #EXTM3U/#EXTINF headers and plain path lists. Paths may be
+// absolute or relative to the playlist file, and may contain spaces.
+func (s *LibraryService) expandM3U(m3uPath string) []Track {
+	data, err := decodeTextFile(m3uPath)
+	if err != nil {
+		return nil
+	}
+	baseDir := filepath.Dir(m3uPath)
+	var out []Track
+	for _, raw := range strings.Split(data, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		p := line
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(baseDir, p)
+		}
+		p = filepath.Clean(p)
+		if !isAudioFile(p) {
+			continue
+		}
+		if _, err := os.Stat(p); err != nil {
+			continue
+		}
+		out = append(out, safeScan(p))
 	}
 	return out
 }
