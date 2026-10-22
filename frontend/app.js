@@ -2771,6 +2771,11 @@ function plCtxMenu(e, p) {
   document.getElementById("plMenuClear").style.display = p.readonly ? "none" : "";
   document.getElementById("plMenuDup").style.display = p.readonly ? "none" : "";
   document.getElementById("plMenuDelete").style.display = (p.readonly || p.protected || playlists.length <= 1) ? "none" : "";
+  // 只读/受保护的列表（如“我喜爱的”）菜单项全部不可见：不弹出空菜单
+  const any = [document.getElementById("plMenuRename"), document.getElementById("plMenuClear"),
+    document.getElementById("plMenuDup"), document.getElementById("plMenuDelete")]
+    .some(el => el.style.display !== "none");
+  if (!any) { plTarget = null; return; }
   closeCtxMenu(); closeGrpMenu(); closeLyrMenu();
   m.classList.remove("hidden");
   const mw = m.offsetWidth, mh = m.offsetHeight;
@@ -2911,6 +2916,8 @@ function openGrpMenu(e) {
   // “我喜爱的”为聚合列表，右键不提供“整组从列表中移除”
   const onFav = !!(plActive() && plActive().isFav);
   grpRemoveBtn.style.display = onFav ? "none" : "";
+  // 唯一的“整组移除”项被隐藏（聚合只读列表）：不弹出空菜单
+  if (grpRemoveBtn.style.display === "none") return;
   grpMenuEl.classList.remove("hidden");
   const mw = grpMenuEl.offsetWidth, mh = grpMenuEl.offsetHeight;
   let x = e.clientX, y = e.clientY;
