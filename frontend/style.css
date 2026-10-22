@@ -652,9 +652,9 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 /* 隐藏原生横向滚动条，用鼠标滚轮/触控板横向滚动 */
 .pl-tabs::-webkit-scrollbar { height: 0; }
 .pl-tab {
-  display: inline-flex; align-items: center; gap: 5px;
-  flex: 0 0 auto; min-width: 80px; max-width: 180px; /* 不压缩：超出则以“⋮”下拉列出全部列表 */
-  padding: 6px 14px 5px; border-radius: 8px 8px 0 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  flex: 0 0 auto; min-width: 0; max-width: 200px; /* 上限防普通列表名称过长占太多空间，超出则省略 */
+  padding: 6px 10px 5px; border-radius: 8px 8px 0 0;
   border: 1px solid transparent; border-bottom: none; /* 透明描边占位，消除激活切换1px跳动 */
   background: rgba(255, 255, 255, .045);
   color: var(--muted); font-size: 12px; cursor: pointer;
@@ -666,7 +666,8 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   color: var(--text); background: transparent;
   border-color: var(--border);
 }
-.pl-tab.readonly .pl-tab-name { font-style: italic; }
+.pl-tab.readonly { max-width: none; overflow: visible; } /* 系统固定短名（我喜爱的/专辑播放）绝不裁剪；仅普通列表受 max-width 保护防超长 */
+.pl-tab.readonly .pl-tab-name { font-style: italic; text-overflow: clip; overflow: visible; }
 .pl-tab-ico { font-size: 11px; flex: 0 0 auto; }
 .pl-tab-ico.fav { color: #ff4d88; font-size: 12px; opacity: .5; }
 .pl-tab-ico.album { color: var(--accent2); font-size: 12px; opacity: .6; }

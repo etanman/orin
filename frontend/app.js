@@ -1921,15 +1921,15 @@ function renderAlbums() {
   const grid = document.getElementById("albumsGrid");
   if (!grid) return;
   grid.innerHTML = "";
-  const seenPaths = new Set();
+  const seenIds = new Set();
   const albumMap = new Map(); // key -> { name, artist, path, count }
   (playlists || []).forEach(p => {
     (p.tracks || []).forEach(t => {
       const album = (t.album || "").trim();
       if (!album) return; // 无专辑标签不参与专辑墙
-      const pathKey = t.path || "";
-      if (pathKey && seenPaths.has(pathKey)) return; // 同一文件跨列表只计一次
-      if (pathKey) seenPaths.add(pathKey);
+      const idKey = t.id != null ? String(t.id) : "";
+      if (idKey && seenIds.has(idKey)) return; // 同一曲目跨列表只计一次，用稳定唯一 id
+      if (idKey) seenIds.add(idKey);
       const artist = (t.albumArtist || t.artist || "").trim() || "未知艺术家";
       const key = album.toLowerCase() + "|" + artist.toLowerCase();
       const entry = albumMap.get(key);
@@ -2367,9 +2367,9 @@ function albumSourceTracks(albumKey) {
     (p.tracks || []).forEach(t => {
       const key = ((t.album || "").trim().toLowerCase() + "|" + ((t.albumArtist || t.artist || "").trim() || "未知艺术家").toLowerCase());
       if (key !== albumKey) return;
-      const pathKey = t.path || "";
-      if (pathKey && seen.has(pathKey)) return; // 同一文件跨列表只计一次
-      if (pathKey) seen.add(pathKey);
+      const idKey = t.id != null ? String(t.id) : "";
+      if (idKey && seen.has(idKey)) return; // 同一曲目跨列表只计一次，用稳定唯一 id
+      if (idKey) seen.add(idKey);
       order.push(t);
     });
   });
