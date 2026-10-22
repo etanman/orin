@@ -44,6 +44,9 @@ type appSettings struct {
 	LastPlay      *playState `json:"lastPlay,omitempty"`
 	AudioDeviceID string     `json:"audioDeviceId"` // 用户选定的声卡输出设备 ID，空串表示跟随系统默认
 	Volume        float64    `json:"volume"`        // 用户音量 0..1，0 表示未初始化（前端回退默认 0.8）
+	WindowX       int        `json:"windowX"`       // 窗口位置 X（逻辑坐标），HasWindowPos 为 true 时启用
+	WindowY       int        `json:"windowY"`       // 窗口位置 Y（逻辑坐标）
+	HasWindowPos  bool       `json:"hasWindowPos"`  // 是否已保存过窗口位置（分辨 0,0 合法位与未保存）
 }
 
 // playState 记录上次播放的曲目与进度（仅 RememberPlay 开启时维护）。

@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"log"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -27,6 +28,49 @@ func windowThemeBackground(theme string) application.RGBA {
 		return application.NewRGB(255, 255, 255)
 	}
 	return application.NewRGB(18, 18, 22)
+}
+
+// trackWindowPosition 后台持续追踪窗口位置并保存。
+// 只在窗口健康（可见、未最小化、未最大化）且坐标为正常范围时记录，
+// 因为 Windows 在窗口最小化时 GetWindowRect 会返回 (-32000,-32000) 之类的异常坐标。
+// 这样最小化还原后 restoreWindowPosition 用的是最小化前记录的真正位置。
+func trackWindowPosition(w *application.WebviewWindow) {
+	t := time.NewTicker(300 * time.Millisecond)
+	defer t.Stop()
+	var lastX, lastY int
+	first := true
+	if cur := loadConfig(); cur.HasWindowPos {
+		lastX, lastY = cur.WindowX, cur.WindowY
+	}
+	for range t.C {
+		if w == nil || !w.IsVisible() || w.IsMinimised() || w.IsMaximised() {
+			continue
+		}
+		x, y := w.Position()
+		if x < -1000 || y < -1000 { // 最小化等异常坐标
+			continue
+		}
+		if first || x != lastX || y != lastY {
+			first = false
+			lastX, lastY = x, y
+			cur := loadConfig()
+			cur.WindowX, cur.WindowY, cur.HasWindowPos = x, y, true
+			_ = saveConfig(cur)
+		}
+	}
+}
+
+// restoreWindowPosition 若上次保存过窗口位置，则把窗口移回该位置。
+// 用于：启动首显时恢复上次位置；最小化还原时纠正系统把无边框窗口摆到右下角的错位。
+func restoreWindowPosition(w *application.WebviewWindow) {
+	if w == nil {
+		return
+	}
+	cur := loadConfig()
+	if !cur.HasWindowPos {
+		return
+	}
+	w.SetPosition(cur.WindowX, cur.WindowY)
 }
 
 func main() {
@@ -97,11 +141,12 @@ func main() {
 	})
 
 	// 窗口首次显示时：覆盖窗口/任务栏图标为 orin-mini、应用系统窗口圆角、
-	// 初始化任务栏缩略图工具栏（上一首/播放暂停/下一首），
-	// 并应用上次保存的非默认尺寸档位（含该档的最小尺寸限制，窗口已就绪时操作才安全）。
+	// 初始化任务栏缩略图工具栏（上一首/播放暂停/下一首）、应用上次保存的窗口位置，
+	// 并应用上次保存的非默认尺寸档位（含该档的最小尺寸限制，窗口已就绪时操作才安全）
 	win.OnWindowEvent(events.Common.WindowShow, func(event *application.WindowEvent) {
 		applyWindowChrome(win, miniIconBytes)
 		InitThumbbar(uintptr(win.NativeWindow()))
+		restoreWindowPosition(win)
 		if size := loadConfig().WindowSize; size != "" && size != defaultWindowSize {
 			wh, ok := windowSizes[size]
 			if !ok {
@@ -111,6 +156,20 @@ func main() {
 			win.SetMinSize(wh[0], wh[1])
 		}
 	})
+
+	// 记住/还原窗口位置：
+	// - 位置由后台定时任务持续追踪（见 trackWindowPosition），只记录窗口健康（非最小化）
+	//   状态下的坐标，避免最小化时 Windows 返回 -32000 异常坐标被误存
+	// - 启动首显时恢复上次保存的位置
+	// - 从最小化/托盘还原时，回到上次保存的位置（纠正系统把无边框窗口摆到右下角的错位）
+	win.OnWindowEvent(events.Common.WindowShow, func(event *application.WindowEvent) {
+		restoreWindowPosition(win)
+	})
+	win.OnWindowEvent(events.Common.WindowRestore, func(event *application.WindowEvent) {
+		restoreWindowPosition(win)
+	})
+	// 启动后启动后台任务，持续追踪并保存窗口位置
+	go trackWindowPosition(win)
 
 	// 系统托盘：图标（orin-mini）、右键菜单（打开Orin / 退出）、双击还原窗口
 	menu := application.NewMenu()

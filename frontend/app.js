@@ -421,6 +421,19 @@ function extractColors(imgEl) {
   document.querySelector(".ambient-bg").style.background = ambientBackground(c1, c2);
 }
 
+// 从封面 img 提取主色调，返回 "r,g,b" 字符串（无全局副作用，供专辑墙选中发光用）
+// 专辑墙选中发光：取正在播放歌曲封面主色（col1）做外发光，淡而柔和；未播放回退默认柔光
+function applyCoverGlow(card) {
+  const cEl = card.querySelector(".album-cover");
+  if (!cEl) return;
+  const col = col1 || "255, 255, 255";
+  cEl.style.boxShadow = "0 12px 22px rgba(0,0,0,.18), 0 0 16px 2px rgba(" + col + ", .3)";
+}
+function resetCoverGlow(card) {
+  const cEl = card.querySelector(".album-cover");
+  if (cEl) cEl.style.boxShadow = "";
+}
+
 // ===== 封面加载 =====
 async function loadCover(track) {
   const img = document.getElementById("coverImg");
@@ -1957,6 +1970,15 @@ function renderAlbums() {
     // 双击封面：生成/冲掉“专辑播放”列表并切换到播放列表面板
     (function (alb) {
       card.addEventListener("dblclick", () => { ensureAlbumPlaylist(alb); });
+      // 单击封面：单选选中态（取消其它已选卡片），发光取正在播放歌曲封面主色
+      card.addEventListener("click", () => {
+        grid.querySelectorAll(".album-card.selected").forEach(c => {
+          c.classList.remove("selected");
+          resetCoverGlow(c);
+        });
+        card.classList.add("selected");
+        applyCoverGlow(card);
+      });
     })(a);
     const nameEl = card.querySelector(".album-name");
     const artistEl = card.querySelector(".album-artist");
@@ -2045,8 +2067,12 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
   if (e.code === "ArrowRight") next(false);
   if (e.code === "ArrowLeft") prev();
-  // Del：从列表移除所有选中的歌曲（支持 Ctrl/Shift 多选）
-  if (e.code === "Delete" && selTracks.size > 0) removeTracks([...selTracks]);
+  // Del：从列表移除所有选中的歌曲（支持 Ctrl/Shift 多选）；只读/聚合列表（喜爱、专辑、CD）不可删除
+  if (e.code === "Delete" && selTracks.size > 0) {
+    const _pa = plActive();
+    if (!_pa || _pa.isFav || _pa.isAlbum || _pa.readonly) return;
+    removeTracks([...selTracks]);
+  }
 });
 
 // ===== 文件拖放（Wails 原生拦截外部文件，触发 files-dropped 事件）=====
@@ -2138,6 +2164,17 @@ async function init() {
       });
     }
 
+    // 外部文件拖动：拖到列表容器之外（侧栏/工具栏/空白区）时复位插入点，
+    // 确保 drop 到“非歌曲列表”区域时是追加到末尾，而非沿用上一个随机插入点
+    document.addEventListener("dragover", (e) => {
+      if (!dragHasFiles(e)) return; // 仅外部文件
+      const t = e.target;
+      if (!queueEl || !t || t.nodeType !== 1 || (queueEl !== t && !queueEl.contains(t))) {
+        pendingInsertIdx = -1;
+        hideDragLine();
+      }
+    }, true);
+
     // 版本
     Call.ByID(MID.appVer).then(v => { document.title = "Orin " + v; }).catch(() => {});
 
@@ -2191,12 +2228,20 @@ async function doAddPaths(paths) {
       // 修正当前播放项索引（对象重定位）
       if (playingTrack) current = tracks.indexOf(playingTrack);
       renderQueue();
+      scrollTracksToIndex(insertAt); // 滚动到新添加曲目位置，让用户看到
       await persistTracks(); // 等保存完成，避免关闭窗口时丢失
       // 注释：添加文件后不自动播放（自动播放仅用于“打开软件时”加载已保存列表）
     }
   } catch (e) {
     console.error("open failed", e);
   }
+}
+
+// 滚动到指定 tracks 索引所在行（用于添加歌曲后让用户看到已加入的位置）
+function scrollTracksToIndex(targetIdx) {
+  if (!queueEl || isNaN(targetIdx) || targetIdx < 0) return;
+  const row = Array.from(queueEl.querySelectorAll(".track")).find(r => Number(r.dataset.idx) === targetIdx);
+  if (row) row.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
 // ===== 播放列表持久化 =====
@@ -2475,6 +2520,7 @@ let dragPlId = null;           // 拖动排序：当前被拖拽的列表 id
 function renderPlaylistTabs() {
   const bar = document.getElementById("plTabs");
   if (!bar) return;
+  const stScroll = bar.scrollLeft; // 记住标签栏横向滚动位置，重绘后恢复（避免回顶）
   // 给标签栏绑定鼠标滚轮→横向滚动（只绑一次，bar 容器本身不变）
   if (!plTabsBound) {
     bar.addEventListener("wheel", (e) => {
@@ -2549,6 +2595,11 @@ function renderPlaylistTabs() {
   }
   plMoreRebuild();
   plOverflowCheck(bar);
+  // 恢复横向滚动位置：重建 DOM 会清零 scrollLeft，重绘后还原（同时 clamp 到有效范围）
+  requestAnimationFrame(() => {
+    const max = bar.scrollWidth - bar.clientWidth;
+    bar.scrollLeft = Math.min(stScroll, Math.max(0, max));
+  });
 }
 
 function plOverflowCheck(bar) {
@@ -2573,25 +2624,32 @@ function plMoreRebuild() {
     it.className = "pl-more-item" + (p.id === activeListId ? " active" : "");
     it.innerHTML = '<span class="m-dot">' + (p.id === activeListId ? "●" : "") + '</span><span class="m-name"></span>';
     it.querySelector(".m-name").textContent = p.name;
-    it.addEventListener("click", () => { plMoreHide(); if (p.id !== activeListId) { switchPlaylist(p.id); plRevealTab(p.id); } });
+    it.addEventListener("click", () => {
+      plMoreHide();
+      if (p.id !== activeListId) { switchPlaylist(p.id); plRevealTab(p.id); }
+    });
     m.appendChild(it);
   });
 }
 
 // 把指定 id 的标签滚动到标签栏可视区域（用于从⋮下拉选择后定位）
 function plRevealTab(id) {
-  const bar = document.getElementById("plTabs");
-  if (!bar) return;
-  const tab = bar.querySelector('.pl-tab[data-id="' + id + '"]');
-  if (!tab) return;
-  const barR = bar.getBoundingClientRect();
-  const r = tab.getBoundingClientRect();
-  const left = r.left - barR.left + bar.scrollLeft;   // 标签相对 bar 内容区左端
-  const right = r.right - barR.left + bar.scrollLeft;
-  const vL = bar.scrollLeft;
-  const vR = bar.scrollLeft + bar.clientWidth;        // 右侧按钮在容器之外，标签对齐到容器可视右缘即可
-  if (left < vL) bar.scrollLeft = Math.max(0, left - 6);                // 在左：向左滚到顶
-  else if (right > vR) bar.scrollLeft = right - bar.clientWidth + 6;    // 在右：让标签右侧贴容器右缘
+  // 包一层 rAF：必须晚于 renderPlaylistTabs 里“恢复横向滚动位置”的 rAF 执行，
+  // 否则刚设置的新 scrollLeft 会被恢复逻辑覆盖（从⋮下拉选择被隐藏列表时定位失效）
+  requestAnimationFrame(() => {
+    const bar = document.getElementById("plTabs");
+    if (!bar) return;
+    const tab = bar.querySelector('.pl-tab[data-id="' + id + '"]');
+    if (!tab) return;
+    const barR = bar.getBoundingClientRect();
+    const r = tab.getBoundingClientRect();
+    const left = r.left - barR.left + bar.scrollLeft;   // 标签相对 bar 内容区左端
+    const right = r.right - barR.left + bar.scrollLeft;
+    const vL = bar.scrollLeft;
+    const vR = bar.scrollLeft + bar.clientWidth;        // 右侧按钮在容器之外，标签对齐到容器可视右缘即可
+    if (left < vL) bar.scrollLeft = Math.max(0, left - 6);                // 在左：向左滚到顶
+    else if (right > vR) bar.scrollLeft = right - bar.clientWidth + 6;    // 在右：让标签右侧贴容器右缘
+  });
 }
 
 // 拖动排序：把 fromId 列表移动到 toId 位置（前），默认列表保持固定在首位

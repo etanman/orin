@@ -845,6 +845,19 @@ body.playing .track-thumb.now::before {
 .albums-grid::-webkit-scrollbar-thumb:hover { background: #4a4a58; }
 .albums-grid .empty { grid-column: 1 / -1; }
 .album-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.album-card .album-cover { transition: box-shadow .18s ease, transform .18s ease; }
+/* 选中态：柔和外发光 + 轻微上浮，不用加粗描边（无描边线，深浅主题下均有柔光且不闪白边） */
+.album-card.selected .album-cover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 16px 30px rgba(0, 0, 0, .45),
+    0 0 24px 4px rgba(255, 255, 255, .18);
+}
+body.light .album-card.selected .album-cover {
+  box-shadow:
+    0 16px 30px rgba(0, 0, 0, .18),
+    0 0 24px 4px rgba(31, 103, 107, .30);
+}
 .album-cover {
   position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden;
   background: linear-gradient(135deg, rgba(var(--accent),.4), rgba(var(--accent2),.3));
