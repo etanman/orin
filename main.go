@@ -20,6 +20,15 @@ var miniIconBytes []byte
 // mainWin 保存主窗口引用，供"打开Orin"/第二实例唤起时使用
 var mainWin *application.WebviewWindow
 
+// windowThemeBackground 返回与用户界面主题匹配的窗口初始背景色：
+// light 用白色，dark（默认）用接近黑的底色，避免加载 HTML 前闪现相反颜色。
+func windowThemeBackground(theme string) application.RGBA {
+	if theme == "light" {
+		return application.NewRGB(255, 255, 255)
+	}
+	return application.NewRGB(18, 18, 22)
+}
+
 func main() {
 	// 全局崩溃捕获：把 panic 堆栈写入 orin-crash.log，便于定位闪退根因
 	defer recoverPanic()
@@ -70,7 +79,9 @@ func main() {
 			DisableFramelessWindowDecorations: true,
 			NonClientRegionSupport: true,
 		},
-		BackgroundColour: application.NewRGB(18, 18, 22),
+		// 窗口背景色跟随用户上次保存的主题：深色用接近黑的底色，浅色用白色，
+		// 避免 HTML 内容渲染前先闪现与最终主题相反的颜色（例如浅色主题下的黑窗）。
+		BackgroundColour: windowThemeBackground(loadConfig().Theme),
 		StartState:       application.WindowStateNormal,
 	})
 	mainWin = win
