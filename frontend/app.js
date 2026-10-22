@@ -2407,7 +2407,8 @@ function rebuildAlbumList() {
 }
 
 // 创建/复位单例“专辑播放”列表并切换到它、切换到播放列表面板。
-// 双击不同专辑封面即用新专辑曲目冲掉旧内容（重置顺序与删除集）。
+// 每次双击专辑封面都会用该专辑曲目“重新加载”：不管是否同一专辑，
+// 都清空之前的顺序与手动删除集，保证来源列表变更后能重新聚合全部歌曲。
 function ensureAlbumPlaylist(album) {
   if (!album || !album.key) return null;
   let alb = albumPlay();
@@ -2419,14 +2420,12 @@ function ensureAlbumPlaylist(album) {
     const ins = defIdx >= 0 ? defIdx + 1 : playlists.length;
     playlists.splice(ins, 0, alb);
   } else {
-    // 已存在：若换专辑（或同名但艺术家不同）则重置内容/顺序/删除集
-    if (alb.albumKey !== album.key) {
-      alb.albumKey = album.key;
-      alb.albumName = album.name;
-      alb.albumArtist = album.artist;
-      alb.albumOrder = [];
-      alb.albumRemoved = new Set();
-    }
+    // 已存在：一律用当前专辑重新加载，清空顺序与删除集（即使双击原专辑也重载）
+    alb.albumKey = album.key;
+    alb.albumName = album.name;
+    alb.albumArtist = album.artist;
+    alb.albumOrder = [];
+    alb.albumRemoved = new Set();
   }
   rebuildAlbumList();
   switchPlaylist(alb.id);
@@ -2750,7 +2749,12 @@ async function pickAndOpenFolder() {
   if (dir) doAddPaths([dir]);
 }
 function clearList() {
-  if (plIsReadonly()) { notify("只读列表（CD）不能清空"); return; }
+  const a = plActive();
+  if (a && a.readonly) {
+    // “我喜爱的”“专辑播放”为聚合只读列表，内容由其它列表自动汇总，不能直接清空
+    notify("只读列表不能清空");
+    return;
+  }
   tracks = [];
   commitTracks();
   current = -1;
