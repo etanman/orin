@@ -3410,7 +3410,7 @@ settingsMask.addEventListener("mousedown", (e) => { if (e.target === settingsMas
 
 // ===== 关于对话框 =====
 const aboutMask = document.getElementById("aboutMask");
-function openAbout() { aboutMask.classList.add("open"); }
+function openAbout() { aboutMask.classList.add("open"); Call.ByID(MID.appVer).then(v => { const el = document.querySelector(".about-version"); if (el && v) el.textContent = "版本 " + v; }).catch(() => {}); }
 function closeAbout() { aboutMask.classList.remove("open"); }
 document.getElementById("btnAboutClose").addEventListener("click", closeAbout);
 aboutMask.addEventListener("mousedown", (e) => { if (e.target === aboutMask) closeAbout(); });
