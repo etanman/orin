@@ -863,6 +863,10 @@ body.light .album-card.selected .album-cover {
   background: linear-gradient(135deg, rgba(var(--accent),.4), rgba(var(--accent2),.3));
   outline: 1px solid rgba(var(--accent),.25);
 }
+/* 专辑墙封面：默认不显示高音谱号占位（加载封面期间保持纯渐变底，避免闪一下谱号再出封面），
+   仅当后端确认该专辑无封面（.no-cover）时才显示谱号作装饰 */
+.album-card .album-cover::before { display: none; }
+.album-card .album-cover.no-cover::before { display: block; }
 .album-name { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .album-artist { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

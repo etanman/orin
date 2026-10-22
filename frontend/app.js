@@ -1984,7 +1984,8 @@ function renderAlbums() {
     const artistEl = card.querySelector(".album-artist");
     if (nameEl.scrollWidth > nameEl.clientWidth) nameEl.title = a.name;
     if (artistEl.scrollWidth > artistEl.clientWidth) artistEl.title = a.artist;
-    // 异步加载封面（内嵌或同目录 cover.jpg 均可）
+    // 异步加载封面（内嵌或同目录 cover.jpg 均可）；加载期间不显示高音谱号占位，
+    // 仅当确认无封面时才加 .no-cover 显示谱号（避免闪一下谱号再出封面）
     if (a.path) {
       const coverEl = card.querySelector(".album-cover");
       Call.ByID(MID.cover, a.path).then(d => {
@@ -1992,19 +1993,34 @@ function renderAlbums() {
           const img = document.createElement("img");
           img.src = d;
           coverEl.appendChild(img);
+        } else if (coverEl && coverEl.isConnected) {
+          coverEl.classList.add("no-cover");
         }
-      }).catch(() => {});
+      }).catch(() => { if (coverEl && coverEl.isConnected) coverEl.classList.add("no-cover"); });
+    } else if (card.querySelector(".album-cover")) {
+      card.querySelector(".album-cover").classList.add("no-cover");
     }
   });
 }
 
+// 专辑墙重建指纹：由全部列表的曲目集合生成。切换「专辑」标签时不无条件重建（否则每次整墙
+// 刷新、重新加载封面会像闪一下），仅当曲目集合发生变化时才重建
+let albumsFpCache = null;
+function albumsFingerprint() {
+  let s = "";
+  (playlists || []).forEach(p => (p.tracks || []).forEach(t => { s += (t.id != null ? t.id : t.path) + ","; }));
+  return s;
+}
 document.querySelectorAll(".tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
     document.querySelectorAll(".panel").forEach(x => x.classList.add("hidden"));
     tab.classList.add("active");
     document.getElementById("panel-" + tab.dataset.panel).classList.remove("hidden");
-    if (tab.dataset.panel === "albums") renderAlbums();
+    if (tab.dataset.panel === "albums") {
+      const fp = albumsFingerprint();
+      if (fp !== albumsFpCache) { albumsFpCache = fp; renderAlbums(); }
+    }
   });
 });
 
