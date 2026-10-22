@@ -718,8 +718,11 @@ async function restoreLastPlay() {
   try { st = await Call.ByID(MID.getLastPlay); } catch (_) {}
   if (!st || !st.path) return false;
   // 跨全部播放列表查找上次播放的曲目；不在当前列表时自动切换过去
+  // 跳过“我喜爱的 / 专辑播放”这类聚合虚拟列表（它们只是其它列表曲目的视图）：
+  // 否则已收藏的歌曲会先在聚合列表里命中，导致启动时错误地切到“我喜爱的”而非其归属列表
   let list = null, idx = -1;
   for (const p of playlists) {
+    if (p.isFav || p.isAlbum) continue;
     const i = p.tracks.findIndex(t => t.path === st.path && (t.cueOffset || 0) === (st.cueOffset || 0));
     if (i >= 0) { list = p; idx = i; break; }
   }
