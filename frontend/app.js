@@ -131,9 +131,10 @@ const MID = {
 // i18n
 let uiLang = (() => {
   let v = localStorage.getItem('orin.lang');
-  if (v === 'zh' || v === 'en') return v;
+  if (v === 'zh' || v === 'en' || v === 'zh-TW') return v;
   const sys = (navigator.languages && navigator.languages[0] || navigator.language || 'zh').toLowerCase();
-  return sys.startsWith('zh') ? 'zh' : 'en';
+  if (sys.startsWith('zh')) return (sys.indexOf('tw') >= 0 || sys.indexOf('hant') >= 0 || sys.indexOf('hk') >= 0) ? 'zh-TW' : 'zh';
+  return 'en';
 })();
 function t(k, v) { let s = (i18n[uiLang] || i18n.zh)[k] ?? i18n.zh[k] ?? k; if (v && typeof v==='object') for (const p in v) s = s.replace(new RegExp('\{'+p+'\}', 'g'), v[p]); return s; }
 const translate = t; // 别名：避免在 renderQueue 等作用域内被名为 t 的曲目变量遮蔽
@@ -150,7 +151,7 @@ const i18n = {
     miClear:'清空列表', miSettings:'设置', miAbout:'关于',
     modalSettings:'⚙ 设置', setGroupLayout:'布局', setGroupAudio:'声卡 / 声音',
     setLabelTheme:'主题', optThemeDark:'深色', optThemeLight:'浅色',
-    setLabelLang:'语言', optLangZh:'中文', optLangEn:'English',
+    setLabelLang:'语言', optLangZh:'简体中文', optLangZhTW:'繁體中文', optLangEn:'English',
     setLabelCover:'封面风格',
     optCoverStatic:'唱片', optCoverDynamic:'唱机', optCoverCD:'CD', optCoverCassette:'磁带',
     setLabelWave:'频谱样式',
@@ -196,6 +197,64 @@ const i18n = {
     copyFail:'复制失败', lyrSaved:'歌词已保存到本地', removedN:'已从列表移除 {n} 首',
     saveFail:'保存失败',
   },
+  'zh-TW': {
+    tbTag:'音樂播放器', tbTitle:'未播放',
+    titleMenu:'功能表', titleMinimize:'最小化', titleMaximize:'最大化', titleClose:'關閉',
+    titlePrev:'上一首', titleStop:'停止', titlePlay:'播放', titlePause:'暫停', titleNext:'下一首',
+    titleVolume:'音量', titleVolMinus:'減小', titleVolPlus:'增大', titleLoop:'循環模式',
+    titleFx:'音效調整', titleFxPanel:'音效調整', titleFxEQ:'圖形 EQ 開關', titleFxClose:'關閉',
+    fxPresetLabel:'預設', fxReset:'重設',
+    knobBass:'低音', knobMid:'中音', knobTreble:'高音', knobSpeed:'速度', knobPitch:'變調',
+    miOpenFiles:'開啟檔案', miOpenFolder:'開啟資料夾', miOpenCD:'開啟CD',
+    miClear:'清空清單', miSettings:'設定', miAbout:'關於',
+    modalSettings:'⚙ 設定', setGroupLayout:'版面配置', setGroupAudio:'音效卡 / 聲音',
+    setLabelTheme:'主題', optThemeDark:'深色', optThemeLight:'淺色',
+    setLabelLang:'語言', optLangZh:'簡體中文', optLangZhTW:'繁體中文', optLangEn:'English',
+    setLabelCover:'封面風格',
+    optCoverStatic:'黑膠唱片', optCoverDynamic:'唱機', optCoverCD:'CD', optCoverCassette:'卡帶',
+    setLabelWave:'頻譜樣式',
+    optWaveWave:'琉璃光柱', optWavePeak:'流星墜雨', optWaveLine:'漣漪波痕',
+    optWaveDots:'繁星律動', optWaveBlocks:'霓虹音階', optWaveLED:'炫彩燈條',
+    setLabelLeftW:'左右欄比例', setLabelWinSize:'介面大小', valWinSizeStd:'標準',
+    setLabelAutoPlay:'新增 / 開啟後自動播放', setLabelRememberPlay:'記住上次播放狀態',
+    setLabelCloseTray:'關閉時最小化到系統托盤',
+    setLabelDevice:'輸出裝置', optDeviceDefault:'系統預設輸出', setLabelVolume:'系統音量',
+    tabList:'播放清單', tabLyrics:'歌詞', tabAlbums:'專輯',
+    placeholderSearch:'搜尋歌曲、藝人、專輯…', noLyrics:'暫無歌詞',
+    modalAbout:'關於', aboutName:'Orin 播放器', aboutVer:'版本 {v}',
+    aboutDesc:'簡潔、沉浸式的本機音樂播放器，支援 FLAC / APE / WAV / MP3 等格式解碼，多種播放介面。',
+    modalProps:'詳細資訊', propsTitle:'標題', propsArtist:'藝人', propsAlbum:'專輯',
+    propsAlbumArtist:'專輯藝人', propsGenre:'類型', propsTrackNo:'音軌', propsYear:'年份',
+    propsDuration:'時長', propsFormat:'格式', propsBitDepth:'位元深度', propsBitrate:'位元率',
+    propsSample:'取樣率', propsChannels:'聲道', propsSize:'檔案大小', propsModTime:'修改時間',
+    ctxSetPlaying:'設為正在播放', ctxPlayNext:'下一首播放', ctxExport:'匯出播放清單',
+    ctxExportMP3:'匯出 MP3', ctxRemove:'從清單中移除', ctxReveal:'開啟所在資料夾', ctxProps:'詳細資訊',
+    lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除',
+    plMenuRename:'重新命名', plMenuClear:'清空本清單', plMenuDup:'複製清單', plMenuDelete:'刪除清單',
+    valWinSizeS:'緊湊', valWinSizeM:'緊湊', valWinSizeStd:'標準', valWinSizeL:'寬鬆', valWinSizeXL:'更大',
+    fxTitle:'音效調整',
+    presetCustom:'（自訂）', presetNormal:'普通', presetPop:'流行', presetRock:'搖滾',
+    presetJazz:'爵士', presetClassical:'古典', presetElectronic:'電子', presetBass:'重低音',
+    presetVocalEnh:'人聲增強', presetTrebleBoost:'超高音', presetDance:'舞曲',
+    emptyHint1:'將歌曲或資料夾', emptyHint2:'拖入視窗即可播放', emptyHint3:'也支援 CUE · M3U · ZIP · RAR · 7Z',
+    listInfoUnit:'首',
+    plDefault:'預設清單', plNext:'播放清單', plFav:'我喜愛的', plAlbums:'專輯播放',
+    modeOff:'順序播放', modeAll:'清單循環', modeOne:'單曲循環', modeShuffle:'隨機播放',
+    plAll:'全部清單', plNew:'新增播放清單',
+    notifyFavAdd:'我喜愛的清單不能新增歌曲', notifyAlbumAdd:'專輯播放清單不能手動新增歌曲',
+    unknownArtist:'未知藝人', trackRating:'評級', trackFav:'我喜愛的',
+    unknownAlbum:'未知專輯', grpCountUnit:'首',
+    exportEmpty:'清單為空，無可匯出歌曲', exportM3UDone:'已匯出 {n} 首歌曲（M3U）', exportFail:'匯出失敗',
+    exportMP3Fail:'匯出 MP3 失敗', exportMP3Done:'已匯出 MP3', exporting:'正在匯出',
+    exportBatchFail:'批次匯出失敗', exportBatchDone:'匯出完成：{ok} 首成功，{failed} 首失敗',
+    exportBatchDone2:'已匯出 {n} 首 MP3 到', pickDirFail:'選擇目錄失敗', copyBtn:'複製數值', copiedValue:'已複製數值',
+    chStereo:'立體聲', chMono:'單聲道', chCount:'聲道',
+    switchToCD:'請先切換到 CD 封面效果', cdNotDetected:'未偵測到音訊CD，請放入光碟後重試',
+    cdLoaded:'已載入音訊CD，共 {n} 首', readonlyNoClear:'唯讀清單不能清空',
+    grpRemoved:'已移除該專輯分組（{n} 首）', lyrCopied:'歌詞已複製到剪貼簿',
+    copyFail:'複製失敗', lyrSaved:'歌詞已儲存到本機', removedN:'已從清單移除 {n} 首',
+    saveFail:'儲存失敗',
+  },
   en: {
     tbTag:'Music Player', tbTitle:'Not Playing',
     titleMenu:'Menu', titleMinimize:'Minimize', titleMaximize:'Maximize', titleClose:'Close',
@@ -208,7 +267,7 @@ const i18n = {
     miClear:'Clear List', miSettings:'Settings', miAbout:'About',
     modalSettings:'⚙ Settings', setGroupLayout:'Layout', setGroupAudio:'Audio',
     setLabelTheme:'Theme', optThemeDark:'Dark', optThemeLight:'Light',
-    setLabelLang:'Language', optLangZh:'中文', optLangEn:'English',
+    setLabelLang:'Language', optLangZh:'简体中文', optLangZhTW:'繁體中文', optLangEn:'English',
     setLabelCover:'Cover Style',
     optCoverStatic:'Vinyl', optCoverDynamic:'Turntable', optCoverCD:'CD', optCoverCassette:'Cassette',
     setLabelWave:'Spectrum',
@@ -1782,6 +1841,7 @@ function filteredTracks() {
 }
 
 function renderQueue() {
+  const st = queueEl.scrollTop; // preserve scroll position across rerender
   viewTracks = filteredTracks();
   queueEl.innerHTML = "";
   document.getElementById("listInfo").textContent = viewTracks.length + " " + t('listInfoUnit');
@@ -1959,6 +2019,7 @@ function renderQueue() {
   }
   // 结束最后一组：写入数量
   if (grpCountEl) grpCountEl.textContent = grpCount + " " + translate("grpCountUnit");
+  requestAnimationFrame(() => { queueEl.scrollTop = st; });
 }
 
 // 判断本次拖拽是否为从系统外部拖入文件（外部拖拽的 dataTransfer.types 必含 Files；
@@ -2420,7 +2481,12 @@ async function doAddPaths(paths) {
       // 修正当前播放项索引（对象重定位）
       if (playingTrack) current = tracks.indexOf(playingTrack);
       renderQueue();
-      scrollTracksToIndex(insertAt); // 滚动到新添加曲目位置，让用户看到
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (insertAt >= tracks.length - 1) queueEl.scrollTop = queueEl.scrollHeight;
+          else scrollTracksToIndex(insertAt);
+        });
+      }); // 滚动到新添加曲目位置，让用户看到
       await persistTracks(); // 等保存完成，避免关闭窗口时丢失
       // 注释：添加文件后不自动播放（自动播放仅用于“打开软件时”加载已保存列表）
     }
@@ -2433,7 +2499,7 @@ async function doAddPaths(paths) {
 function scrollTracksToIndex(targetIdx) {
   if (!queueEl || isNaN(targetIdx) || targetIdx < 0) return;
   const row = Array.from(queueEl.querySelectorAll(".track")).find(r => Number(r.dataset.idx) === targetIdx);
-  if (row) row.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (row) row.scrollIntoView({ block: "nearest" });
 }
 
 // ===== 播放列表持久化 =====

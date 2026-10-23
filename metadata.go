@@ -23,7 +23,11 @@ var audioExts = map[string]bool{
 	".wma": true, ".aiff": true, ".aif": true,
 }
 
-var coverNames = []string{"cover", "folder", "front", "album", "default", "art"}
+// 目录封面候选名按优先级排序（不含与音乐文件同名的情况，同名最优先）。
+var coverNames = []string{"cover", "album", "front", "folder", "default", "art"}
+
+// coverExts 支持的目录封面图片扩展名（含 jpg/png/bmp）。
+var coverExts = []string{".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
 func isAudioFile(path string) bool {
 	return audioExts[strings.ToLower(filepath.Ext(path))]
@@ -158,18 +162,35 @@ func findLyricFile(audioPath, artist, title string) string {
 	return ""
 }
 
-// hasDirCover 判断同目录下是否存在 cover/folder 等封面图文件（与 extractCover 规则一致）。
-func hasDirCover(path string) bool {
+// findDirCover 在同目录下查找封面图片，返回绝对路径；找不到返回 ""。
+// 匹配优先级：
+//  1. 与音乐文件同名（含 CUE 引用场景，basename 相同）的图片，按 jpg/png/bmp 等扩展名顺序
+//  2. 依次按 coverNames 顺序（cover → album → front → folder → default → art）
+func findDirCover(path string) string {
 	dir := filepath.Dir(path)
+	// 1) 同名优先：与音乐文件相同的 basename
+	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	for _, ext := range coverExts {
+		p := filepath.Join(dir, base+ext)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	// 2) 常规候选名
 	for _, name := range coverNames {
-		for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp", ".bmp"} {
+		for _, ext := range coverExts {
 			p := filepath.Join(dir, name+ext)
 			if info, err := os.Stat(p); err == nil && !info.IsDir() {
-				return true
+				return p
 			}
 		}
 	}
-	return false
+	return ""
+}
+
+// hasDirCover 判断同目录下是否存在封面图文件（与 extractCover 的 findDirCover 规则一致）。
+func hasDirCover(path string) bool {
+	return findDirCover(path) != ""
 }
 
 // extractCover returns a base64 data-url of the embedded or directory album art.
@@ -187,20 +208,15 @@ func extractCover(path string) (string, bool) {
 		}
 		f.Close()
 	}
-	// directory cover
-	dir := filepath.Dir(path)
-	for _, name := range coverNames {
-		for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp", ".bmp"} {
-			p := filepath.Join(dir, name+ext)
-			if info, err := os.Stat(p); err == nil && !info.IsDir() {
-				if b, err := os.ReadFile(p); err == nil {
-					mime := "image/" + strings.TrimPrefix(ext, ".")
-					if mime == "image/jpg" {
-						mime = "image/jpeg"
-					}
-					return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), true
-				}
+	// directory cover —— 复用 findDirCover 的同名优先 + coverNames 顺序
+	if p := findDirCover(path); p != "" {
+		ext := strings.ToLower(filepath.Ext(p))
+		if b, err := os.ReadFile(p); err == nil {
+			mime := "image/" + strings.TrimPrefix(ext, ".")
+			if mime == "image/jpg" {
+				mime = "image/jpeg"
 			}
+			return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), true
 		}
 	}
 	return "", false
