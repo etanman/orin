@@ -1612,7 +1612,7 @@ function renderQueue() {
   queueEl.innerHTML = "";
   document.getElementById("listInfo").textContent = viewTracks.length + " 首";
   if (viewTracks.length === 0) {
-    queueEl.innerHTML = '<div class="empty">将歌曲或文件夹<br>拖入窗口即可播放<br><br><strong>也支持 CUE · M3U · ZIP · 7Z · RAR</strong></div>';
+    queueEl.innerHTML = '<div class="empty">将歌曲或文件夹<br>拖入窗口即可播放<br><br><strong>也支持 CUE · M3U · ZIP · RAR · 7Z</strong></div>';
     return;
   }
   // 按专辑自动分组（相邻且专辑相同的轨道归为一组；无专辑归入独立组）

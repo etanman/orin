@@ -47,10 +47,10 @@ func scanArchive(archive string) []Track {
 	switch strings.ToLower(filepath.Ext(archive)) {
 	case ".zip":
 		entries = zipArchiveEntries(archive)
-	case ".7z":
-		entries = sevenzipArchiveEntries(archive)
 	case ".rar":
 		entries = rarArchiveEntries(archive)
+	case ".7z":
+		entries = sevenzipArchiveEntries(archive)
 	default:
 		return nil
 	}
@@ -181,10 +181,10 @@ func materializeEntry(archive, entry string) (string, func(), error) {
 	switch strings.ToLower(filepath.Ext(archive)) {
 	case ".zip":
 		return materializeZip(archive, entry)
-	case ".7z":
-		return materialize7z(archive, entry)
 	case ".rar":
 		return materializeRar(archive, entry)
+	case ".7z":
+		return materialize7z(archive, entry)
 	}
 	return "", nil, fmt.Errorf("unsupported archive: %s", filepath.Ext(archive))
 }
