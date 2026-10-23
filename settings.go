@@ -55,6 +55,8 @@ type playState struct {
 	CueOffset int     `json:"cueOffset"`
 	CueEnd    int     `json:"cueEnd"`
 	Pos       float64 `json:"pos"`
+	Archive   string  `json:"archive,omitempty"`
+	Entry     string  `json:"entry,omitempty"`
 }
 
 type toneSet struct {

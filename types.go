@@ -26,6 +26,8 @@ type Track struct {
 	Rating        int    `json:"rating"`    // user star rating 0-5 (0 = none)
 	Favorite      bool   `json:"favorite"`  // user favorite (heart)
 	IsCD          bool   `json:"isCD"`      // true 表示这是一个音频CD轨道（经 MCI 播放，非文件）
+	Archive       string `json:"archive"`   // 压缩包绝对路径；空 = 普通文件 / 非压缩条目
+	Entry         string `json:"entry"`     // 压缩包内条目路径（Archive 非空时有效）
 }
 
 // Playlist is a named, ordered collection of tracks (foobar-style multi-playlist).

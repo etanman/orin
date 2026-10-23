@@ -1023,12 +1023,13 @@ body.light .toast-bar-wrap { background: rgba(0,0,0,.1); }
 }
 .props-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .props-row { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; }
-.props-k { width: 88px; flex-shrink: 0; font-size: 12px; color: var(--muted); text-align: right; }
-.props-v { font-size: 13px; color: var(--text); word-break: break-all; }
+.props-k { width: 88px; flex-shrink: 0; font-size: 12px; color: var(--muted); text-align: right; user-select: none; }
+.props-v { font-size: 13px; color: var(--text); word-break: break-all; user-select: text; }
 .props-path {
   margin: 8px 18px 16px; padding: 10px 12px; border-radius: 10px;
   background: rgba(255,255,255,.04); border: 1px solid var(--border);
   font-size: 12px; color: var(--muted); word-break: break-all; line-height: 1.5;
+  user-select: text;
 }
 
 /* ===== 关于对话框 ===== */

@@ -46,6 +46,10 @@ func (s *LibraryService) OpenPaths(paths []string) ([]Track, error) {
 			out = append(out, s.expandM3U(p)...)
 			continue
 		}
+		if isArchiveFile(p) {
+			out = append(out, scanArchive(p)...)
+			continue
+		}
 		if isAudioFile(p) {
 			out = append(out, safeScan(p))
 		}
@@ -181,8 +185,15 @@ func (s *LibraryService) expandM3U(m3uPath string) []Track {
 }
 
 // GetCover returns base64 data-url for a track's album art.
-func (s *LibraryService) GetCover(path string) (string, error) {
-	c, ok := extractCover(path)
+// archive/entry 非空时表示该曲目来自压缩包：物化到临时文件后取封面。
+func (s *LibraryService) GetCover(path string, archive string, entry string) (string, error) {
+	var c string
+	var ok bool
+	if archive != "" {
+		c, ok = extractCoverArchive(archive, entry)
+	} else {
+		c, ok = extractCover(path)
+	}
 	if !ok {
 		return "", fmt.Errorf("no cover found")
 	}
@@ -566,6 +577,11 @@ func (s *LibraryService) ExportMP3Batch(tracks []Track, dir string) (batchExport
 func refreshDurations(tracks []Track) bool {
 	changed := false
 	for i := range tracks {
+		// 压缩包曲目：Path 指向压缩包本身，无法直接 re-probe，且扫描时已补齐全部
+		// 音频参数，跳过（不能把压缩包当音频文件扫描）。
+		if tracks[i].Archive != "" {
+			continue
+		}
 		// CUE 末曲修复：旧库中末曲记录 CueEnd=0、Duration 是整张专辑总时长。
 		// 正确时长 = 总时长 - 末曲起始偏移，据此就地修正并持久化。
 		if t := &tracks[i]; t.CueOffset > 0 && t.CueEnd <= t.CueOffset && t.Duration > t.CueOffset {

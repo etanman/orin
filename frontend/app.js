@@ -440,7 +440,7 @@ async function loadCover(track) {
   if (!track) { coverIsDefault = true; img.src = defaultCover(); return; }
   try {
     // 总是尝试取封面（内嵌或同目录 cover.jpg 均可），不再依赖 hasCover 标志，避免旧库漏显
-    const dataUrl = await Call.ByID(MID.cover, track.path);
+    const dataUrl = await Call.ByID(MID.cover, track.path, track.archive || "", track.entry || "");
     if (dataUrl) {
       img.onload = () => {
         if (track === tracks[current]) extractColors(img);
@@ -696,7 +696,7 @@ function playIndex(i) {
   if (cdMode) { cdStopPoller(); cdMode = false; }
   // 交由 Go 后端：libav 解码 + oto 直送声卡。cueOffset/cueEnd 由后端定位与限长。
   // promise 在 resolve 时后端 Load 已完成，供恢复播放等场景 await 后再 seek
-  const p = Call.ByID(MID.play, t.path, t.cueOffset || 0, t.cueEnd || 0).then(err => {
+  const p = Call.ByID(MID.play, t.path, t.cueOffset || 0, t.cueEnd || 0, t.archive || "", t.entry || "").then(err => {
     if (err) {
       document.body.classList.remove("playing");
       document.getElementById("npTitle").textContent = "无法播放 — " + (t.title || t.path);
@@ -723,7 +723,7 @@ async function restoreLastPlay() {
   let list = null, idx = -1;
   for (const p of playlists) {
     if (p.isFav || p.isAlbum) continue;
-    const i = p.tracks.findIndex(t => t.path === st.path && (t.cueOffset || 0) === (st.cueOffset || 0));
+    const i = p.tracks.findIndex(t => t.path === st.path && (t.cueOffset || 0) === (st.cueOffset || 0) && (t.archive || "") === (st.archive || "") && (t.entry || "") === (st.entry || ""));
     if (i >= 0) { list = p; idx = i; break; }
   }
   if (!list || idx < 0) return false;
@@ -1414,6 +1414,7 @@ function bindBackendEvents() {
       const t = tracks[current];
       const save = () => Call.ByID(MID.setLastPlay, {
         path: t.path, cueOffset: t.cueOffset || 0, cueEnd: t.cueEnd || 0, pos: cur,
+        archive: t.archive || "", entry: t.entry || "",
       }).catch(() => {});
       if (isPlay && now - lastPlaySave > 3000) { lastPlaySave = now; save(); }
       else if (!isPlay && wasPlaying) { save(); }
@@ -1611,7 +1612,7 @@ function renderQueue() {
   queueEl.innerHTML = "";
   document.getElementById("listInfo").textContent = viewTracks.length + " 首";
   if (viewTracks.length === 0) {
-    queueEl.innerHTML = '<div class="empty">将歌曲或文件夹<br>拖入窗口即可播放<br><br><strong>也支持 CUE 与 M3U</strong></div>';
+    queueEl.innerHTML = '<div class="empty">将歌曲或文件夹<br>拖入窗口即可播放<br><br><strong>也支持 CUE · M3U · ZIP · 7Z · RAR</strong></div>';
     return;
   }
   // 按专辑自动分组（相邻且专辑相同的轨道归为一组；无专辑归入独立组）
@@ -1647,8 +1648,8 @@ function renderQueue() {
         '<span class="g-count"></span>';
       grpCountEl = groupCoverEl.querySelector(".g-count");
       // 异步加载该组首曲封面（内嵌或同目录 cover.jpg 均可）
-      (function (coverEl, tPath) {
-        Call.ByID(MID.cover, tPath).then(d => {
+      (function (coverEl, tPath, tArch, tEntry) {
+        Call.ByID(MID.cover, tPath, tArch || "", tEntry || "").then(d => {
           if (d && coverEl && coverEl.isConnected) {
             const img = document.createElement("img");
             img.onload = () => { img.style.display = "block"; };
@@ -1656,7 +1657,7 @@ function renderQueue() {
             coverEl.appendChild(img);
           }
         }).catch(() => {});
-      })(groupCoverEl.querySelector(".g-thumb"), t.path);
+      })(groupCoverEl.querySelector(".g-thumb"), t.path, t.archive || "", t.entry || "");
       // 双击分组头：仅收纳/展开本组（记住并恢复滚动位置，避免回到顶部）
       (function (key) {
         groupCoverEl.addEventListener("dblclick", () => {
@@ -1952,7 +1953,7 @@ function renderAlbums() {
       if (entry) {
         entry.count++;
       } else {
-        albumMap.set(key, { key, name: album, artist, path: t.path, count: 1 });
+        albumMap.set(key, { key, name: album, artist, path: t.path, archive: t.archive || "", entry: t.entry || "", count: 1 });
       }
     });
   });
@@ -1991,7 +1992,7 @@ function renderAlbums() {
     // 仅当确认无封面时才加 .no-cover 显示谱号（避免闪一下谱号再出封面）
     if (a.path) {
       const coverEl = card.querySelector(".album-cover");
-      Call.ByID(MID.cover, a.path).then(d => {
+      Call.ByID(MID.cover, a.path, a.archive || "", a.entry || "").then(d => {
         if (d && coverEl && coverEl.isConnected) {
           const img = document.createElement("img");
           img.src = d;
@@ -3200,10 +3201,12 @@ function openProps() {
   setProp("pChannels", t.channels === 2 ? "立体声" : (t.channels === 1 ? "单声道" : (t.channels ? t.channels + " 声道" : "")));
   setProp("pSize", "");
   setProp("pModTime", "");
-  document.getElementById("pPath").textContent = (t.path || "") + (t.cueOffset ? "  [CUE 偏移 +" + t.cueOffset + "s]" : "");
+  let pathDisp = t.path || "";
+  if (t.archive && t.entry) pathDisp += "|" + t.entry;
+  document.getElementById("pPath").textContent = pathDisp + (t.cueOffset ? "  [CUE 偏移 +" + t.cueOffset + "s]" : "");
   const coverImg = document.getElementById("propsCover");
   coverImg.removeAttribute("src");
-  Call.ByID(MID.cover, t.path).then(d => { if (d) coverImg.src = d; }).catch(() => {});
+  Call.ByID(MID.cover, t.path, t.archive || "", t.entry || "").then(d => { if (d) coverImg.src = d; }).catch(() => {});
   Call.ByID(MID.fileInfo, t.path).then(info => {
     if (info) { setProp("pSize", fmtBytes(info.sizeBytes)); setProp("pModTime", info.modTime); }
   }).catch(() => {});

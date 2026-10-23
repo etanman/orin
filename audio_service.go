@@ -42,12 +42,28 @@ func startStatePoller() {
 // 前端通过 Call.ByID 调用这些方法，引擎状态经事件回推（playback-state / playback-ended）。
 type AudioService struct{}
 
-// Play 播放指定文件。path 为文件绝对路径，cueOffset/cueEnd 为 CUE 片段在文件内的起止秒
-// （非 CUE 均为 0）。返回错误信息（空串表示成功）。
-func (s *AudioService) Play(path string, cueOffset int, cueEnd int) string {
+// Play 播放指定轨道。path 为文件/压缩包绝对路径；cueOffset/cueEnd 为 CUE 片段在文件内的
+// 起止秒（非 CUE 均为 0）。archive/entry 非空时表示该曲目来自压缩包：先把条目物化到
+// 临时文件再交给解码器，播放结束后由引擎清理。返回错误信息（空串表示成功）。
+func (s *AudioService) Play(path string, cueOffset int, cueEnd int, archive string, entry string) string {
 	startStatePoller()
-	if err := audioEngine.Load(path, int64(cueOffset), int64(cueEnd)); err != nil {
+	realPath := path
+	var cleanup func()
+	if archive != "" {
+		tmp, cf, err := materializeEntry(archive, entry)
+		if err != nil {
+			return err.Error()
+		}
+		realPath, cleanup = tmp, cf
+	}
+	if err := audioEngine.Load(realPath, int64(cueOffset), int64(cueEnd)); err != nil {
+		if cleanup != nil {
+			cleanup()
+		}
 		return err.Error()
+	}
+	if cleanup != nil {
+		audioEngine.SetTempFile(realPath)
 	}
 	return ""
 }

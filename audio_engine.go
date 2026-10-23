@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -170,6 +171,8 @@ type AudioEngine struct {
 	stopCh  chan struct{}
 	stopped atomic.Bool
 	onEnd   func()
+
+	tempFile string // 当前轨道的物化临时文件（压缩包条目）；播放结束/切换时清理
 }
 
 func newAudioEngine(onEnd func()) *AudioEngine {
@@ -222,6 +225,14 @@ func (e *AudioEngine) ensureContext() error {
 		return nil
 	}
 	return lastErr
+}
+
+// SetTempFile 登记当前轨道对应的物化临时文件路径（压缩包条目的解压产物）。
+// 该文件会在下一次 Load 或 Stop（解码器关闭后）时被删除。
+func (e *AudioEngine) SetTempFile(path string) {
+	e.mu.Lock()
+	e.tempFile = path
+	e.mu.Unlock()
 }
 
 // Load 打开文件为当前轨道并开始播放。cueOffset/cueEnd 为片段在文件内的起始/结束秒
@@ -505,17 +516,19 @@ func (e *AudioEngine) Volume() float64 {
 	return e.volume
 }
 
-// Stop 停止并释放当前解码器。
+// Stop 停止并释放当前解码器（同时清理物化的临时文件，若有）。
 func (e *AudioEngine) Stop() {
 	e.mu.Lock()
 	stopCh := e.stopCh
 	e.stopCh = nil
 	ply := e.ply
 	dec := e.dec
+	tempFile := e.tempFile
 	e.ply = nil
 	e.dec = nil
 	e.src = nil
 	e.pf = nil
+	e.tempFile = ""
 	e.stopped.Store(true)
 	e.mu.Unlock()
 
@@ -526,7 +539,12 @@ func (e *AudioEngine) Stop() {
 		ply.PauseAndStopReading()
 	}
 	if dec != nil {
-		dec.Close()
+		dec.Close() // 先关闭解码器，确保文件句柄释放，Windows 下删除临时文件才不会失败
+	}
+	if tempFile != "" {
+		if err := os.Remove(tempFile); err != nil {
+			appendLog("Stop: remove temp file %q: %v", tempFile, err)
+		}
 	}
 	UpdateThumbbarPlayState(false)
 }
