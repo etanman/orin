@@ -313,8 +313,9 @@ function dynStart() {
   dynPrev = 0;
   const step = (ts) => {
     if ((coverStyle !== "dynamic" && coverStyle !== "cassette") || !document.body.classList.contains("playing")) { dynRaf = 0; return; }
-    // 磁带轮子 5s 一圈（轮径小，视觉上比黑胶 16s 略快才像真实走带）
-    const speed = (coverStyle === "cassette" ? 360 / 5000 : 360 / 16000);
+    // 磁带轮子 5s 一圈逆时针（真实磁带放音时双轮均逆时针，与黑胶顺时针相反）；
+    // 轮径小，视觉上比黑胶 16s 略快才像真实走带
+    const speed = (coverStyle === "cassette" ? -360 / 5000 : 360 / 16000);
     if (dynPrev) dynAngle = ((dynAngle + (ts - dynPrev) * speed) % 360 + 360) % 360;
     dynPrev = ts;
     dynSet(dynAngle);
