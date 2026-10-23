@@ -1,7 +1,11 @@
 package main
 
 import (
+	"archive/tar"
 	"archive/zip"
+	"compress/bzip2"
+	"compress/gzip"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"os"
@@ -10,21 +14,43 @@ import (
 	"unicode/utf8"
 
 	"github.com/bodgit/sevenzip"
+	"github.com/klauspost/compress/zstd"
 	"github.com/nwaples/rardecode/v2"
+	"github.com/ulikunitz/xz"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
 )
 
-// 支持的压缩包格式（含 RAR5，纯 Go 解码，无需 CGO/unrar.dll）。
+// 支持的压缩包格式（含 RAR5/TAR 家族，纯 Go 解码，无需 CGO/unrar.dll）。
 // 由于 libav 解码器只接受真实文件路径（avformat_open_input，无自定义 AVIO），
 // 压缩包内的音频条目统一采用"物化到临时文件"方案：播放/取元数据/取封面前
 // 先把目标条目顺序解压到临时文件，喂给既有解码链路；播放结束后由引擎清理。
+// 注意：TAR 家族带多段后缀（.tar.gz / .tar.xz / .tar.zst …），不能用 filepath.Ext 判断，
+// 统一走 archiveKind 做最长后缀匹配。
 var archiveExts = map[string]bool{
 	".zip": true, ".7z": true, ".rar": true,
+	".tar": true, ".tgz": true, ".tar.gz": true, ".tar.bz2": true,
+	".tar.xz": true, ".txz": true, ".tar.zst": true, ".tzst": true,
+}
+
+// archiveKind 返回压缩包类型的规范化键（全小写，去点）。
+// 后缀可能重叠（.tar.gz 也以 .gz/.tar 结尾），故取“最长匹配”的注册后缀。
+func archiveKind(name string) string {
+	low := strings.ToLower(name)
+	best := ""
+	for ext := range archiveExts {
+		if strings.HasSuffix(low, ext) && len(ext) > len(best) {
+			best = ext
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return strings.TrimPrefix(best, ".")
 }
 
 func isArchiveFile(path string) bool {
-	return archiveExts[strings.ToLower(filepath.Ext(path))]
+	return archiveKind(path) != ""
 }
 
 // archiveEntry 描述压缩包内的一个条目。
@@ -34,7 +60,23 @@ type archiveEntry struct {
 	isDir bool
 }
 
-// scanArchive 枚举 zip/7z/rar 压缩包内所有音频条目，并为每个条目生成虚拟 Track。
+// archiveEntries 枚举压缩包内所有条目（含非音频、非图片，供扫描与封面匹配复用）。
+func archiveEntries(archive string) []archiveEntry {
+	switch archiveKind(archive) {
+	case "zip":
+		return zipArchiveEntries(archive)
+	case "rar":
+		return rarArchiveEntries(archive)
+	case "7z":
+		return sevenzipArchiveEntries(archive)
+	case "tar", "tgz", "tar.gz", "tar.bz2", "tar.xz", "txz", "tar.zst", "tzst":
+		return tarArchiveEntries(archive)
+	default:
+		return nil
+	}
+}
+
+// scanArchive 枚举 zip/7z/rar/tar 家族压缩包内所有音频条目，并为每个条目生成虚拟 Track。
 // 某一条目读取失败不影响其它条目（单个失败被忽略）。
 func scanArchive(archive string) []Track {
 	defer func() {
@@ -44,24 +86,125 @@ func scanArchive(archive string) []Track {
 		}
 	}()
 	var entries []archiveEntry
-	switch strings.ToLower(filepath.Ext(archive)) {
-	case ".zip":
+	switch archiveKind(archive) {
+	case "zip":
 		entries = zipArchiveEntries(archive)
-	case ".rar":
+	case "rar":
 		entries = rarArchiveEntries(archive)
-	case ".7z":
+	case "7z":
 		entries = sevenzipArchiveEntries(archive)
+	case "tar", "tgz", "tar.gz", "tar.bz2", "tar.xz", "txz", "tar.zst", "tzst":
+		entries = tarArchiveEntries(archive)
 	default:
 		return nil
 	}
 	var out []Track
+	// 记录已被 CUE 成功引用并展开成多分轨的音频条目（小写名），
+	// 这类音频不再作为整轨单独出现，避免同一首被识别两次。
+	referenced := map[string]bool{}
+	// 先展开包内 CUE：整碟打包（1 个大音频 + 1 个 CUE）时按 CUE 拆成多个分轨。
+	for _, e := range entries {
+		if e.isDir {
+			continue
+		}
+		if strings.EqualFold(strings.TrimPrefix(filepath.Ext(e.name), "."), "cue") {
+			sub, ref := expandCUEInArchive(archive, e, entries)
+			out = append(out, sub...)
+			if ref != "" {
+				referenced[strings.ToLower(ref)] = true
+			}
+		}
+	}
+	// 其余未被任何 CUE 引用的音频条目照旧作为整轨扫描。
 	for _, e := range entries {
 		if e.isDir || !isAudioFile(e.name) {
+			continue
+		}
+		if referenced[strings.ToLower(e.name)] {
 			continue
 		}
 		out = append(out, scanArchiveEntry(archive, e))
 	}
 	return out
+}
+
+// expandCUEInArchive 解析压缩包内一个 .cue 条目，引用包内的音频文件，输出多个带
+// cueOffset/cueEnd 的分轨 Track（语义与磁盘版 expandCUE 一致），并返回被引用的音频
+// 条目名（供调用方据此跳过整轨、避免重复识别）。
+// CUE 文件先物化到临时文件读取（编码经 decodeTextBytes 自动识别 GBK/UTF-8），引用的
+// 音频条目也走 scanArchiveEntry 物化读元数据，因此最终 Track 的 Path/Archive/Entry
+// 全部正确，前端播放/取封面时经 Play/GetCover 的 archive 链路自动物化。
+func expandCUEInArchive(archive string, cueEntry archiveEntry, entries []archiveEntry) (subTracks []Track, refAudio string) {
+	cueTmp, cleanup, err := materializeEntry(archive, cueEntry.name)
+	if err != nil {
+		return nil, ""
+	}
+	defer cleanup()
+	data, err := os.ReadFile(cueTmp)
+	if err != nil {
+		return nil, ""
+	}
+	tracks, ref := parseCUE(decodeTextBytes(data))
+	ref = strings.TrimSpace(strings.ReplaceAll(ref, "\\", "/"))
+	if ref == "" || len(tracks) == 0 {
+		return nil, ""
+	}
+	// 在包内定位 CUE 引用的音频条目（同名优先，其次仅基名匹配）。
+	var audio archiveEntry
+	found := false
+	refBase := filepath.Base(ref)
+	for _, e := range entries {
+		if e.isDir || !isAudioFile(e.name) {
+			continue
+		}
+		if strings.EqualFold(e.name, ref) || strings.EqualFold(filepath.Base(e.name), refBase) {
+			audio = e
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, ""
+	}
+	base := scanArchiveEntry(archive, audio) // 已设置 Path/Archive/Entry
+	if base.Duration <= 0 {
+		return nil, ""
+	}
+	var out []Track
+	for i, t := range tracks {
+		start := int64(t.Time)
+		var end int64
+		if i+1 < len(tracks) {
+			end = int64(tracks[i+1].Time)
+			if end <= start {
+				end = 0
+			}
+		} else {
+			// 最后一曲：以整张音频文件的总时长为结束点
+			end = base.Duration
+		}
+		tr := base
+		tr.ID = trackID(archive+":"+audio.name, start)
+		tr.CueOffset = start
+		tr.CueEnd = end
+		tr.Title = t.Title
+		if tr.Title == "" {
+			tr.Title = fmt.Sprintf("Track %02d", t.Index)
+		}
+		if t.Artist != "" {
+			tr.Artist = t.Artist
+		}
+		if t.Album != "" {
+			tr.Album = t.Album
+		}
+		if tr.Duration > 0 && end > 0 {
+			tr.Duration = end - start
+		}
+		tr.TrackNo = t.Index
+		tr.TrackTotal = len(tracks)
+		out = append(out, tr)
+	}
+	return out, audio.name
 }
 
 // zipEntryName 返回 zip 条目的规范化文件名（统一为合法 UTF-8）。
@@ -178,13 +321,15 @@ func entryTitle(entry string) string {
 // materializeEntry 把压缩包内指定条目解压到临时文件，返回临时文件路径与清理函数。
 // rar 采用顺序解压（OpenReader+Next），天然支持固实（solid）压缩。
 func materializeEntry(archive, entry string) (string, func(), error) {
-	switch strings.ToLower(filepath.Ext(archive)) {
-	case ".zip":
+	switch archiveKind(archive) {
+	case "zip":
 		return materializeZip(archive, entry)
-	case ".rar":
+	case "rar":
 		return materializeRar(archive, entry)
-	case ".7z":
+	case "7z":
 		return materialize7z(archive, entry)
+	case "tar", "tgz", "tar.gz", "tar.bz2", "tar.xz", "txz", "tar.zst", "tzst":
+		return materializeTar(archive, entry)
 	}
 	return "", nil, fmt.Errorf("unsupported archive: %s", filepath.Ext(archive))
 }
@@ -297,12 +442,202 @@ func materializeRar(archive, entry string) (string, func(), error) {
 	}
 }
 
-// extractCoverArchive 从压缩包内条目取封面（物化临时文件后复用 extractCover）。
-func extractCoverArchive(archive, entry string) (string, bool) {
+// ---- TAR 家族（.tar / .tar.gz / .tar.bz2 / .tar.xz / .tar.zst 及简写）----
+
+// openTar 根据压缩层包装 archive/tar 的底层 reader，返回 tar.Reader 与清理函数。
+// 依据 archiveKind 选择解压层：tar 无压缩，其余依次套 gzip/bzip2/xz/zstd。
+func openTar(archive string) (*tar.Reader, func(), error) {
+	f, err := os.Open(archive)
+	if err != nil {
+		return nil, nil, err
+	}
+	closef := func() { f.Close() }
+	kind := archiveKind(archive)
+	var r io.Reader = f
+	switch kind {
+	case "tgz", "tar.gz":
+		gz, err := gzip.NewReader(f)
+		if err != nil {
+			f.Close()
+			return nil, nil, err
+		}
+		r = gz
+		prev := closef
+		closef = func() { gz.Close(); prev() }
+	case "tar.bz2":
+		r = bzip2.NewReader(f)
+	case "tar.xz", "txz":
+		xr, err := xz.NewReader(f)
+		if err != nil {
+			f.Close()
+			return nil, nil, err
+		}
+		r = xr
+	case "tar.zst", "tzst":
+		zr, err := zstd.NewReader(f)
+		if err != nil {
+			f.Close()
+			return nil, nil, err
+		}
+		r = zr
+		prev := closef
+		closef = func() { zr.Close(); prev() }
+	}
+	return tar.NewReader(r), closef, nil
+}
+
+// tarArchiveEntries 列出 tar 家族内条目。tar 头无内建编码标志，统一用 normName 兜底 GBK。
+func tarArchiveEntries(archive string) []archiveEntry {
+	tr, cleanup, err := openTar(archive)
+	if err != nil {
+		return nil
+	}
+	defer cleanup()
+	var out []archiveEntry
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			break
+		}
+		out = append(out, archiveEntry{name: normName(h.Name), size: h.Size, isDir: h.FileInfo().IsDir()})
+	}
+	return out
+}
+
+// materializeTar 把 tar 家族内指定条目解压到临时文件。tar 非固实，顺序跳过即可。
+func materializeTar(archive, entry string) (string, func(), error) {
+	tr, cleanup, err := openTar(archive)
+	if err != nil {
+		return "", nil, err
+	}
+	defer cleanup()
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return "", nil, fmt.Errorf("entry not found in tar: %s", entry)
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		if h.FileInfo().IsDir() {
+			continue
+		}
+		name := normName(h.Name)
+		if name == entry {
+			tmp, err := os.CreateTemp("", "orin_*"+filepath.Ext(entry))
+			if err != nil {
+				return "", nil, err
+			}
+			_, cperr := io.Copy(tmp, tr)
+			if cerr := tmp.Close(); cerr != nil && cperr == nil {
+				cperr = cerr
+			}
+			if cperr != nil {
+				os.Remove(tmp.Name())
+				return "", nil, cperr
+			}
+			return tmp.Name(), func() { os.Remove(tmp.Name()) }, nil
+		}
+	}
+}
+
+// isCoverExt 判断扩展名是否属于支持的封面图片格式（jpg/jpeg/png/webp/bmp）。
+func isCoverExt(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	for _, c := range coverExts {
+		if ext == c {
+			return true
+		}
+	}
+	return false
+}
+
+// extractCoverArchive 从压缩包内取封面，规则与磁盘版一致：
+//  1. 音频内嵌封面最优先（embeddedCover）；
+//  2. 否则在包内找独立封面图片（与音频同名优先，其次 cover/album/front/folder/default/art）。
+//
+// 独立封面会与音频一并物化到同一临时目录，并重命名为 findDirCover 能识别的文件名，
+// 从而复用磁盘版 findDirCover 的匹配与读取逻辑。
+func extractCoverArchive(archive, entry string) (ret string, ok bool) {
+	// 1) 音频内嵌封面优先
 	tmp, cleanup, err := materializeEntry(archive, entry)
 	if err != nil {
 		return "", false
 	}
 	defer cleanup()
-	return extractCover(tmp)
+	// 记录所有落盘到临时目录的封面路径，函数返回时一并清理，避免残留。
+	var placed []string
+	defer func() {
+		for _, p := range placed {
+			os.Remove(p)
+		}
+	}()
+	if c, b := embeddedCover(tmp); b {
+		return c, true
+	}
+	// 2) 包内独立封面：枚举包内图片条目，物化到临时音频同目录、按 findDirCover 规则命名
+	//    同名封面必须命名为“临时音频的 basename + 扩展名”，因为 findDirCover(tmp) 的
+	//    同名匹配是基于 tmp 的文件名；coverNames 类则用候选名 + 扩展名。
+	audioBase := strings.TrimSuffix(filepath.Base(entry), filepath.Ext(entry))
+	tempBase := strings.TrimSuffix(filepath.Base(tmp), filepath.Ext(tmp))
+	dir := filepath.Dir(tmp)
+	var coverFacts []coverFact // 预收集需要物化的条目及目标文件名
+	for _, e := range archiveEntries(archive) {
+		if e.isDir || !isCoverExt(e.name) {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(e.name))
+		imgBase := strings.TrimSuffix(filepath.Base(e.name), ext)
+		target := ""
+		if strings.EqualFold(imgBase, audioBase) {
+			// 与音频同名 → 命中 findDirCover 的同名最优先
+			target = tempBase + ext
+		} else {
+			for _, n := range coverNames {
+				if strings.EqualFold(imgBase, n) {
+					target = n + ext
+					break
+				}
+			}
+		}
+		if target == "" {
+			continue
+		}
+		coverFacts = append(coverFacts, coverFact{entry: e.name, target: target})
+	}
+	// 物化各封面条目到临时音频同目录（失败则跳过单个封面）
+	for _, cf := range coverFacts {
+		imgTmp, ic, err := materializeEntry(archive, cf.entry)
+		if err != nil {
+			continue
+		}
+		if err := os.Rename(imgTmp, filepath.Join(dir, cf.target)); err != nil {
+			os.Remove(imgTmp)
+			ic()
+			continue
+		}
+		ic() // 原临时文件已被 rename 走，清除闭包无害
+		placed = append(placed, filepath.Join(dir, cf.target))
+	}
+	// 用 findDirCover 在临时目录里按优先级取封面（同名最优先 + coverNames 顺序）
+	if p := findDirCover(tmp); p != "" {
+		ext := strings.ToLower(filepath.Ext(p))
+		if b, err := os.ReadFile(p); err == nil {
+			mime := "image/" + strings.TrimPrefix(ext, ".")
+			if mime == "image/jpg" {
+				mime = "image/jpeg"
+			}
+			return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), true
+		}
+	}
+	return "", false
+}
+
+// coverFact 记录包内一个候选封面条目的原始名与在其被重命名落盘后的目标文件名。
+type coverFact struct {
+	entry  string
+	target string
 }

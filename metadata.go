@@ -193,20 +193,33 @@ func hasDirCover(path string) bool {
 	return findDirCover(path) != ""
 }
 
+// embeddedCover 返回音频文件内嵌封面的 base64 data-url；无内嵌返回 "",false。
+func embeddedCover(path string) (string, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	m, err := tag.ReadFrom(f)
+	if err != nil || m == nil {
+		return "", false
+	}
+	p := m.Picture()
+	if p == nil || len(p.Data) == 0 {
+		return "", false
+	}
+	mime := p.MIMEType
+	if mime == "" {
+		mime = "image/jpeg"
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(p.Data), true
+}
+
 // extractCover returns a base64 data-url of the embedded or directory album art.
 func extractCover(path string) (string, bool) {
-	if f, err := os.Open(path); err == nil {
-		if m, err := tag.ReadFrom(f); err == nil && m != nil {
-			if p := m.Picture(); p != nil && len(p.Data) > 0 {
-				mime := p.MIMEType
-				if mime == "" {
-					mime = "image/jpeg"
-				}
-				f.Close()
-				return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(p.Data), true
-			}
-		}
-		f.Close()
+	// embedded cover —— 最优先
+	if c, ok := embeddedCover(path); ok {
+		return c, true
 	}
 	// directory cover —— 复用 findDirCover 的同名优先 + coverNames 顺序
 	if p := findDirCover(path); p != "" {
