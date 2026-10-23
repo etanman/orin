@@ -39,9 +39,10 @@ function plGenId() { return "pl-" + Date.now().toString(36) + "-" + Math.random(
 function plNextName() {
   const used = new Set(playlists.map(p => p.name));
   let n = plNewSeq + 1;
-  while (used.has("播放列表 " + n)) n++;
+  const prefix = t('plNext') + ' ';
+  while (used.has(prefix + n)) n++;
   plNewSeq = n;
-  return "播放列表 " + n;
+  return prefix + n;
 }
 // 把当前全局 tracks 写回激活列表（凡整体替换 tracks 处需调用，保持数组绑定一致）
 function commitTracks() { const a = plActive(); if (a) a.tracks = tracks; }
@@ -127,6 +128,176 @@ const MID = {
   setAudioDevice: fnv32a("main.AppService.SetAudioDevice"),
   log: fnv32a("main.AppService.Log"),
 };
+// i18n
+let uiLang = (() => {
+  let v = localStorage.getItem('orin.lang');
+  if (v === 'zh' || v === 'en') return v;
+  const sys = (navigator.languages && navigator.languages[0] || navigator.language || 'zh').toLowerCase();
+  return sys.startsWith('zh') ? 'zh' : 'en';
+})();
+function t(k, v) { let s = (i18n[uiLang] || i18n.zh)[k] ?? i18n.zh[k] ?? k; if (v && typeof v==='object') for (const p in v) s = s.replace(new RegExp('\{'+p+'\}', 'g'), v[p]); return s; }
+const translate = t; // 别名：避免在 renderQueue 等作用域内被名为 t 的曲目变量遮蔽
+const i18n = {
+  zh: {
+    tbTag:'音乐播放器', tbTitle:'未播放',
+    titleMenu:'菜单', titleMinimize:'最小化', titleMaximize:'最大化', titleClose:'关闭',
+    titlePrev:'上一首', titleStop:'停止', titlePlay:'播放', titlePause:'暂停', titleNext:'下一首',
+    titleVolume:'音量', titleVolMinus:'减小', titleVolPlus:'增大', titleLoop:'循环模式',
+    titleFx:'音效调节', titleFxPanel:'音效调节', titleFxEQ:'图形 EQ 开关', titleFxClose:'关闭',
+    fxPresetLabel:'预设', fxReset:'重置',
+    knobBass:'低音', knobMid:'中音', knobTreble:'高音', knobSpeed:'速度', knobPitch:'变调',
+    miOpenFiles:'打开文件', miOpenFolder:'打开文件夹', miOpenCD:'打开CD',
+    miClear:'清空列表', miSettings:'设置', miAbout:'关于',
+    modalSettings:'⚙ 设置', setGroupLayout:'布局', setGroupAudio:'声卡 / 声音',
+    setLabelTheme:'主题', optThemeDark:'深色', optThemeLight:'浅色',
+    setLabelLang:'语言', optLangZh:'中文', optLangEn:'English',
+    setLabelCover:'封面风格',
+    optCoverStatic:'唱片', optCoverDynamic:'唱机', optCoverCD:'CD', optCoverCassette:'磁带',
+    setLabelWave:'频谱样式',
+    optWaveWave:'琉璃光柱', optWavePeak:'流星坠雨', optWaveLine:'涟漪波痕',
+    optWaveDots:'繁星律动', optWaveBlocks:'霓虹音阶', optWaveLED:'炫彩灯条',
+    setLabelLeftW:'左右栏比例', setLabelWinSize:'界面大小', valWinSizeStd:'标准',
+    setLabelAutoPlay:'添加 / 打开后自动播放', setLabelRememberPlay:'记住上次播放状态',
+    setLabelCloseTray:'关闭时最小化到系统托盘',
+    setLabelDevice:'输出设备', optDeviceDefault:'系统默认输出', setLabelVolume:'系统音量',
+    tabList:'播放列表', tabLyrics:'歌词', tabAlbums:'专辑',
+    placeholderSearch:'搜索歌曲、艺术家、专辑…', noLyrics:'暂无歌词',
+    modalAbout:'关于', aboutName:'Orin 播放器', aboutVer:'版本 {v}',
+    aboutDesc:'简洁、沉浸式的本地音乐播放器，支持 FLAC / APE / WAV / MP3 等格式解码，多种播放界面。',
+    modalProps:'详细信息', propsTitle:'标题', propsArtist:'艺术家', propsAlbum:'专辑',
+    propsAlbumArtist:'专辑艺术家', propsGenre:'流派', propsTrackNo:'音轨', propsYear:'年份',
+    propsDuration:'时长', propsFormat:'格式', propsBitDepth:'位深', propsBitrate:'比特率',
+    propsSample:'采样率', propsChannels:'声道', propsSize:'文件大小', propsModTime:'修改时间',
+    ctxSetPlaying:'设为正在播放', ctxPlayNext:'下一首播放', ctxExport:'导出播放列表',
+    ctxExportMP3:'导出 MP3', ctxRemove:'从列表中移除', ctxReveal:'打开所在文件夹', ctxProps:'详细信息',
+    lyrCopy:'复制歌词', lyrSave:'下载歌词到本地', grpRemove:'整组从列表中移除',
+    plMenuRename:'重命名', plMenuClear:'清空本列表', plMenuDup:'复制列表', plMenuDelete:'删除列表',
+    valWinSizeS:'紧凑', valWinSizeM:'紧凑', valWinSizeStd:'标准', valWinSizeL:'宽松', valWinSizeXL:'更大',
+    fxTitle:'音效调节',
+    presetCustom:'（自定义）', presetNormal:'普通', presetPop:'流行', presetRock:'摇滚',
+    presetJazz:'爵士', presetClassical:'古典', presetElectronic:'电子', presetBass:'重低音',
+    presetVocalEnh:'人声增强', presetTrebleBoost:'超高音', presetDance:'舞曲',
+    emptyHint1:'将歌曲或文件夹', emptyHint2:'拖入窗口即可播放', emptyHint3:'也支持 CUE · M3U · ZIP · RAR · 7Z',
+    listInfoUnit:'首',
+    plDefault:'默认列表', plNext:'播放列表', plFav:'我喜爱的', plAlbums:'专辑播放',
+    modeOff:'顺序播放', modeAll:'列表循环', modeOne:'单曲循环', modeShuffle:'随机播放',
+    plAll:'全部列表', plNew:'新建播放列表',
+    notifyFavAdd:'我喜爱的列表不能添加歌曲', notifyAlbumAdd:'专辑播放列表不能手动添加歌曲',
+    unknownArtist:'未知艺术家', trackRating:'评级', trackFav:'我喜爱的',
+    unknownAlbum:'未知专辑', grpCountUnit:'首',
+    exportEmpty:'列表为空，无可导出歌曲', exportM3UDone:'已导出 {n} 首歌曲（M3U）', exportFail:'导出失败',
+    exportMP3Fail:'导出 MP3 失败', exportMP3Done:'已导出 MP3', exporting:'正在导出',
+    exportBatchFail:'批量导出失败', exportBatchDone:'导出完成：{ok} 首成功，{failed} 首失败',
+    exportBatchDone2:'已导出 {n} 首 MP3 到', pickDirFail:'选择目录失败', copyBtn:'复制数值', copiedValue:'已复制数值',
+    chStereo:'立体声', chMono:'单声道', chCount:'声道',
+    switchToCD:'请先切换到 CD 封面效果', cdNotDetected:'未检测到音频CD，请放入光盘后重试',
+    cdLoaded:'已加载音频CD，共 {n} 首', readonlyNoClear:'只读列表不能清空',
+    grpRemoved:'已移除该专辑分组（{n} 首）', lyrCopied:'歌词已复制到剪贴板',
+    copyFail:'复制失败', lyrSaved:'歌词已保存到本地', removedN:'已从列表移除 {n} 首',
+    saveFail:'保存失败',
+  },
+  en: {
+    tbTag:'Music Player', tbTitle:'Not Playing',
+    titleMenu:'Menu', titleMinimize:'Minimize', titleMaximize:'Maximize', titleClose:'Close',
+    titlePrev:'Previous', titleStop:'Stop', titlePlay:'Play', titlePause:'Pause', titleNext:'Next',
+    titleVolume:'Volume', titleVolMinus:'Decrease', titleVolPlus:'Increase', titleLoop:'Loop Mode',
+    titleFx:'Audio FX', titleFxPanel:'Audio FX', titleFxEQ:'Graphic EQ Toggle', titleFxClose:'Close',
+    fxPresetLabel:'Preset', fxReset:'Reset',
+    knobBass:'Bass', knobMid:'Mid', knobTreble:'Treble', knobSpeed:'Speed', knobPitch:'Pitch',
+    miOpenFiles:'Open Files', miOpenFolder:'Open Folder', miOpenCD:'Open CD',
+    miClear:'Clear List', miSettings:'Settings', miAbout:'About',
+    modalSettings:'⚙ Settings', setGroupLayout:'Layout', setGroupAudio:'Audio',
+    setLabelTheme:'Theme', optThemeDark:'Dark', optThemeLight:'Light',
+    setLabelLang:'Language', optLangZh:'中文', optLangEn:'English',
+    setLabelCover:'Cover Style',
+    optCoverStatic:'Vinyl', optCoverDynamic:'Turntable', optCoverCD:'CD', optCoverCassette:'Cassette',
+    setLabelWave:'Spectrum',
+    optWaveWave:'Glow Bars', optWavePeak:'Falling Rain', optWaveLine:'Ripple',
+    optWaveDots:'Dots', optWaveBlocks:'Neon Blocks', optWaveLED:'LED',
+    setLabelLeftW:'Panel Ratio', setLabelWinSize:'UI Size', valWinSizeStd:'Standard',
+    setLabelAutoPlay:'Auto-play on load', setLabelRememberPlay:'Remember last position',
+    setLabelCloseTray:'Minimize to tray on close',
+    setLabelDevice:'Output Device', optDeviceDefault:'System Default', setLabelVolume:'Volume',
+    tabList:'Playlist', tabLyrics:'Lyrics', tabAlbums:'Albums',
+    placeholderSearch:'Search songs, artists, albums…', noLyrics:'No lyrics',
+    modalAbout:'About', aboutName:'Orin Player', aboutVer:'Version {v}',
+    aboutDesc:'A clean, immersive local music player with FLAC / APE / WAV / MP3 support.',
+    modalProps:'Details', propsTitle:'Title', propsArtist:'Artist', propsAlbum:'Album',
+    propsAlbumArtist:'Album Artist', propsGenre:'Genre', propsTrackNo:'Track', propsYear:'Year',
+    propsDuration:'Duration', propsFormat:'Format', propsBitDepth:'Bit Depth', propsBitrate:'Bitrate',
+    propsSample:'Sample Rate', propsChannels:'Channels', propsSize:'File Size', propsModTime:'Modified',
+    ctxSetPlaying:'Set as Playing', ctxPlayNext:'Play Next', ctxExport:'Export Playlist',
+    ctxExportMP3:'Export MP3', ctxRemove:'Remove from List', ctxReveal:'Open Folder', ctxProps:'Properties',
+    lyrCopy:'Copy Lyrics', lyrSave:'Save Lyrics', grpRemove:'Remove Group',
+    plMenuRename:'Rename', plMenuClear:'Clear Playlist', plMenuDup:'Duplicate Playlist', plMenuDelete:'Delete Playlist',
+    valWinSizeS:'Compact', valWinSizeM:'Compact', valWinSizeStd:'Standard', valWinSizeL:'Relaxed', valWinSizeXL:'Large',
+    fxTitle:'Audio FX',
+    presetCustom:'(Custom)', presetNormal:'Normal', presetPop:'Pop', presetRock:'Rock',
+    presetJazz:'Jazz', presetClassical:'Classical', presetElectronic:'Electronic', presetBass:'Bass Boost',
+    presetVocalEnh:'Vocal Boost', presetTrebleBoost:'Treble Boost', presetDance:'Dance',
+    emptyHint1:'Drop songs or folders', emptyHint2:'into the window to play', emptyHint3:'CUE · M3U · ZIP · RAR · 7Z supported',
+    listInfoUnit:'tracks',
+    plDefault:'Default', plNext:'Playlist', plFav:'Favorites', plAlbums:'Albums',
+    modeOff:'Sequence', modeAll:'Loop All', modeOne:'Loop One', modeShuffle:'Shuffle',
+    plAll:'All Lists', plNew:'New Playlist',
+    notifyFavAdd:'Cannot add songs to Favorites', notifyAlbumAdd:'Cannot add songs to Albums list',
+    unknownArtist:'Unknown Artist', trackRating:'Rating', trackFav:'Favorites',
+    unknownAlbum:'Unknown Album', grpCountUnit:'tracks',
+    exportEmpty:'The list is empty, nothing to export', exportM3UDone:'Exported {n} tracks (M3U)', exportFail:'Export failed',
+    exportMP3Fail:'Export MP3 failed', exportMP3Done:'MP3 exported', exporting:'Exporting',
+    exportBatchFail:'Batch export failed', exportBatchDone:'Done: {ok} succeeded, {failed} failed',
+    exportBatchDone2:'Exported {n} MP3 files to', pickDirFail:'Failed to choose folder', copyBtn:'Copy value', copiedValue:'Value copied',
+    chStereo:'Stereo', chMono:'Mono', chCount:'ch',
+    switchToCD:'Please switch to the CD cover style first', cdNotDetected:'No audio CD detected, insert a disc and retry',
+    cdLoaded:'Loaded audio CD, {n} tracks', readonlyNoClear:'Read-only list cannot be cleared',
+    grpRemoved:'Removed album group ({n} tracks)', lyrCopied:'Lyrics copied to clipboard',
+    copyFail:'Copy failed', lyrSaved:'Lyrics saved locally', removedN:'Removed {n} tracks from the list',
+    saveFail:'Save failed',
+  },
+};
+function applyLocale() {
+  document.querySelectorAll('[data-i18n]').forEach(e => { const tr = t(e.getAttribute('data-i18n')); if (!tr) return; if (e.querySelector('*')) { let tn=null; for(const n of e.childNodes){ if(n.nodeType===3 && n.textContent.trim()){tn=n;break;} } if(tn) tn.textContent=tr; else e.appendChild(document.createTextNode(tr)); } else e.textContent=tr; });
+  document.querySelectorAll('[data-i18n-title]').forEach(e => { const tr = t(e.getAttribute('data-i18n-title')); if (tr) e.setAttribute('title', tr); });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(e => { const tr = t(e.getAttribute('data-i18n-placeholder')); if (tr) e.setAttribute('placeholder', tr); });
+  // Refresh custom-enhanced selects (native <option> text changed, manually rebuild DOM)
+  document.querySelectorAll('.cdrop').forEach(wrap => {
+    const sel = wrap.querySelector('select.cdrop-native');
+    const btnText = wrap.querySelector('.cdrop-text');
+    const list = wrap.querySelector('.cdrop-list');
+    if (!sel || !btnText || !list) return;
+    // Button text = current selected option's updated text
+    const cur = sel.options[sel.selectedIndex];
+    btnText.textContent = cur ? cur.textContent : '';
+    // Rebuild option items from native options (which t() already updated)
+    list.innerHTML = '';
+    Array.from(sel.options).forEach(opt => {
+      const item = document.createElement('div');
+      item.className = 'cdrop-item' + (opt.value === sel.value ? ' active' : '');
+      item.textContent = opt.textContent;
+      item.dataset.value = opt.value;
+      list.appendChild(item);
+    });
+  });
+  // 刷新播放列表标签显示名（特殊/虚拟列表随语言切换）
+  document.querySelectorAll('.pl-tab-name').forEach(el => {
+    const tab = el.closest('.pl-tab');
+    if (tab && tab.dataset.id) {
+      const p = playlists.find(x => x.id === tab.dataset.id);
+      if (p) el.textContent = plDisplayName(p);
+    }
+  });
+  const _more = document.querySelector('.pl-more'); if (_more) _more.title = t("plAll");
+  const _add = document.querySelector('.pl-add'); if (_add) _add.title = t("plNew");
+  if (typeof applyPlayMode === "function") applyPlayMode();
+  applyPlayBtn();
+}
+
+// 播放/暂停按钮提示随状态与语言切换（播放时提示“暂停”，暂停/停止时提示“播放”）
+function applyPlayBtn() {
+  const btn = document.getElementById("btnPlay");
+  if (!btn) return;
+  btn.title = playing ? t("titlePause") : t("titlePlay");
+}
 
 // ===== 工具函数 =====
 // jsLog：静默上报前端异常到 orin-crash.log（经 Go AppService.Log），便于日后定位闪退/假死。
@@ -272,7 +443,7 @@ function cdApply() {
   return s;
 }
 if (adjBtn) adjBtn.addEventListener("click", () => {
-  if (!adjPanel || coverStyle !== "cd") { notify("请先切换到 CD 封面效果"); return; }
+  if (!adjPanel || coverStyle !== "cd") { notify(t('switchToCD')); return; }
   adjPanel.classList.remove("hidden");
   cdApply();
 });
@@ -286,8 +457,8 @@ if (adjCopy) adjCopy.addEventListener("click", () => {
   const vals = adjDefs.map(d => parseFloat(document.getElementById(d[0]).value));
   const css = `left:${vals[0]}%; right:${vals[1]}%; top:${vals[2]}%; bottom:${vals[3]}%;`;
   (navigator.clipboard && navigator.clipboard.writeText)
-    ? navigator.clipboard.writeText(css).then(() => notify("已复制数值：" + css), () => fallbackCopy(css) && notify("已复制数值"))
-    : (fallbackCopy(css) && notify("已复制数值"));
+    ? navigator.clipboard.writeText(css).then(() => notify(t('copiedValue') + "：" + css), () => fallbackCopy(css) && notify(t('copiedValue')))
+    : (fallbackCopy(css) && notify(t('copiedValue')));
 });
 for (const [id] of adjDefs) {
   const el = document.getElementById(id);
@@ -798,6 +969,7 @@ function cdTick() {
     if (!st || !st.active) { cdStopPoller(); cdMode = false; return; }
     const isPlay = !!st.playing;
     playing = isPlay;
+    applyPlayBtn();
     document.body.classList.toggle("playing", isPlay);
     if (coverStyle === "dynamic" || coverStyle === "cassette") { if (isPlay) dynStart(); else dynStop(); }
     setLyricFollow(isPlay);
@@ -844,7 +1016,7 @@ function cdAutoNext(manual) {
 async function openCD() {
   const cdTracks = await Call.ByID(MID.cdOpen).catch(() => null);
   if (!cdTracks || !cdTracks.length) {
-    notify("未检测到音频CD，请放入光盘后重试");
+    notify(t('cdNotDetected'));
     return;
   }
   // 复用已存在的 CD 只读列表，否则新建一个（排除“我喜爱的”/“专辑播放”虚拟列表）
@@ -865,7 +1037,7 @@ async function openCD() {
   renderQueue();
   persistTracks(); // CD 轨道不入库（后端跳过 isCD），仅保证列表管理状态一致
   if (tracks.length) playIndex(0);
-  notify("已加载音频CD，共 " + cdTracks.length + " 首");
+  notify(t('cdLoaded',{n:cdTracks.length}));
 }
 
 function setSeekFill(val, max) {
@@ -945,17 +1117,17 @@ const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 // 图形 EQ 预设：{名称, eq:[10 段 dB], speed:百分比}
 // 参考常见播放器（foobar/winamp 等）的经典曲线
 const FX_PRESETS = [
-  { name: "（自定义）", eq: [0,0,0,0,0,0,0,0,0,0], speed: 100 },
-  { name: "普通", eq: [0,0,0,0,0,0,0,0,0,0], speed: 100 },
-  { name: "流行", eq: [-1,-1,0,1,2,1,1,0,-1,-1], speed: 100 },
-  { name: "摇滚", eq: [4,3,1,0,-1,0,1,2,3,4], speed: 100 },
-  { name: "爵士", eq: [3,2,1,1,0,-1,0,1,2,2], speed: 100 },
-  { name: "古典", eq: [4,3,1,-1,-2,-1,1,3,4,4], speed: 100 },
-  { name: "电子", eq: [5,3,2,1,0,0,1,3,4,5], speed: 100 },
-  { name: "重低音", eq: [8,6,4,3,1,0,-1,-2,-2,-3], speed: 100 },
-  { name: "人声增强", eq: [-3,-2,-1,2,4,4,1,1,2,2], speed: 100 },
-  { name: "超高音", eq: [-2,-2,-1,0,1,1,2,3,5,7], speed: 100 },
-  { name: "舞曲", eq: [6,5,3,1,0,-1,-1,1,3,4], speed: 100 },
+  { name: "presetCustom", eq: [0,0,0,0,0,0,0,0,0,0], speed: 100 },
+  { name: "presetNormal", eq: [0,0,0,0,0,0,0,0,0,0], speed: 100 },
+  { name: "presetPop", eq: [-1,-1,0,1,2,1,1,0,-1,-1], speed: 100 },
+  { name: "presetRock", eq: [4,3,1,0,-1,0,1,2,3,4], speed: 100 },
+  { name: "presetJazz", eq: [3,2,1,1,0,-1,0,1,2,2], speed: 100 },
+  { name: "presetClassical", eq: [4,3,1,-1,-2,-1,1,3,4,4], speed: 100 },
+  { name: "presetElectronic", eq: [5,3,2,1,0,0,1,3,4,5], speed: 100 },
+  { name: "presetBass", eq: [8,6,4,3,1,0,-1,-2,-2,-3], speed: 100 },
+  { name: "presetVocalEnh", eq: [-3,-2,-1,2,4,4,1,1,2,2], speed: 100 },
+  { name: "presetTrebleBoost", eq: [-2,-2,-1,0,1,1,2,3,5,7], speed: 100 },
+  { name: "presetDance", eq: [6,5,3,1,0,-1,-1,1,3,4], speed: 100 },
 ];
 
 // 填充预设下拉
@@ -963,7 +1135,7 @@ const presetSel = document.getElementById("fxPreset");
 FX_PRESETS.forEach((p, i) => {
   const opt = document.createElement("option");
   opt.value = i;
-  opt.textContent = p.name;
+  opt.textContent = t(p.name); opt.dataset.i18n = p.name;
   presetSel.appendChild(opt);
 });
 
@@ -1395,6 +1567,7 @@ function bindBackendEvents() {
     const d = (ev && ev.data) || {};
     const isPlay = !!d.playing;
     playing = isPlay;
+    applyPlayBtn();
     document.body.classList.toggle("playing", isPlay);
     // 动态唱片封面：播放时开始旋转，暂停时停在当前角度
     if (coverStyle === "dynamic" || coverStyle === "cassette") { if (isPlay) dynStart(); else dynStop(); }
@@ -1441,7 +1614,7 @@ function bindBackendEvents() {
     const idx = d.done ? total : Math.min(Number(d.index) + 1, total);
     const pct = typeof d.pct === "number" ? d.pct : 0;
     const file = (d.file && d.file !== "") ? "：" + d.file : "";
-    showExportProgress("正在导出 " + idx + "/" + total + (file), pct);
+    showExportProgress(t('exporting') + " " + idx + "/" + total + (file), pct);
   });
 }
 
@@ -1465,10 +1638,10 @@ function renderNowPlaying() {
   if (!t) return;
   npMetaEl.classList.remove("np-empty");
   document.getElementById("npTitle").textContent = t.title || t.pathName || t.path;
-  document.getElementById("npArtist").textContent = t.artist || "未知艺术家";
+  document.getElementById("npArtist").textContent = t.artist || translate("unknownArtist");
   document.getElementById("npAlbum").textContent = t.album ? (t.album + (t.year ? " · " + t.year : "")) : "";
   document.getElementById("npFormatInfo").textContent = fmtTrackInfo(t);
-  document.getElementById("tbTitle").textContent = t.title || "未播放";
+  document.getElementById("tbTitle").textContent = t.title || translate("tbTitle");
   document.getElementById("tbArtist").textContent = t.artist ? " — " + t.artist : "";
 }
 
@@ -1611,9 +1784,9 @@ function filteredTracks() {
 function renderQueue() {
   viewTracks = filteredTracks();
   queueEl.innerHTML = "";
-  document.getElementById("listInfo").textContent = viewTracks.length + " 首";
+  document.getElementById("listInfo").textContent = viewTracks.length + " " + t('listInfoUnit');
   if (viewTracks.length === 0) {
-    queueEl.innerHTML = '<div class="empty">将歌曲或文件夹<br>拖入窗口即可播放<br><br><strong>也支持 CUE · M3U · ZIP · RAR · 7Z</strong></div>';
+    queueEl.innerHTML = '<div class="empty">' + t('emptyHint1') + '<br>' + t('emptyHint2') + '<br><br><strong>' + t('emptyHint3') + '</strong></div>';
     return;
   }
   // 按专辑自动分组（相邻且专辑相同的轨道归为一组；无专辑归入独立组）
@@ -1630,7 +1803,7 @@ function renderQueue() {
     const grpCollapsed = collapsedGroups.has(grpKey);
     if (grpKey !== lastAlbum) {
       // 结束上一组：写入数量
-      if (grpCountEl) grpCountEl.textContent = grpCount + " 首";
+      if (grpCountEl) grpCountEl.textContent = grpCount + " " + translate("grpCountUnit");
       // 新专辑组，插入分组头
       lastAlbum = grpKey;
       lastArtist = (t.albumArtist || t.artist || "").trim();
@@ -1643,8 +1816,8 @@ function renderQueue() {
       groupCoverEl.innerHTML =
         '<div class="g-thumb"></div>' +
         '<div class="g-meta">' +
-        '<span class="g-title">' + escapeHtml(t.album || "未知专辑") + '</span>' +
-        '<span class="g-sub">' + escapeHtml(lastArtist || (t.artist || "") || "未知艺术家") + '</span>' +
+        '<span class="g-title">' + escapeHtml(t.album || translate("unknownAlbum")) + '</span>' +
+        '<span class="g-sub">' + escapeHtml(lastArtist || (t.artist || "") || translate("unknownArtist")) + '</span>' +
         '</div>' +
         '<span class="g-count"></span>';
       grpCountEl = groupCoverEl.querySelector(".g-count");
@@ -1716,12 +1889,12 @@ function renderQueue() {
       '<div class="track-thumb' + (i === current ? " now" : "") + '"></div>' +
       '<div class="track-info">' +
         '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
-        '<div class="track-artist">' + escapeHtml(t.artist || "未知艺术家") + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
+        '<div class="track-artist">' + escapeHtml(t.artist || translate("unknownArtist")) + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
       '</div>' +
-      '<span class="track-fav' + (t.favorite ? " on" : "") + '" title="我喜爱的">' +
+      '<span class="track-fav' + (t.favorite ? " on" : "") + '" title="' + translate("trackFav") + '">' +
         '<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>' +
       '</span>' +
-      '<div class="track-stars" title="评级">' + [1, 2, 3, 4, 5].map((n) => { const on = (t.rating | 0) >= n; return '<span class="star' + (on ? " on" : "") + '" data-n="' + n + '"><svg viewBox="0 0 24 24"><path d="M12 2.4l2.86 6.36 6.86.6-5.19 4.55 1.55 6.72L12 17.2l-6.08 3.63 1.55-6.72L2.28 9.36l6.86-.6z"/></svg></span>'; }).join("") + '</div>' +
+      '<div class="track-stars" title="' + translate("trackRating") + '">' + [1, 2, 3, 4, 5].map((n) => { const on = (t.rating | 0) >= n; return '<span class="star' + (on ? " on" : "") + '" data-n="' + n + '"><svg viewBox="0 0 24 24"><path d="M12 2.4l2.86 6.36 6.86.6-5.19 4.55 1.55 6.72L12 17.2l-6.08 3.63 1.55-6.72L2.28 9.36l6.86-.6z"/></svg></span>'; }).join("") + '</div>' +
       '<span class="track-dur">' + fmtTime(t.duration) + '</span>';
     // 五星评级：点击设置 1-5 星，再点同级星清除为 0；不触发行选中/播放
     const starsEl = row.querySelector(".track-stars");
@@ -1782,10 +1955,10 @@ function renderQueue() {
     const titleEl = row.querySelector(".track-title");
     const artistEl = row.querySelector(".track-artist");
     if (titleEl.scrollWidth > titleEl.clientWidth) titleEl.title = t.title || t.path;
-    if (artistEl.scrollWidth > artistEl.clientWidth) artistEl.title = (t.artist || "未知艺术家") + (t.album ? " — " + t.album : "");
+    if (artistEl.scrollWidth > artistEl.clientWidth) artistEl.title = (t.artist || translate("unknownArtist")) + (t.album ? " — " + t.album : "");
   }
   // 结束最后一组：写入数量
-  if (grpCountEl) grpCountEl.textContent = grpCount + " 首";
+  if (grpCountEl) grpCountEl.textContent = grpCount + " " + translate("grpCountUnit");
 }
 
 // 判断本次拖拽是否为从系统外部拖入文件（外部拖拽的 dataTransfer.types 必含 Files；
@@ -2035,16 +2208,11 @@ document.getElementById("searchBox").addEventListener("input", renderQueue);
 // ===== 播放模式（循环 + 随机合并，随机也是循环的一种）=====
 // 依次切换：顺序播放 → 列表循环 → 单曲循环 → 随机播放 → 回到顺序播放
 const modeOrder = ["off", "all", "one", "shuffle"];
-const modeTitles = {
-  off: "顺序播放",
-  all: "列表循环",
-  one: "单曲循环",
-  shuffle: "随机播放"
-};
+const modeTitleKey = { off: "modeOff", all: "modeAll", one: "modeOne", shuffle: "modeShuffle" };
 function applyPlayMode() {
   const btn = document.getElementById("btnLoop");
   btn.dataset.mode = playMode;
-  btn.title = modeTitles[playMode];
+  btn.title = t(modeTitleKey[playMode] || "modeOff");
 }
 document.getElementById("btnLoop").addEventListener("click", function () {
   playMode = modeOrder[(modeOrder.indexOf(playMode) + 1) % modeOrder.length];
@@ -2125,6 +2293,9 @@ async function init() {
         if (typeof cfg.autoPlay === "boolean" && cfg.autoPlay !== false) autoPlay = cfg.autoPlay;
         if (typeof cfg.rememberPlay === "boolean") rememberPlay = cfg.rememberPlay;
         if (cfg.theme === "light" || cfg.theme === "dark") applyUIMode(cfg.theme);
+        // 同步语言下拉选中值
+        const _sl = document.getElementById("setLang"); if (_sl) _sl.value = uiLang;
+        applyLocale();
         if (cfg.leftWidth > 0 && cfg.leftWidth !== 40) {
           currentLeftW = cfg.leftWidth;
         }
@@ -2230,9 +2401,9 @@ async function doAddPaths(paths) {
     if (!playlists.length) ensurePlaylistDefault();
     const active = plActive();
     // “我喜爱的”为聚合只读列表，不能直接添加歌曲
-    if (active && active.isFav) { notify("我喜爱的列表不能添加歌曲"); return; }
+    if (active && active.isFav) { notify(t("notifyFavAdd")); return; }
     // “专辑播放”为聚合只读列表，也不允许手动添加（单曲/目录/拖放均不可）
-    if (active && active.isAlbum) { notify("专辑播放列表不能手动添加歌曲"); return; }
+    if (active && active.isAlbum) { notify(t("notifyAlbumAdd")); return; }
     // 只读列表（如CD）不可增删：自动新建一个普通列表再加入
     if (plIsReadonly()) plNew();
     const added = await Call.ByID(MID.open, paths);
@@ -2538,6 +2709,14 @@ let plMoreBtn = null;          // 溢出“⋮”按钮（标签超出时显示�
 let plRightBound = false;      // 右侧 ⋮/+ 按钮列是否已构建（只构建一次，位于滚动容器之外）
 let plMoreOpen = false;        // 下拉菜单是否展开
 let dragPlId = null;           // 拖动排序：当前被拖拽的列表 id
+// 特殊/虚拟列表的显示名：按当前语言翻译，其余普通列表直接用用户自定义名
+function plDisplayName(p) {
+  if (!p) return "";
+  if (p.isFav) return t("plFav");
+  if (p.isAlbum) return t("plAlbums");
+  if (p.id === "default") return t("plDefault");
+  return p.name;
+}
 function renderPlaylistTabs() {
   const bar = document.getElementById("plTabs");
   if (!bar) return;
@@ -2565,7 +2744,7 @@ function renderPlaylistTabs() {
     }
     const name = document.createElement("span");
     name.className = "pl-tab-name";
-    name.textContent = p.name;
+    name.textContent = plDisplayName(p);
     tab.appendChild(name);
     // 删除按钮已去掉（易误删），统一通过右键菜单管理
     tab.addEventListener("click", () => { if (p.id !== activeListId) switchPlaylist(p.id); });
@@ -2604,11 +2783,11 @@ function renderPlaylistTabs() {
     const rightHost = document.querySelector(".pl-right");
     if (rightHost) {
       plMoreBtn = document.createElement("button");
-      plMoreBtn.className = "pl-more"; plMoreBtn.textContent = "⋮"; plMoreBtn.title = "全部列表";
+      plMoreBtn.className = "pl-more"; plMoreBtn.textContent = "⋮"; plMoreBtn.title = t("plAll");
       plMoreBtn.addEventListener("click", () => plMoreToggle());
       rightHost.appendChild(plMoreBtn);
       const add = document.createElement("button");
-      add.className = "pl-add"; add.textContent = "+"; add.title = "新建播放列表";
+      add.className = "pl-add"; add.textContent = "+"; add.title = t("plNew");
       add.addEventListener("click", () => plNew());
       rightHost.appendChild(add);
       plRightBound = true;
@@ -2836,7 +3015,7 @@ function clearList() {
   const a = plActive();
   if (a && a.readonly) {
     // “我喜爱的”“专辑播放”为聚合只读列表，内容由其它列表自动汇总，不能直接清空
-    notify("只读列表不能清空");
+    notify(t('readonlyNoClear'));
     return;
   }
   tracks = [];
@@ -2855,7 +3034,7 @@ function clearList() {
   document.getElementById("npArtist").textContent = "—";
   document.getElementById("npAlbum").textContent = "—";
   document.getElementById("npFormatInfo").textContent = "";
-  document.getElementById("tbTitle").textContent = "未播放";
+  document.getElementById("tbTitle").textContent = translate("tbTitle");
   document.getElementById("tbArtist").textContent = "";
   document.getElementById("curTime").textContent = "0:00";
   document.getElementById("totTime").textContent = "0:00";
@@ -2909,6 +3088,7 @@ function openCtxMenu(e, idx) {
   if (y + mh > window.innerHeight - 8) y = window.innerHeight - mh - 8;
   ctxMenuEl.style.left = x + "px";
   ctxMenuEl.style.top = y + "px";
+
 }
 function closeCtxMenu() { if (ctxMenuEl) ctxMenuEl.classList.add("hidden"); ctxTarget = -1; }
 
@@ -2952,7 +3132,7 @@ function removeGroup() {
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
     document.getElementById("npAlbum").textContent = "—";
-    document.getElementById("tbTitle").textContent = "未播放";
+    document.getElementById("tbTitle").textContent = translate("tbTitle");
     document.getElementById("tbArtist").textContent = "";
     document.getElementById("curTime").textContent = "0:00";
     document.getElementById("totTime").textContent = "0:00";
@@ -2967,7 +3147,7 @@ function removeGroup() {
   [...selTracks].forEach(t => { if (!tracks.includes(t)) selTracks.delete(t); });
   renderQueue();
   persistTracks();
-  notify("已移除该专辑分组（" + len + " 首）");
+  notify(t('grpRemoved',{n:len}));
 }
 grpRemoveBtn.addEventListener("click", removeGroup);
 
@@ -3034,12 +3214,12 @@ function notify(msg) {
   toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
 }
 function OK() {
-  notify("歌词已复制到剪贴板");
+  notify(t('lyrCopied'));
 }
 
 lyrCopyBtn.addEventListener("click", () => {
   closeLyrMenu();
-  if (!copyLyricsToClipboard()) notify("复制失败");
+  if (!copyLyricsToClipboard()) notify(t('copyFail'));
 });
 
 lyrSaveBtn.addEventListener("click", async () => {
@@ -3048,12 +3228,12 @@ lyrSaveBtn.addEventListener("click", async () => {
   const res = await Call.ByID(MID.saveLyrics, artist || "", title || "", lyrics);
   // res 为绝对路径字符串（成功）或错误消息（以“失败”等中文提示开头）
   if (res && typeof res === "string" && !/失败|没有|无法/.test(res)) {
-    notify("歌词已保存到本地");
+    notify(translate("lyrSaved"));
     // 已写入本地库，重新加载以便来源标签更新为“本地歌词库”
     const t = lyricTrack;
     if (t) loadLyricsFor(t);
   } else {
-    notify(res || "保存失败");
+    notify(res || translate("saveFail"));
   }
 });
 
@@ -3077,7 +3257,7 @@ function removeTrack() {
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
     document.getElementById("npAlbum").textContent = "—";
-    document.getElementById("tbTitle").textContent = "未播放";
+    document.getElementById("tbTitle").textContent = translate("tbTitle");
     document.getElementById("tbArtist").textContent = "";
     document.getElementById("curTime").textContent = "0:00";
     document.getElementById("totTime").textContent = "0:00";
@@ -3115,7 +3295,7 @@ function removeTracks(list) {
     document.getElementById("npTitle").textContent = "—";
     document.getElementById("npArtist").textContent = "—";
     document.getElementById("npAlbum").textContent = "—";
-    document.getElementById("tbTitle").textContent = "未播放";
+    document.getElementById("tbTitle").textContent = translate("tbTitle");
     document.getElementById("tbArtist").textContent = "";
     document.getElementById("curTime").textContent = "0:00";
     document.getElementById("totTime").textContent = "0:00";
@@ -3127,7 +3307,7 @@ function removeTracks(list) {
   }
   renderQueue();
   persistTracks();
-  notify("已从列表移除 " + rm.size + " 首");
+  notify(t('removedN',{n:rm.size}));
 }
 
 ctxRemoveBtn.addEventListener("click", removeTrack);
@@ -3199,7 +3379,7 @@ function openProps() {
   setProp("pBitDepth", t.bitsPerSample ? t.bitsPerSample + " bit" : "");
   setProp("pBitrate", t.bitrate ? t.bitrate + " kbps" : "");
   setProp("pSample", t.sampleRate ? (Math.round(t.sampleRate / 100) / 10) + " kHz" : "");
-  setProp("pChannels", t.channels === 2 ? "立体声" : (t.channels === 1 ? "单声道" : (t.channels ? t.channels + " 声道" : "")));
+  setProp("pChannels", t.channels === 2 ? translate("chStereo") : (t.channels === 1 ? translate("chMono") : (t.channels ? t.channels + " " + translate("chCount") : "")));
   setProp("pSize", "");
   setProp("pModTime", "");
   let pathDisp = t.path || "";
@@ -3224,14 +3404,14 @@ document.getElementById("ctxExport").addEventListener("click", () => {
   exportPlaylist();
 });
 function exportPlaylist() {
-  if (!tracks.length) { notify("列表为空，无可导出歌曲"); return; }
+  if (!tracks.length) { notify(t('exportEmpty')); return; }
   // 生成 M3U 播放列表：每首歌曲 #EXTINF（时长 + 标题/艺术家）+ 文件路径
   let lines = ["#EXTM3U"];
-  for (const t of tracks) {
-    const title = t.title || t.path || "未命名";
-    const artist = t.artist || "未知艺术家";
-    lines.push("#EXTINF:" + Math.round(t.duration || 0) + "," + title + " - " + artist);
-    lines.push(t.path || "");
+  for (const tr of tracks) {
+    const title = tr.title || tr.path || "未命名";
+    const artist = tr.artist || translate("unknownArtist");
+    lines.push("#EXTINF:" + Math.round(tr.duration || 0) + "," + title + " - " + artist);
+    lines.push(tr.path || "");
   }
   const content = lines.join("\n") + "\n";
   try {
@@ -3244,9 +3424,9 @@ function exportPlaylist() {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify("已导出 " + tracks.length + " 首歌曲（M3U）");
+    notify(t('exportM3UDone',{n:tracks.length}));
   } catch (e) {
-    notify("导出失败");
+    notify(t('exportFail'));
   }
 }
 
@@ -3271,23 +3451,23 @@ async function exportTrackMP3(t) {
     dest = await Call.ByID(MID.pickMP3Path, t);
     if (!dest) return;
   } catch (e) {
-    notify("导出 MP3 失败：" + (e && e.message ? e.message : ""));
+    notify(translate("exportMP3Fail") + "：" + (e && e.message ? e.message : ""));
     return;
   }
   // 2) 选中后进入进度条模式（total=1），由 mp3-export-progress 事件驱动
   exportProgActive = true;
-  showExportProgress("正在导出 1/1…", 0);
+  showExportProgress(translate("exporting") + " 1/1…", 0);
   try {
     await Call.ByID(MID.exportMP3To, t, dest);
   } catch (e) {
     hideExportProgress();
-    notify("导出 MP3 失败：" + (e && e.message ? e.message : ""));
+    notify(translate("exportMP3Fail") + "：" + (e && e.message ? e.message : ""));
     return;
   } finally {
     exportProgActive = false;
     setTimeout(hideExportProgress, 400);
   }
-  notify("已导出 MP3：" + dest);
+  notify(translate("exportMP3Done") + "：" + dest);
 }
 
 // 独立进度条模式：notify 默认 2s 后消失；导出进度由事件持续刷新，避免自动关闭
@@ -3336,27 +3516,27 @@ async function exportBatchMP3(list) {
   try {
     dir = await Call.ByID(MID.pickMP3Dir);
   } catch (e) {
-    notify("选择目录失败：" + (e && e.message ? e.message : ""));
+    notify(t('pickDirFail') + "：" + (e && e.message ? e.message : ""));
     return;
   }
   if (!dir) return; // 用户取消
   exportProgActive = true;
-  showExportProgress("正在导出 0/" + arr.length + "…", 0);
+  showExportProgress(t('exporting') + " 0/" + arr.length + "…", 0);
   let res;
   try {
     res = await Call.ByID(MID.exportMP3Batch, arr, dir);
   } catch (e) {
     hideExportProgress();
-    notify("批量导出失败：" + (e && e.message ? e.message : ""));
+    notify(t('exportBatchFail') + "：" + (e && e.message ? e.message : ""));
     return;
   } finally {
     exportProgActive = false;
     setTimeout(hideExportProgress, 400);
   }
   if (res && res.failed > 0) {
-    notify("导出完成：" + res.ok + " 首成功，" + res.failed + " 首失败" + (res.err ? "（" + res.err + "）" : ""));
+    notify(t('exportBatchDone',{ok:res.ok,failed:res.failed}) + (res.err ? "（" + res.err + "）" : ""));
   } else {
-    notify("已导出 " + (res ? res.ok : arr.length) + " 首 MP3 到 " + dir);
+    notify(t('exportBatchDone2',{n:(res ? res.ok : arr.length)}) + " " + dir);
   }
 }
 
@@ -3409,7 +3589,8 @@ function loadAudioDeviceList() {
     sel.innerHTML = "";
     const optDef = document.createElement("option");
     optDef.value = "";
-    optDef.textContent = "系统默认输出";
+    optDef.textContent = t('optDeviceDefault');
+    optDef.dataset.i18n = 'optDeviceDefault';
     sel.appendChild(optDef);
     let found = savedID === "";
     (devices || []).forEach((d) => {
@@ -3440,7 +3621,7 @@ settingsMask.addEventListener("mousedown", (e) => { if (e.target === settingsMas
 
 // ===== 关于对话框 =====
 const aboutMask = document.getElementById("aboutMask");
-function openAbout() { aboutMask.classList.add("open"); Call.ByID(MID.appVer).then(v => { const el = document.querySelector(".about-version"); if (el && v) el.textContent = "版本 " + v; }).catch(() => {}); }
+function openAbout() { aboutMask.classList.add("open"); Call.ByID(MID.appVer).then(v => { const el = document.getElementById("aboutVersion"); if (el && v) el.textContent = t('aboutVer',{v:v}); }).catch(() => {}); }
 function closeAbout() { aboutMask.classList.remove("open"); }
 document.getElementById("btnAboutClose").addEventListener("click", closeAbout);
 aboutMask.addEventListener("mousedown", (e) => { if (e.target === aboutMask) closeAbout(); });
@@ -3534,6 +3715,15 @@ document.getElementById("setTheme").addEventListener("change", function () {
 // 唱片封面样式切换（静态/动态，即时生效，持久化）
 document.getElementById("setCoverStyle").addEventListener("change", function () {
   applyCoverStyle(this.value);
+  saveAllSettings();
+});
+// 语言切换
+const _setLangEl = document.getElementById("setLang");
+if (_setLangEl) _setLangEl.addEventListener("change", function () {
+  uiLang = this.value;
+  try { localStorage.setItem("orin.lang", uiLang); } catch (_) {}
+  applyLocale();
+  if (typeof renderQueue === "function") { try { renderQueue(); } catch (_) {} }
   saveAllSettings();
 });
 

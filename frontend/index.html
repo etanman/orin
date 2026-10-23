@@ -15,31 +15,31 @@
     <div class="tb-brand">
       <span class="tb-logo"></span>
       <span class="tb-name">Orin</span>
-      <span class="tb-tag">音乐播放器</span>
+      <span class="tb-tag" data-i18n="tbTag">音乐播放器</span>
     </div>
     <div class="tb-track">
       <span id="tbTitle">未播放</span>
       <span id="tbArtist"></span>
     </div>
     <div class="tb-menu">
-      <button class="tb-btn tb-hamburger" id="btnMenu" title="菜单">
+      <button class="tb-btn tb-hamburger" id="btnMenu" title="菜单" data-i18n-title="titleMenu">
         <svg class="hb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
       </button>
       <div class="menu-dropdown" id="menuDropdown">
-        <button class="menu-item" id="miOpenFiles"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>打开文件</button>
-        <button class="menu-item" id="miOpenFolder"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>打开文件夹</button>
-        <button class="menu-item" id="miOpenCD"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/></svg></span>打开CD</button>
-        <button class="menu-item" id="miClear"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>清空列表</button>
+        <button class="menu-item" id="miOpenFiles" data-i18n="miOpenFiles"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>打开文件</button>
+        <button class="menu-item" id="miOpenFolder" data-i18n="miOpenFolder"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>打开文件夹</button>
+        <button class="menu-item" id="miOpenCD" data-i18n="miOpenCD"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/></svg></span>打开CD</button>
+        <button class="menu-item" id="miClear" data-i18n="miClear"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>清空列表</button>
         <div class="menu-sep"></div>
-        <button class="menu-item" id="miSettings"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>设置</button>
+        <button class="menu-item" id="miSettings" data-i18n="miSettings"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>设置</button>
         <div class="menu-sep"></div>
-        <button class="menu-item" id="miAbout"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01"/><path d="M11 12h1v4h1"/></svg></span>关于</button>
+        <button class="menu-item" id="miAbout" data-i18n="miAbout"><span class="mi-ico"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01"/><path d="M11 12h1v4h1"/></svg></span>关于</button>
       </div>
     </div>
     <div class="tb-controls">
-      <button class="tb-btn" id="btnMinimize" title="最小化"></button>
-      <button class="tb-btn" id="btnMaximize" title="最大化"></button>
-      <button class="tb-btn tb-close" id="btnClose" title="关闭"></button>
+      <button class="tb-btn" id="btnMinimize" title="最小化" data-i18n-title="titleMinimize"></button>
+      <button class="tb-btn" id="btnMaximize" title="最大化" data-i18n-title="titleMaximize"></button>
+      <button class="tb-btn tb-close" id="btnClose" title="关闭" data-i18n-title="titleClose"></button>
     </div>
   </header>
 
@@ -115,63 +115,63 @@
       </div>
       <div class="controls-row">
         <div class="fx-wrap">
-          <button class="cbtn" id="btnFx" title="音效调节">
+          <button class="cbtn" id="btnFx" data-i18n-title="titleFx" title="音效调节">
           <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
         </button>
           <div class="fx-pop" id="fxPop">
             <div class="fx-head">
-              <span class="fx-title">音效调节</span>
-              <label class="fx-eqswitch" title="图形 EQ 开关">
+              <span class="fx-title" data-i18n="fxTitle">音效调节</span>
+              <label class="fx-eqswitch" data-i18n-title="titleFxEQ" title="图形 EQ 开关">
                 <span class="fx-eqswitch-label">EQ</span>
                 <input type="checkbox" id="btnEQMode" />
                 <span class="fx-eqswitch-track"><span class="fx-eqswitch-thumb"></span></span>
               </label>
-              <button class="fx-close" id="btnFxClose" title="关闭">✕</button>
+              <button class="fx-close" id="btnFxClose" data-i18n-title="titleFxClose" title="关闭">✕</button>
             </div>
             <div class="fx-preset-row">
-              <span class="fx-preset-label">预设</span>
+              <span class="fx-preset-label" data-i18n="fxPresetLabel">预设</span>
               <select id="fxPreset" class="fx-preset"></select>
             </div>
             <div class="fx-eq" id="fxEq"></div>
             <div class="fx-knobs">
               <div class="fx-knob">
                 <div class="knob" data-band="bass"><div class="knob-ind"></div></div>
-                <div class="knob-label"><span class="knob-val" id="fxBassVal">0</span><span class="knob-name">低音</span></div>
+                <div class="knob-label"><span class="knob-val" id="fxBassVal">0</span><span class="knob-name" data-i18n="knobBass">低音</span></div>
               </div>
               <div class="fx-knob">
                 <div class="knob" data-band="mid"><div class="knob-ind"></div></div>
-                <div class="knob-label"><span class="knob-val" id="fxMidVal">0</span><span class="knob-name">中音</span></div>
+                <div class="knob-label"><span class="knob-val" id="fxMidVal">0</span><span class="knob-name" data-i18n="knobMid">中音</span></div>
               </div>
               <div class="fx-knob">
                 <div class="knob" data-band="treble"><div class="knob-ind"></div></div>
-                <div class="knob-label"><span class="knob-val" id="fxTrebleVal">0</span><span class="knob-name">高音</span></div>
+                <div class="knob-label"><span class="knob-val" id="fxTrebleVal">0</span><span class="knob-name" data-i18n="knobTreble">高音</span></div>
               </div>
               <div class="fx-knob">
                 <div class="knob" data-band="speed"><div class="knob-ind"></div></div>
-                <div class="knob-label"><span class="knob-val" id="fxSpeedVal">1.0×</span><span class="knob-name">速度</span></div>
+                <div class="knob-label"><span class="knob-val" id="fxSpeedVal">1.0×</span><span class="knob-name" data-i18n="knobSpeed">速度</span></div>
               </div>
               <div class="fx-knob">
                 <div class="knob" data-band="pitch"><div class="knob-ind"></div></div>
-                <div class="knob-label"><span class="knob-val" id="fxPitchVal">0</span><span class="knob-name">变调</span></div>
+                <div class="knob-label"><span class="knob-val" id="fxPitchVal">0</span><span class="knob-name" data-i18n="knobPitch">变调</span></div>
               </div>
             </div>
             <div class="fx-foot">
-              <button class="fx-reset" id="btnFxReset">重置</button>
+              <button class="fx-reset" id="btnFxReset" data-i18n="fxReset">重置</button>
             </div>
           </div>
         </div>
-        <button class="cbtn" id="btnPrev" title="上一首"></button>
-        <button class="cbtn" id="btnStop" title="停止"></button>
+        <button class="cbtn" id="btnPrev" data-i18n-title="titlePrev" title="上一首"></button>
+        <button class="cbtn" id="btnStop" data-i18n-title="titleStop" title="停止"></button>
         <button class="cbtn cbtn-big" id="btnPlay" title="播放"></button>
-        <button class="cbtn" id="btnNext" title="下一首"></button>
+        <button class="cbtn" id="btnNext" data-i18n-title="titleNext" title="下一首"></button>
         <div class="vol-wrap">
-          <button class="cbtn vol-btn-ic" id="btnVol" title="音量">
+          <button class="cbtn vol-btn-ic" id="btnVol" data-i18n-title="titleVolume" title="音量">
             <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
           </button>
           <div class="vol-pop" id="volPop">
-            <button class="vol-btn" id="volMinus" title="减小">−</button>
+            <button class="vol-btn" id="volMinus" data-i18n-title="titleVolMinus" title="减小">−</button>
             <input type="range" id="vol" class="volume" min="0" max="100" value="80" />
-            <button class="vol-btn" id="volPlus" title="增大">+</button>
+            <button class="vol-btn" id="volPlus" data-i18n-title="titleVolPlus" title="增大">+</button>
           </div>
         </div>
         <button class="cbtn" id="btnLoop" title="循环模式">
@@ -186,9 +186,9 @@
     <!-- 右侧：播放列表 + 歌词 -->
     <section class="right-panel">
       <div class="panel-tabs">
-        <button class="tab active" data-panel="list"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>播放列表</button>
-        <button class="tab" data-panel="lyrics"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h8z"/></svg>歌词</button>
-        <button class="tab" data-panel="albums"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><circle cx="12" cy="12" r="3"/></svg>专辑</button>
+        <button class="tab active" data-panel="list" data-i18n="tabList"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>播放列表</button>
+        <button class="tab" data-panel="lyrics" data-i18n="tabLyrics"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h8z"/></svg>歌词</button>
+        <button class="tab" data-panel="albums" data-i18n="tabAlbums"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><circle cx="12" cy="12" r="3"/></svg>专辑</button>
       </div>
 
       <!-- 播放列表面板 -->
@@ -198,7 +198,7 @@
           <div class="pl-right"></div>
         </div>
         <div class="list-toolbar">
-          <input type="text" id="searchBox" class="search" placeholder="搜索歌曲、艺术家、专辑…" />
+          <input type="text" id="searchBox" class="search" placeholder="搜索歌曲、艺术家、专辑…" data-i18n-placeholder="placeholderSearch" />
           <div class="list-info" id="listInfo">0 首</div>
         </div>
         <div class="queue" id="queue"></div>
@@ -223,66 +223,73 @@
   <div class="modal-mask" id="settingsMask">
     <div class="modal">
       <div class="modal-titlebar">
-        <span class="modal-title">⚙ 设置</span>
+        <span class="modal-title" data-i18n="modalSettings">⚙ 设置</span>
         <button class="modal-close" id="btnSettingsClose" title="关闭">✕</button>
       </div>
       <div class="modal-body">
         <!-- 布局设置 -->
         <div class="set-group">
-          <div class="set-group-title">布局</div>
+          <div class="set-group-title" data-i18n="setGroupLayout">布局</div>
           <div class="set-row">
-            <label class="set-label" for="setTheme">主题</label>
+            <label class="set-label" for="setTheme" data-i18n="setLabelTheme">主题</label>
             <select id="setTheme" class="fx-preset set-select">
-              <option value="dark">深色</option>
-              <option value="light">浅色</option>
+              <option value="dark" data-i18n="optThemeDark">深色</option>
+              <option value="light" data-i18n="optThemeLight">浅色</option>
             </select>
           </div>
           <div class="set-row">
-            <label class="set-label" for="setCoverStyle">封面风格</label>
+            <label class="set-label" for="setLang" data-i18n="setLabelLang">语言</label>
+            <select id="setLang" class="fx-preset set-select">
+              <option value="zh">中文</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <label class="set-label" for="setCoverStyle" data-i18n="setLabelCover">封面风格</label>
             <select id="setCoverStyle" class="fx-preset set-select">
-              <option value="static">唱片</option>
-              <option value="dynamic">唱机</option>
-              <option value="cd">CD</option>
-              <option value="cassette">磁带</option>
+              <option value="static" data-i18n="optCoverStatic">唱片</option>
+              <option value="dynamic" data-i18n="optCoverDynamic">唱机</option>
+              <option value="cd" data-i18n="optCoverCD">CD</option>
+              <option value="cassette" data-i18n="optCoverCassette">磁带</option>
             </select>
           </div>
           <div class="set-row">
-            <label class="set-label" for="setWaveStyle">频谱样式</label>
+            <label class="set-label" for="setWaveStyle" data-i18n="setLabelWave">频谱样式</label>
             <select id="setWaveStyle" class="fx-preset set-select">
-              <option value="wave">琉璃光柱</option>
-              <option value="peak">流星坠雨</option>
-              <option value="line">涟漪波痕</option>
-              <option value="dots">繁星律动</option>
-              <option value="blocks">霓虹音阶</option>
-              <option value="led">炫彩灯条</option>
+              <option value="wave" data-i18n="optWaveWave">琉璃光柱</option>
+              <option value="peak" data-i18n="optWavePeak">流星坠雨</option>
+              <option value="line" data-i18n="optWaveLine">涟漪波痕</option>
+              <option value="dots" data-i18n="optWaveDots">繁星律动</option>
+              <option value="blocks" data-i18n="optWaveBlocks">霓虹音阶</option>
+              <option value="led" data-i18n="optWaveLED">炫彩灯条</option>
             </select>
           </div>
           <div class="set-row">
-            <label class="set-label" for="setLeftWidth">左右栏比例</label>
+            <label class="set-label" for="setLeftWidth" data-i18n="setLabelLeftW">左右栏比例</label>
             <input type="range" id="setLeftWidth" class="set-range" min="40" max="60" value="40" />
             <span class="set-val" id="setLeftVal">40%</span>
           </div>
           <div class="set-row">
-            <label class="set-label">界面大小</label>
+            <label class="set-label"data-i18n="setLabelWinSize">界面大小</label>
             <div class="set-tickbox">
               <input type="range" id="setWinSize" class="set-range set-range-tick" min="0" max="4" step="1" value="2" />
             </div>
-            <span class="set-val" id="setWinVal">标准</span>
+            <span class="set-val" id="setWinVal" data-i18n="valWinSizeStd">标准</span>
           </div>
           <div class="set-row">
-            <label class="set-label">添加 / 打开后自动播放</label>
+            <label class="set-label"data-i18n="setLabelAutoPlay">添加 / 打开后自动播放</label>
             <div class="set-toggle-wrap">
               <label class="fx-eqswitch"><input type="checkbox" id="setAutoPlay" /><span class="fx-eqswitch-track"><span class="fx-eqswitch-thumb"></span></span></label>
             </div>
           </div>
           <div class="set-row">
-            <label class="set-label">记住上次播放状态</label>
+            <label class="set-label"data-i18n="setLabelRememberPlay">记住上次播放状态</label>
             <div class="set-toggle-wrap">
               <label class="fx-eqswitch"><input type="checkbox" id="setRememberPlay" /><span class="fx-eqswitch-track"><span class="fx-eqswitch-thumb"></span></span></label>
             </div>
           </div>
           <div class="set-row">
-            <label class="set-label">关闭时最小化到系统托盘</label>
+            <label class="set-label"data-i18n="setLabelCloseTray">关闭时最小化到系统托盘</label>
             <div class="set-toggle-wrap">
               <label class="fx-eqswitch"><input type="checkbox" id="setCloseToTray" /><span class="fx-eqswitch-track"><span class="fx-eqswitch-thumb"></span></span></label>
             </div>
@@ -290,15 +297,15 @@
         </div>
         <!-- 声卡 / 声音设置 -->
         <div class="set-group">
-          <div class="set-group-title">声卡 / 声音</div>
+          <div class="set-group-title" data-i18n="setGroupAudio">声卡 / 声音</div>
           <div class="set-row">
-            <label class="set-label" for="setAudioDevice">输出设备</label>
+            <label class="set-label" for="setAudioDevice" data-i18n="setLabelDevice">输出设备</label>
             <select id="setAudioDevice" class="fx-preset set-select">
-              <option value="">系统默认输出</option>
+              <option value="" data-i18n="optDeviceDefault">系统默认输出</option>
             </select>
           </div>
           <div class="set-row">
-            <label class="set-label" for="setVolume">系统音量</label>
+            <label class="set-label" for="setVolume" data-i18n="setLabelVolume">系统音量</label>
             <input type="range" id="setVolume" class="set-range" min="0" max="100" value="80" />
             <span class="set-val" id="setVolVal">80</span>
           </div>
@@ -311,14 +318,14 @@
   <div class="modal-mask" id="aboutMask">
     <div class="modal about-modal">
       <div class="modal-titlebar">
-        <span class="modal-title">关于</span>
-        <button class="modal-close" id="btnAboutClose" title="关闭">✕</button>
+        <span class="modal-title" data-i18n="modalAbout">关于</span>
+        <button class="modal-close" id="btnAboutClose" data-i18n-title="titleClose" title="关闭">✕</button>
       </div>
       <div class="about-body">
         <img class="about-logo" src="/orin-mini.png" alt="Orin" />
-        <div class="about-name">Orin 播放器</div>
-        <div class="about-version">版本 1.3.0</div>
-        <div class="about-desc">简洁、沉浸式的本地音乐播放器，支持 FLAC / APE / WAV / MP3 等格式解码，"唱机 / 唱片 / CD / 磁带"多种播放界面。</div>
+        <div class="about-name" data-i18n="aboutName">Orin 播放器</div>
+        <div class="about-version" id="aboutVersion"></div>
+        <div class="about-desc" data-i18n="aboutDesc">简洁、沉浸式的本地音乐播放器，支持 FLAC / APE / WAV / MP3 等格式解码，"唱机 / 唱片 / CD / 磁带"多种播放界面。</div>
       </div>
     </div>
   </div>
@@ -327,27 +334,27 @@
   <div class="modal-mask" id="propsMask">
     <div class="modal props-modal">
       <div class="modal-titlebar">
-        <span class="modal-title">详细信息</span>
-        <button class="modal-close" id="btnPropsClose" title="关闭">✕</button>
+        <span class="modal-title" data-i18n="modalProps">详细信息</span>
+        <button class="modal-close" id="btnPropsClose" data-i18n-title="titleClose" title="关闭">✕</button>
       </div>
       <div class="props-grid">
         <img id="propsCover" class="props-cover" alt="" />
         <div class="props-info">
-          <div class="props-row"><span class="props-k">标题</span><span class="props-v" id="pTitle">—</span></div>
-          <div class="props-row"><span class="props-k">艺术家</span><span class="props-v" id="pArtist">—</span></div>
-          <div class="props-row"><span class="props-k">专辑</span><span class="props-v" id="pAlbum">—</span></div>
-          <div class="props-row"><span class="props-k">专辑艺术家</span><span class="props-v" id="pAlbumArtist">—</span></div>
-          <div class="props-row"><span class="props-k">流派</span><span class="props-v" id="pGenre">—</span></div>
-          <div class="props-row"><span class="props-k">音轨</span><span class="props-v" id="pTrackNo">—</span></div>
-          <div class="props-row"><span class="props-k">年份</span><span class="props-v" id="pYear">—</span></div>
-          <div class="props-row"><span class="props-k">时长</span><span class="props-v" id="pDuration">—</span></div>
-          <div class="props-row"><span class="props-k">格式 / 编码</span><span class="props-v" id="pFormat">—</span></div>
-          <div class="props-row"><span class="props-k">位深</span><span class="props-v" id="pBitDepth">—</span></div>
-          <div class="props-row"><span class="props-k">比特率</span><span class="props-v" id="pBitrate">—</span></div>
-          <div class="props-row"><span class="props-k">采样率</span><span class="props-v" id="pSample">—</span></div>
-          <div class="props-row"><span class="props-k">声道</span><span class="props-v" id="pChannels">—</span></div>
-          <div class="props-row"><span class="props-k">文件大小</span><span class="props-v" id="pSize">—</span></div>
-          <div class="props-row"><span class="props-k">修改时间</span><span class="props-v" id="pModTime">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsTitle">标题</span><span class="props-v" id="pTitle">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsArtist">艺术家</span><span class="props-v" id="pArtist">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsAlbum">专辑</span><span class="props-v" id="pAlbum">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsAlbumArtist">专辑艺术家</span><span class="props-v" id="pAlbumArtist">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsGenre">流派</span><span class="props-v" id="pGenre">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsTrackNo">音轨</span><span class="props-v" id="pTrackNo">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsYear">年份</span><span class="props-v" id="pYear">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsDuration">时长</span><span class="props-v" id="pDuration">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsFormat">格式 / 编码</span><span class="props-v" id="pFormat">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsBitDepth">位深</span><span class="props-v" id="pBitDepth">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsBitrate">比特率</span><span class="props-v" id="pBitrate">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsSample">采样率</span><span class="props-v" id="pSample">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsChannels">声道</span><span class="props-v" id="pChannels">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsSize">文件大小</span><span class="props-v" id="pSize">—</span></div>
+          <div class="props-row"><span class="props-k" data-i18n="propsModTime">修改时间</span><span class="props-v" id="pModTime">—</span></div>
         </div>
       </div>
       <div class="props-path" id="pPath"></div>
@@ -356,32 +363,32 @@
 
   <!-- 右键菜单：歌曲列表 -->
   <div id="ctxMenu" class="ctx-menu hidden">
-    <div class="ctx-item" id="ctxSetPlaying">设为正在播放</div>
-    <div class="ctx-item" id="ctxPlayNext">下一首播放</div>
-    <div class="ctx-item" id="ctxExport">导出播放列表</div>
-    <div class="ctx-item" id="ctxExportMP3">导出 MP3</div>
-    <div class="ctx-item danger" id="ctxRemove">从列表中移除</div>
-    <div class="ctx-item" id="ctxReveal">打开所在文件夹</div>
-    <div class="ctx-item" id="ctxProps">详细信息</div>
+    <div class="ctx-item" id="ctxSetPlaying" data-i18n="ctxSetPlaying">设为正在播放</div>
+    <div class="ctx-item" id="ctxPlayNext" data-i18n="ctxPlayNext">下一首播放</div>
+    <div class="ctx-item" id="ctxExport" data-i18n="ctxExport">导出播放列表</div>
+    <div class="ctx-item" id="ctxExportMP3" data-i18n="ctxExportMP3">导出 MP3</div>
+    <div class="ctx-item danger" id="ctxRemove" data-i18n="ctxRemove">从列表中移除</div>
+    <div class="ctx-item" id="ctxReveal" data-i18n="ctxReveal">打开所在文件夹</div>
+    <div class="ctx-item" id="ctxProps" data-i18n="ctxProps">详细信息</div>
   </div>
 
   <!-- 右键菜单：歌词 -->
   <div id="lyrMenu" class="ctx-menu hidden">
-    <div class="ctx-item" id="lyrCopy">复制歌词</div>
-    <div class="ctx-item" id="lyrSave">下载歌词到本地</div>
+    <div class="ctx-item" id="lyrCopy" data-i18n="lyrCopy">复制歌词</div>
+    <div class="ctx-item" id="lyrSave" data-i18n="lyrSave">下载歌词到本地</div>
   </div>
 
   <!-- 右键菜单：分组 -->
   <div id="grpMenu" class="ctx-menu hidden">
-    <div class="ctx-item danger" id="grpRemove">整组从列表中移除</div>
+    <div class="ctx-item danger" id="grpRemove" data-i18n="grpRemove">整组从列表中移除</div>
   </div>
 
   <!-- 右键菜单：播放列表标签 -->
   <div id="plMenu" class="ctx-menu hidden">
-    <div class="ctx-item" id="plMenuRename">重命名</div>
-    <div class="ctx-item" id="plMenuClear">清空本列表</div>
-    <div class="ctx-item" id="plMenuDup">复制列表</div>
-    <div class="ctx-item danger" id="plMenuDelete">删除列表</div>
+    <div class="ctx-item" id="plMenuRename" data-i18n="plMenuRename">重命名</div>
+    <div class="ctx-item" id="plMenuClear" data-i18n="plMenuClear">清空本列表</div>
+    <div class="ctx-item" id="plMenuDup" data-i18n="plMenuDup">复制列表</div>
+    <div class="ctx-item danger" id="plMenuDelete" data-i18n="plMenuDelete">删除列表</div>
   </div>
 
   <!-- 标签溢出下拉菜单：列出全部播放列表，点击切换（内容由 renderPlaylistTabs 动态生成） -->

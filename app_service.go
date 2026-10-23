@@ -85,7 +85,7 @@ func (s *AppService) Quit() {
 }
 
 func (s *AppService) GetAppVersion() string {
-	return "1.3.0"
+	return "1.4.1"
 }
 
 // GetAppSettings 返回完整设置（供前端一次性加载）。
