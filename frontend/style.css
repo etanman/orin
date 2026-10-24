@@ -1384,17 +1384,20 @@ body.clock-cover .cover-hole {
               inset 0 0 0 3px rgba(0,0,0,.28), inset 0 0 22px rgba(0,0,0,.42);
 }
 body.light.clock-cover .cover-hole { box-shadow: 0 8px 30px rgba(0,0,0,.35), 0 0 80px var(--disc-glow, var(--glow)), inset 0 0 0 3px rgba(0,0,0,.25), inset 0 0 20px rgba(0,0,0,.30); border-color: rgba(20,20,28,.45); }
-/* 刻度/指针画布：填满表盘圆，自身裁圆 */
+/* 刻度/指针画布：填满表盘圆，自身裁圆；置于暗角之上，保证刻度和指针不被压暗 */
 body.clock-cover .clock-canvas {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   display: block;
   border-radius: 50%;
+  z-index: 3;
 }
-/* 整体压低盘面亮度：中心地带也带基础暗色，向外快速加深至近全黑，
-   使封面色刻度/指针在暗盘面上更清晰突出 */
+/* 整体压低盘面亮度：中心地带也带基础暗色，向外快速加深至近全黑。
+   放在 canvas 之下（z-index:1 < .clock-canvas 的 3），只压暗封面盘面，
+   不压暗上层的刻度和指针 */
 body.clock-cover .clock-vignette {
   position: absolute; inset: 0; border-radius: 50%;
+  z-index: 1;
   background: radial-gradient(circle at 50% 50%,
       rgba(0,0,0,.22) 0%,
       rgba(0,0,0,.42) 30%,
