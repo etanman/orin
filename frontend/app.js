@@ -3294,20 +3294,38 @@ function OK() {
   notify(t('lyrCopied'));
 }
 // 加载遮罩：压缩包/整轨音轨在物化（解压到临时文件）期间显示“正在加载…”
+let globalLoadingEl = null;
+function ensureLoadingEl() {
+  // 动态创建全屏遮罩元素并挂到 body（规避 index.html 静态元素未落盘/缺失问题）；
+  // 样式类 global-loading* 在 style.css 中定义。
+  if (globalLoadingEl) return globalLoadingEl;
+  const wrap = document.createElement("div");
+  wrap.className = "global-loading";
+  wrap.id = "globalLoading";
+  wrap.hidden = true;
+  const box = document.createElement("div");
+  box.className = "global-loading-box";
+  const spin = document.createElement("div");
+  spin.className = "global-loading-spin";
+  const txt = document.createElement("div");
+  txt.className = "global-loading-text";
+  txt.textContent = (typeof t === "function") ? t("loading") : "正在加载…";
+  box.appendChild(spin); box.appendChild(txt); wrap.appendChild(box);
+  document.body.appendChild(wrap);
+  globalLoadingEl = wrap;
+  return wrap;
+}
 function showLoading() {
-  const el = document.getElementById("globalLoading");
-  if (el) {
-    // 手动写入当前语言文案（避免仅依赖初始化时的 data-i18n 扫描）
-    const txt = el.querySelector(".global-loading-text");
-    if (txt && typeof t === "function") txt.textContent = t("loading");
-    // 先同步显示 + 强制回流，再等两帧让浏览器真正绘制出遮罩，避免与后续 hideLoading 同帧导致不渲染
-    el.hidden = false;
-    void el.getBoundingClientRect();
-    requestAnimationFrame(() => requestAnimationFrame(() => {}));
-  }
+  const el = ensureLoadingEl();
+  const txt = el.querySelector(".global-loading-text");
+  if (txt && typeof t === "function") txt.textContent = t("loading");
+  // 先同步显示 + 强制回流，再等两帧让浏览器真正绘制出遮罩，避免与后续 hideLoading 同帧导致不渲染
+  el.hidden = false;
+  void el.getBoundingClientRect();
+  requestAnimationFrame(() => requestAnimationFrame(() => {}));
 }
 function hideLoading() {
-  const el = document.getElementById("globalLoading");
+  const el = globalLoadingEl || document.getElementById("globalLoading");
   if (el) el.hidden = true;
 }
 
