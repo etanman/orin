@@ -342,6 +342,23 @@ body.dynamic-cover .tonearm-body { transform: rotate(-48deg); transition: transf
 /* 播放时落针：摆幅缩小到原来 1/4（原摆 45°，现在摆 ~11°，落针在 -34°） */
 body.dynamic-cover.playing .tonearm-body { transform: rotate(-28deg); }
 
+/* 浅色主题：唱针整体改灰色金属质感（默认深色金属不变）。
+   注意 stop 选择器需放在 defs 之后，CSS 按现存渐变 id 逐个改色。 */
+body.light.dynamic-cover .tonearm .tg-arm        { stroke: #7c7c88; }
+body.light.dynamic-cover .tonearm .tg-arm-hi     { stroke: #c4c4cf; }
+body.light.dynamic-cover .tonearm .tg-stem       { stroke: #9a9aa6; }
+body.light.dynamic-cover .tonearm .tg-stem-cap   { fill: #c7c7d1; stroke: #90909c; }
+body.light.dynamic-cover .tonearm .tg-pivot      { fill: #b3b3bf; }
+body.light.dynamic-cover .tonearm .tg-tip-shadow { fill: rgba(0,0,0,.3); }
+body.light.dynamic-cover .tonearm .tg-base       { stroke: #9a9aa6; }
+body.light.dynamic-cover .tonearm .tg-head       { stroke: #8a8a96; }
+/* 唱头壳 / 基座渐变：整体换浅灰金属 */
+body.light.dynamic-cover .tonearm #headGrad stop:nth-of-type(1) { stop-color: #d9d9e2; }
+body.light.dynamic-cover .tonearm #headGrad stop:nth-of-type(2) { stop-color: #a8a8b4; }
+body.light.dynamic-cover .tonearm #headGrad stop:nth-of-type(3) { stop-color: #7c7c8a; }
+body.light.dynamic-cover .tonearm #baseGrad stop:nth-of-type(1) { stop-color: #d4d4dd; }
+body.light.dynamic-cover .tonearm #baseGrad stop:nth-of-type(2) { stop-color: #9a9aa6; }
+
 /* 黑胶唱片上方的格式信息条 */
 .np-formatinfo {
   position: absolute; z-index: 4;
@@ -1210,14 +1227,14 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   /* 深色主题默认：四角螺丝为低调深金属色 + 深十字槽 */
   background:
-    radial-gradient(ellipse 4.5px 0.6px at 3% 5%,   #101014 99%, transparent 100%),
-    radial-gradient(ellipse 4.5px 0.6px at 97% 5%,  #101014 99%, transparent 100%),
-    radial-gradient(ellipse 4.5px 0.6px at 3% 95%,  #101014 99%, transparent 100%),
-    radial-gradient(ellipse 4.5px 0.6px at 97% 95%, #101014 99%, transparent 100%),
-    radial-gradient(ellipse 0.6px 4.5px at 3% 5%,   #101014 99%, transparent 100%),
-    radial-gradient(ellipse 0.6px 4.5px at 97% 5%,  #101014 99%, transparent 100%),
-    radial-gradient(ellipse 0.6px 4.5px at 3% 95%,  #101014 99%, transparent 100%),
-    radial-gradient(ellipse 0.6px 4.5px at 97% 95%, #101014 99%, transparent 100%),
+    radial-gradient(ellipse 3.4px 0.9px at 3% 5%,   #202328 99%, transparent 100%),
+    radial-gradient(ellipse 3.4px 0.9px at 97% 5%,  #202328 99%, transparent 100%),
+    radial-gradient(ellipse 3.4px 0.9px at 3% 95%,  #202328 99%, transparent 100%),
+    radial-gradient(ellipse 3.4px 0.9px at 97% 95%, #202328 99%, transparent 100%),
+    radial-gradient(ellipse 0.9px 3.4px at 3% 5%,   #202328 99%, transparent 100%),
+    radial-gradient(ellipse 0.9px 3.4px at 97% 5%,  #202328 99%, transparent 100%),
+    radial-gradient(ellipse 0.9px 3.4px at 3% 95%,  #202328 99%, transparent 100%),
+    radial-gradient(ellipse 0.9px 3.4px at 97% 95%, #202328 99%, transparent 100%),
     radial-gradient(circle 5.2px at 3% 5%,   #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
     radial-gradient(circle 5.2px at 97% 5%,  #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
     radial-gradient(circle 5.2px at 3% 95%,  #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
@@ -1226,14 +1243,14 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
 /* 浅色主题（白色壳体）：四角螺丝改亮金属色 */
 body.light .cas-shell::after {
   background:
-    radial-gradient(ellipse 4.5px 0.6px at 3% 5%,   #33383f 99%, transparent 100%),
-    radial-gradient(ellipse 4.5px 0.6px at 97% 5%,  #33383f 99%, transparent 100%),
-    radial-gradient(ellipse 4.5px 0.6px at 3% 95%,  #33383f 99%, transparent 100%),
-    radial-gradient(ellipse 4.5px 0.6px at 97% 95%, #33383f 99%, transparent 100%),
-    radial-gradient(ellipse 0.6px 4.5px at 3% 5%,   #33383f 99%, transparent 100%),
-    radial-gradient(ellipse 0.6px 4.5px at 97% 5%,  #33383f 99%, transparent 100%),
-    radial-gradient(ellipse 0.6px 4.5px at 3% 95%,  #33383f 99%, transparent 100%),
-    radial-gradient(ellipse 0.6px 4.5px at 97% 95%, #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 3.4px 0.9px at 3% 5%,   #4a5058 99%, transparent 100%),
+    radial-gradient(ellipse 3.4px 0.9px at 97% 5%,  #4a5058 99%, transparent 100%),
+    radial-gradient(ellipse 3.4px 0.9px at 3% 95%,  #4a5058 99%, transparent 100%),
+    radial-gradient(ellipse 3.4px 0.9px at 97% 95%, #4a5058 99%, transparent 100%),
+    radial-gradient(ellipse 0.9px 3.4px at 3% 5%,   #4a5058 99%, transparent 100%),
+    radial-gradient(ellipse 0.9px 3.4px at 97% 5%,  #4a5058 99%, transparent 100%),
+    radial-gradient(ellipse 0.9px 3.4px at 3% 95%,  #4a5058 99%, transparent 100%),
+    radial-gradient(ellipse 0.9px 3.4px at 97% 95%, #4a5058 99%, transparent 100%),
     radial-gradient(circle 5.2px at 3% 5%,   #f2f4f7 2.6px, #cfd4dc 4.1px, #9aa1ac 4.9px, #767d88 5.4px, transparent 5.5px),
     radial-gradient(circle 5.2px at 97% 5%,  #f2f4f7 2.6px, #cfd4dc 4.1px, #9aa1ac 4.9px, #767d88 5.4px, transparent 5.5px),
     radial-gradient(circle 5.2px at 3% 95%,  #f2f4f7 2.6px, #cfd4dc 4.1px, #9aa1ac 4.9px, #767d88 5.4px, transparent 5.5px),
