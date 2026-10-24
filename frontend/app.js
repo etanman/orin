@@ -407,9 +407,6 @@ function applyTheme(c1, c2) {
   setCSSVar("--disc-glow", "rgba(" + c1 + ", " + (document.body.classList.contains("light") ? ".55" : ".4") + ")");
   // 磁带四孔：取压暗前的原始封面色加深 55%（孔洞嵌在黑壳上的暗色主题色）
   setCSSVar("--cas-hole", c1.split(",").map(v => Math.round(+v * 0.45)).join(", "));
-  // 磁带顶部色条/底部斜纹：有真实封面时用封面主色；无封面（默认纯白）时回落中性灰蓝，
-  // 避免默认封面状态下出现两条突兀的白色装饰带
-  setCSSVar("--cas-accent", c1.replace(/\s/g, "") === "255,255,255" ? "96, 98, 110" : c1);
   // 磁带视窗中央露出段：封面主色压暗（封面取色偏亮，压暗后与两侧棕色磁带过渡更自然）
   setCSSVar("--cas-tape-gap", c1.split(",").map(v => Math.max(40, Math.round(+v * 0.55))).join(", "));
   // 浅色模式：主题色压暗保证白底可见；近白色（无封面默认）直接换深灰
