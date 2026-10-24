@@ -5,6 +5,7 @@ let tracks = [];        // 完整播放列表（Go 返回顺序）
 let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）
 let collapsedGroups = new Set(); // 已折叠（收纳）的专辑分组 key 集合
 let current = -1;       // 当前播放索引（指向 tracks）
+let playingTrack = null; // 正在播放的曲目对象引用（跨列表切换不丢失，供切回定位/自动切歌）
 let selected = -1;      // 列表中高亮选中的曲目索引（单击只改变高亮，不改播放信息）；多选时作为锚点
 const selTracks = new Set(); // 多选集合（Ctrl 切换 / Shift 连选），存曲目对象引用，重排后无需修正
 let ctxTarget = -1;     // 右键菜单指向的曲目索引
@@ -903,6 +904,7 @@ function playIndex(i) {
   if (i < 0 || i >= tracks.length) return;
   stopped = false;        // 开始新播放，清除停止状态
   current = i;
+  playingTrack = tracks[i]; // 记录正在播放的曲目，跨列表切换后可切回定位
   selected = i;
   selTracks.clear(); selTracks.add(tracks[i]); // 播放即单选该曲
   const t = tracks[i];
@@ -991,6 +993,15 @@ function togglePlay() {
   Call.ByID(MID.toggle);
 }
 function next(auto = false) {
+  // 播放中但当前显示列表不含该曲（用户切到了别的列表）：切回正在播放曲目
+  // 归属的列表，再基于它推进，避免“播完不自动到下一首”。
+  if (current < 0 && playingTrack != null) {
+    const owner = findPlayingList();
+    if (owner && owner.id !== activeListId) switchPlaylist(owner.id, { noCommit: true });
+    const nc = (owner ? tracks.indexOf(playingTrack) : -1);
+    if (nc < 0) return; // 找不到归属列表，无法推进
+    current = nc;
+  }
   if (current < 0) return;
   let n;
   if (playMode === "shuffle") {
@@ -1157,8 +1168,29 @@ function stepVolume(d) {
 document.getElementById("volMinus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(-5); });
 document.getElementById("volPlus").addEventListener("click", (e) => { e.stopPropagation(); stepVolume(5); });
 
-// ===== 封面双击：列表滚动定位到正在播放的歌曲（未播放/停止时无效） =====
+// ===== 封面双击：切换回正在播放的列表并定位到正在播放的歌曲 =====
+// 未播放/停止时无效。
+function findPlayingList() {
+  // 反向查找正在播放曲目归属的实体列表（跳过“我喜爱的/专辑播放”虚拟列表）
+  if (playingTrack == null) return null;
+  for (const p of playlists) {
+    if (p.isFav || p.isAlbum) continue; // 跳过虚拟列表
+    if ((p.tracks || []).includes(playingTrack)) return p;
+  }
+  return null;
+}
 function locatePlayingTrack() {
+  if (stopped) return; // 处于停止状态（播放器已释放）时定位无效
+  // 当前显示列表里若没有正在播放的歌，先切回它归属的列表
+  if (playingTrack != null && (current < 0 || !tracks[current] || tracks[current] !== playingTrack)) {
+    const owner = findPlayingList();
+    if (owner && owner.id !== activeListId) {
+      switchPlaylist(owner.id, { noCommit: true });
+    }
+    const nc = (owner ? tracks.indexOf(playingTrack) : -1);
+    if (nc < 0) { if (owner) { current = nc; } return; }
+    current = nc;
+  }
   if (current < 0 || !tracks[current]) return;
   const grpKey = (tracks[current].album || "").trim();
   if (grpKey && collapsedGroups.has(grpKey)) { // 所在分组收起时先展开再定位
@@ -2773,9 +2805,14 @@ function switchPlaylist(id, opts) {
   if (!target) { ensurePlaylistDefault(); return; }
   activeListId = target.id;
   tracks = target.tracks;
-  current = -1;
-  selected = -1;
+  // 正在播放的曲目若在目标列表中，则按对象重定位 current（否则维持 -1）。
+  // 这样切换标签不再丢失播放标记：实心箭头/封面定位/自动切歌都保留。
+  const pt = playingTrack;
+  const nc = (pt != null) ? tracks.indexOf(pt) : -1;
+  current = nc;
+  selected = nc >= 0 ? nc : -1;
   selTracks.clear();
+  if (nc >= 0) selTracks.add(pt);
   collapsedGroups.clear();
   viewTracks = tracks;
   renderRef(); // 无论静默与否都重绘列表（silent 只表示不停播，供启动恢复使用）
