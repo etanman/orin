@@ -1395,17 +1395,17 @@ body.clock-cover .clock-canvas {
 body.clock-cover .clock-vignette {
   position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(circle at 50% 50%,
-      rgba(0,0,0,0) 30%,
-      rgba(0,0,0,.16) 48%,
-      rgba(0,0,0,.48) 70%,
-      rgba(0,0,0,.90) 100%);
+      rgba(0,0,0,0) 26%,
+      rgba(0,0,0,.35) 50%,
+      rgba(0,0,0,.82) 74%,
+      rgba(0,0,0,.99) 100%);
 }
 body.light.clock-cover .clock-vignette {
   background: radial-gradient(circle at 50% 50%,
-      rgba(20,20,28,0) 34%,
-      rgba(20,20,28,.12) 52%,
-      rgba(20,20,28,.36) 72%,
-      rgba(20,20,28,.68) 100%);
+      rgba(20,20,28,0) 30%,
+      rgba(20,20,28,.30) 52%,
+      rgba(20,20,28,.72) 76%,
+      rgba(20,20,28,.96) 100%);
 }
 /* 玻璃高光：顶部斜向反光 + 中心柔光，增加表镜质感 */
 body.clock-cover .clock-gloss {
