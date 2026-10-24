@@ -1112,6 +1112,10 @@ body.cassette-cover .cassette-back,
 body.cassette-cover .cassette-front {
   display: block; position: absolute; inset: 0; pointer-events: none;
 }
+/* 磁带叠加层整体不可交互：pointer-events 不继承，需对其所有子元素（磁带窗/卷带轮/梯形等
+   真实块元素，默认 auto）统一置 none，避免它们拦截封面双击定位等事件 */
+body.cassette-cover .cassette-back *,
+body.cassette-cover .cassette-front * { pointer-events: none; }
 body.cassette-cover .cassette-back { z-index: 2; }
 body.cassette-cover .cassette-front { z-index: 4; }
 body.cassette-cover .cover-vinyl,
