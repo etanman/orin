@@ -3818,10 +3818,10 @@ document.getElementById("setLeftWidth").addEventListener("input", function () {
   saveAllSettings();
   resizeWave();
 });
-// 窗口大小（界面尺寸）五档选择——整体缩放界面（图片/字体/控件/间距等比缩放）
-const WIN_SCALE = { xsmall: 0.8, small: 0.9, medium: 1.0, large: 1.1, xlarge: 1.2 };
-const WIN_VALS = { xsmall: 0, small: 1, medium: 2, large: 3, xlarge: 4 };
-const WIN_NAMES = { xsmall: "迷你", small: "小", medium: "标准", large: "大", xlarge: "超大" };
+// 窗口大小（界面尺寸）六档选择——整体缩放界面（图片/字体/控件/间距等比缩放）
+const WIN_SCALE = { xxsmall: 0.7, xsmall: 0.8, small: 0.9, medium: 1.0, large: 1.1, xlarge: 1.2 };
+const WIN_VALS = { xxsmall: 0, xsmall: 1, small: 2, medium: 3, large: 4, xlarge: 5 };
+const WIN_NAMES = { xxsmall: "极小", xsmall: "迷你", small: "小", medium: "标准", large: "大", xlarge: "超大" };
 function applyUiScale(size) {
   const s = WIN_SCALE[size] || 1;
   document.documentElement.style.setProperty("--ui-scale", s);
@@ -3830,7 +3830,7 @@ function applyUiScale(size) {
 }
 function reflectWinSize(size) {
   const slider = document.getElementById("setWinSize");
-  if (slider) slider.value = WIN_VALS[size] ?? 2;
+  if (slider) slider.value = WIN_VALS[size] ?? 3;
   const valEl = document.getElementById("setWinVal");
   if (valEl) valEl.textContent = WIN_NAMES[size] || "标准";
   applyUiScale(size);
