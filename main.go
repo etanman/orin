@@ -21,6 +21,52 @@ var miniIconBytes []byte
 // mainWin 保存主窗口引用，供"打开Orin"/第二实例唤起时使用
 var mainWin *application.WebviewWindow
 
+// sysTray 保存系统托盘引用，供语言切换时动态重建右键菜单
+var sysTray *application.SystemTray
+
+// buildTrayMenu 根据界面语言构建系统托盘右键菜单，供启动与语言切换时重建。
+func buildTrayMenu(lang string) *application.Menu {
+	menu := application.NewMenu()
+	menu.Add(trayLabel(lang, "open")).OnClick(func(*application.Context) {
+		if mainWin != nil {
+			mainWin.Show().Focus()
+		}
+	})
+	menu.Add(trayLabel(lang, "settings")).OnClick(func(*application.Context) {
+		// 唤起窗口并通知前端打开设置面板
+		if mainWin != nil {
+			mainWin.Show().Focus()
+		}
+		application.Get().Event.Emit("open-settings", map[string]any{})
+	})
+	menu.AddSeparator()
+	menu.Add(trayLabel(lang, "quit")).OnClick(func(*application.Context) {
+		if app := application.Get(); app != nil {
+			app.Quit()
+		}
+	})
+	return menu
+}
+
+// trayLabel 返回托盘右键菜单文案在指定语言下的翻译。
+func trayLabel(lang, key string) string {
+	open, settings, quit := "打开Orin", "设置", "退出"
+	switch lang {
+	case "en":
+		open, settings, quit = "Open Orin", "Settings", "Quit"
+	case "zh-TW":
+		open, settings, quit = "開啟Orin", "設定", "退出"
+	}
+	switch key {
+	case "open":
+		return open
+	case "settings":
+		return settings
+	default:
+		return quit
+	}
+}
+
 // windowThemeBackground 返回与用户界面主题匹配的窗口初始背景色：
 // light 用白色，dark（默认）用接近黑的底色，避免加载 HTML 前闪现相反颜色。
 func windowThemeBackground(theme string) application.RGBA {
@@ -172,24 +218,12 @@ func main() {
 	go trackWindowPosition(win)
 
 	// 系统托盘：图标（orin-mini）、右键菜单（打开Orin / 设置 / 退出）、双击还原窗口
-	menu := application.NewMenu()
-	menu.Add("打开Orin").OnClick(func(*application.Context) {
-		win.Show().Focus()
-	})
-	menu.Add("设置").OnClick(func(*application.Context) {
-		// 唤起窗口并通知前端打开设置面板
-		win.Show().Focus()
-		application.Get().Event.Emit("open-settings", map[string]any{})
-	})
-	menu.AddSeparator()
-	menu.Add("退出").OnClick(func(*application.Context) {
-		app.Quit()
-	})
-	tray := app.SystemTray.New()
-	tray.SetIcon(miniIconBytes).SetTooltip("Orin Player")
-	tray.SetMenu(menu)
-	tray.AttachWindow(win) // 左键单击切换显示 / 隐藏
-	tray.OnDoubleClick(func() {
+	// 首次以中文构建，前端加载后按用户界面语言 SetLanguage 重建
+	sysTray = app.SystemTray.New()
+	sysTray.SetIcon(miniIconBytes).SetTooltip("Orin Player")
+	sysTray.SetMenu(buildTrayMenu("zh"))
+	sysTray.AttachWindow(win) // 左键单击切换显示 / 隐藏
+	sysTray.OnDoubleClick(func() {
 		win.Show().Focus()
 	})
 

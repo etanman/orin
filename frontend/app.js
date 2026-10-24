@@ -128,6 +128,7 @@ const MID = {
   getAudioDevices: fnv32a("main.AppService.GetAudioDevices"),
   getAudioDevice: fnv32a("main.AppService.GetAudioDevice"),
   setAudioDevice: fnv32a("main.AppService.SetAudioDevice"),
+  setLang: fnv32a("main.AppService.SetLanguage"),
   log: fnv32a("main.AppService.Log"),
 };
 // i18n
@@ -160,6 +161,7 @@ const i18n = {
     optWaveWave:'琉璃光柱', optWavePeak:'流星坠雨', optWaveLine:'涟漪波痕',
     optWaveDots:'繁星律动', optWaveBlocks:'霓虹音阶', optWaveLED:'炫彩灯条',
     setLabelLeftW:'左右栏比例', setLabelWinSize:'界面大小', valWinSizeStd:'标准',
+    winXXS:'小', winXS:'较小', winS:'标准', winM:'较大', winL:'大', winXL:'超大',
     setLabelAutoPlay:'添加 / 打开后自动播放', setLabelRememberPlay:'记住上次播放状态',
     setLabelCloseTray:'关闭时最小化到系统托盘',
     setLabelDevice:'输出设备', optDeviceDefault:'系统默认输出', setLabelVolume:'系统音量',
@@ -218,6 +220,7 @@ const i18n = {
     optWaveWave:'琉璃光柱', optWavePeak:'流星墜雨', optWaveLine:'漣漪波痕',
     optWaveDots:'繁星律動', optWaveBlocks:'霓虹音階', optWaveLED:'炫彩燈條',
     setLabelLeftW:'左右欄比例', setLabelWinSize:'介面大小', valWinSizeStd:'標準',
+    winXXS:'小', winXS:'較小', winS:'標準', winM:'較大', winL:'大', winXL:'超大',
     setLabelAutoPlay:'新增 / 開啟後自動播放', setLabelRememberPlay:'記住上次播放狀態',
     setLabelCloseTray:'關閉時最小化到系統托盤',
     setLabelDevice:'輸出裝置', optDeviceDefault:'系統預設輸出', setLabelVolume:'系統音量',
@@ -276,6 +279,7 @@ const i18n = {
     optWaveWave:'Glow Bars', optWavePeak:'Falling Rain', optWaveLine:'Ripple',
     optWaveDots:'Dots', optWaveBlocks:'Neon Blocks', optWaveLED:'LED',
     setLabelLeftW:'Panel Ratio', setLabelWinSize:'UI Size', valWinSizeStd:'Standard',
+    winXXS:'Extra Small', winXS:'Small', winS:'Standard', winM:'Large', winL:'Extra Large', winXL:'Extra Extra Large',
     setLabelAutoPlay:'Auto-play on load', setLabelRememberPlay:'Remember last position',
     setLabelCloseTray:'Minimize to tray on close',
     setLabelDevice:'Output Device', optDeviceDefault:'System Default', setLabelVolume:'Volume',
@@ -349,6 +353,13 @@ function applyLocale() {
   });
   const _more = document.querySelector('.pl-more'); if (_more) _more.title = t("plAll");
   const _add = document.querySelector('.pl-add'); if (_add) _add.title = t("plNew");
+  // 界面大小档位名称随语言切换刷新（setWinVal 为显式赋值，不走 data-i18n）
+  const _ws = document.getElementById("setWinSize");
+  if (_ws) {
+    const sz = Object.keys(WIN_VALS).find(k => WIN_VALS[k] === +_ws.value) || "small";
+    const vEl = document.getElementById("setWinVal");
+    if (vEl) vEl.textContent = winSizeName(sz);
+  }
   if (typeof applyPlayMode === "function") applyPlayMode();
   applyPlayBtn();
 }
@@ -2427,6 +2438,8 @@ async function init() {
         // 同步语言下拉选中值
         const _sl = document.getElementById("setLang"); if (_sl) _sl.value = uiLang;
         applyLocale();
+        // 启动时通知后端当前语言，按用户本地语言重建系统托盘右键菜单文案
+        if (typeof Call !== "undefined" && Call && MID.setLang) { try { Call.ByID(MID.setLang, uiLang); } catch (_) {} }
         if (cfg.leftWidth > 0 && cfg.leftWidth !== 40) {
           currentLeftW = cfg.leftWidth;
         }
@@ -3821,7 +3834,8 @@ document.getElementById("setLeftWidth").addEventListener("input", function () {
 // 窗口大小（界面尺寸）六档选择——整体缩放界面（图片/字体/控件/间距等比缩放）
 const WIN_SCALE = { xxsmall: 0.7, xsmall: 0.8, small: 0.9, medium: 1.0, large: 1.1, xlarge: 1.2 };
 const WIN_VALS = { xxsmall: 0, xsmall: 1, small: 2, medium: 3, large: 4, xlarge: 5 };
-const WIN_NAMES = { xxsmall: "小", xsmall: "较小", small: "标准", medium: "较大", large: "大", xlarge: "超大" };
+const WIN_KEYS = { xxsmall: "winXXS", xsmall: "winXS", small: "winS", medium: "winM", large: "winL", xlarge: "winXL" };
+function winSizeName(size) { return t(WIN_KEYS[size] || "winS"); }
 function applyUiScale(size) {
   const s = WIN_SCALE[size] || 1;
   document.documentElement.style.setProperty("--ui-scale", s);
@@ -3832,7 +3846,7 @@ function reflectWinSize(size) {
   const slider = document.getElementById("setWinSize");
   if (slider) slider.value = WIN_VALS[size] ?? 2;
   const valEl = document.getElementById("setWinVal");
-  if (valEl) valEl.textContent = WIN_NAMES[size] || "标准";
+  if (valEl) valEl.textContent = winSizeName(size);
   applyUiScale(size);
 }
 // 档位切换时先淡出遮住窗口尺寸+zoom 的突变，应用后再淡入，避免界面闪动
@@ -3853,7 +3867,7 @@ if (winSlider) {
   winSlider.addEventListener("input", function () {
     const size = Object.keys(WIN_VALS).find((k) => WIN_VALS[k] === +this.value) || "medium";
     const valEl = document.getElementById("setWinVal");
-    if (valEl) valEl.textContent = WIN_NAMES[size] || "标准";
+    if (valEl) valEl.textContent = winSizeName(size);
   });
   winSlider.addEventListener("change", function () {
     const size = Object.keys(WIN_VALS).find((k) => WIN_VALS[k] === +this.value) || "medium";
@@ -3904,6 +3918,8 @@ const _setLangEl = document.getElementById("setLang");
 if (_setLangEl) _setLangEl.addEventListener("change", function () {
   uiLang = this.value;
   try { localStorage.setItem("orin.lang", uiLang); } catch (_) {}
+  // 通知后端当前语言，用于动态重建系统托盘右键菜单文案
+  if (typeof Call !== "undefined" && Call && MID.setLang) { try { Call.ByID(MID.setLang, uiLang); } catch (_) {} }
   applyLocale();
   if (typeof renderQueue === "function") { try { renderQueue(); } catch (_) {} }
   saveAllSettings();

@@ -88,6 +88,14 @@ func (s *AppService) GetAppVersion() string {
 	return "1.4.7"
 }
 
+// SetLanguage 接收前端解析的界面语言（zh/zh-TW/en），用于动态重建系统托盘右键菜单文案。
+func (s *AppService) SetLanguage(lang string) error {
+	if sysTray != nil {
+		sysTray.SetMenu(buildTrayMenu(lang))
+	}
+	return nil
+}
+
 // GetAppSettings 返回完整设置（供前端一次性加载）。
 func (s *AppService) GetAppSettings() appSettings {
 	return loadConfig()
