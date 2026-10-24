@@ -520,7 +520,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 
 /* ---------- 自绘下拉框（替代原生 select 弹层，WebView2 原生弹层无法去白边） ---------- */
 .cdrop { position: relative; flex: 1; min-width: 0; }
-.cdrop.set-select { flex: 2; } /* 与原生 .set-select 布局占比一致 */
+.cdrop.set-select { flex: 1; } /* 与设置面板其它控件(select/range/开关)保持一致，左右对齐 */
 .cdrop-native { display: none !important; } /* 原生 select 仅作数据桥，不参与渲染 */
 .cdrop-btn {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -971,18 +971,18 @@ body.dragging .drop-hint { display: flex; }
 .modal-body { padding: 8px 18px 12px; overflow-y: auto; }
 .modal-body::-webkit-scrollbar { width: 8px; }
 .modal-body::-webkit-scrollbar-thumb { background: #33333f; border-radius: 4px; }
-.set-group { margin: 14px 0; }
-.set-group-title { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2); margin-bottom: 10px; }
-.set-row { display: flex; align-items: center; gap: 14px; padding: 8px 0; }
-.set-label { flex: 1; font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.set-range { -webkit-appearance: none; appearance: none; flex: 2; height: 5px; border-radius: 4px; background: var(--border); outline: none; cursor: pointer; }
+.set-group { margin: 9px 0; }
+.set-group-title { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2); margin-bottom: 7px; }
+.set-row { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
+.set-label { flex: 0 0 152px; font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-range { -webkit-appearance: none; appearance: none; flex: 1; height: 5px; border-radius: 4px; background: var(--border); outline: none; cursor: pointer; }
 .set-range::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px var(--glow); border: none; }
-.set-val { width: 44px; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.set-note { font-size: 12px; color: var(--muted); line-height: 1.6; padding: 6px 0; }
-.set-select { flex: 2; min-width: 0; }
-.set-toggle-wrap { flex: 2; display: flex; justify-content: flex-start; }
+.set-val { flex: 0 0 46px; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.set-note { font-size: 12px; color: var(--muted); line-height: 1.6; padding: 4px 0; }
+.set-select { flex: 1; min-width: 0; width: 100%; }
+.set-toggle-wrap { flex: 1; display: flex; justify-content: flex-start; }
 /* 设置面板开关样式已并入基础规则（白轨道深灰点），此处无需重复 */
-.set-tickbox { flex: 2; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.set-tickbox { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .set-range-tick { flex: none; width: 100%; height: 5px; }
 .modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 .set-done {
@@ -1112,6 +1112,8 @@ body.light {
   --muted: #6c6c78;
   --border: #d4d4dc;
 }
+/* 浅色主题：设置面板分类标题用深色（:root --accent2 为白色，须覆盖以免白底白字） */
+body.light .set-group-title { color: #2b2b33; }
 /* 环境光斑在白底下适度保留，供纯白面板透出炫彩 */
 body.light .ambient-bg { opacity: .65; }
 body.light .titlebar { background: rgba(255, 255, 255, .72); }
