@@ -1142,8 +1142,13 @@ body.cassette-cover .np-formatinfo { top: auto; bottom: 5%; }
     linear-gradient(100deg, rgba(255, 255, 255, .04), transparent 22%);
 }
 body.light .cas-shell {
-  border-color: rgba(0, 0, 0, .25);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, .15), 0 0 46px var(--disc-glow, var(--glow));
+  /* 浅色主题：整体改为白色塑料外壳（质感保留：磨砂拉丝纹理 + 顶部明暗 + 光泽） */
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.92), rgba(255,255,255,.6) 40%, rgba(235,235,244,.62) 68%, rgba(214,214,224,.96)),
+    repeating-linear-gradient(120deg, rgba(0,0,0,.045) 0 1.5px, transparent 1.5px 6px),
+    linear-gradient(180deg, #f8f8fc, #e6e6ee);
+  border-color: rgba(0, 0, 0, .2);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, .12), 0 0 46px var(--disc-glow, var(--glow));
 }
 /* 标签区：复用 cover-hole 铺满专辑封面（重置宽高，left/right/top/bottom 定位） */
 body.cassette-cover .cover-hole {
@@ -1203,8 +1208,8 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
 /* 外壳螺丝：四角（贴角、加大）带十字槽，画在外壳层；中央螺丝移到前层（cassette-front::after）避免被梯形盖住 */
 .cas-shell::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  /* 深色主题默认：四角螺丝为低调深金属色 + 深十字槽 */
   background:
-    /* 四角十字槽：横竖细椭圆（at 百分比 = 真实中心定位，与螺丝圆同心） */
     radial-gradient(ellipse 4.5px 0.6px at 3% 5%,   #101014 99%, transparent 100%),
     radial-gradient(ellipse 4.5px 0.6px at 97% 5%,  #101014 99%, transparent 100%),
     radial-gradient(ellipse 4.5px 0.6px at 3% 95%,  #101014 99%, transparent 100%),
@@ -1213,28 +1218,51 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
     radial-gradient(ellipse 0.6px 4.5px at 97% 5%,  #101014 99%, transparent 100%),
     radial-gradient(ellipse 0.6px 4.5px at 3% 95%,  #101014 99%, transparent 100%),
     radial-gradient(ellipse 0.6px 4.5px at 97% 95%, #101014 99%, transparent 100%),
-    /* 四角螺丝圆 */
     radial-gradient(circle 5.2px at 3% 5%,   #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
     radial-gradient(circle 5.2px at 97% 5%,  #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
     radial-gradient(circle 5.2px at 3% 95%,  #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px),
     radial-gradient(circle 5.2px at 97% 95%, #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px);
 }
+/* 浅色主题（白色壳体）：四角螺丝改亮金属色 */
+body.light .cas-shell::after {
+  background:
+    radial-gradient(ellipse 4.5px 0.6px at 3% 5%,   #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 4.5px 0.6px at 97% 5%,  #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 4.5px 0.6px at 3% 95%,  #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 4.5px 0.6px at 97% 95%, #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 3% 5%,   #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 97% 5%,  #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 3% 95%,  #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 97% 95%, #33383f 99%, transparent 100%),
+    radial-gradient(circle 5.2px at 3% 5%,   #f2f4f7 2.6px, #cfd4dc 4.1px, #9aa1ac 4.9px, #767d88 5.4px, transparent 5.5px),
+    radial-gradient(circle 5.2px at 97% 5%,  #f2f4f7 2.6px, #cfd4dc 4.1px, #9aa1ac 4.9px, #767d88 5.4px, transparent 5.5px),
+    radial-gradient(circle 5.2px at 3% 95%,  #f2f4f7 2.6px, #cfd4dc 4.1px, #9aa1ac 4.9px, #767d88 5.4px, transparent 5.5px),
+    radial-gradient(circle 5.2px at 97% 95%, #f2f4f7 2.6px, #cfd4dc 4.1px, #9aa1ac 4.9px, #767d88 5.4px, transparent 5.5px);
+}
 /* 前层：4 个圆孔（封面主题色加深 + 暗边，盖过梯形） */
 .cassette-front::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
-    radial-gradient(circle 3.8px at 32% 74.2%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .45) 3.8px, rgba(0, 0, 0, .7) 4.2px, transparent 4.6px),
-    radial-gradient(circle 3.8px at 26% 76.8%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .45) 3.8px, rgba(0, 0, 0, .7) 4.2px, transparent 4.6px),
-    radial-gradient(circle 3.8px at 74% 76.8%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .45) 3.8px, rgba(0, 0, 0, .7) 4.2px, transparent 4.6px),
-    radial-gradient(circle 3.8px at 68% 74.2%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .45) 3.8px, rgba(0, 0, 0, .7) 4.2px, transparent 4.6px);
+    radial-gradient(circle 3.8px at 32% 74.2%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .14) 3.8px, rgba(0, 0, 0, .3) 4.2px, transparent 4.6px),
+    radial-gradient(circle 3.8px at 26% 76.8%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .14) 3.8px, rgba(0, 0, 0, .3) 4.2px, transparent 4.6px),
+    radial-gradient(circle 3.8px at 74% 76.8%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .14) 3.8px, rgba(0, 0, 0, .3) 4.2px, transparent 4.6px),
+    radial-gradient(circle 3.8px at 68% 74.2%, rgb(var(--cas-hole, 120, 120, 126)) 3.2px, rgba(0, 0, 0, .14) 3.8px, rgba(0, 0, 0, .3) 4.2px, transparent 4.6px);
 }
 /* 中央螺丝+十字槽：画在梯形自身伪元素上（必定盖在梯形上部），全局 65% ≈ 梯形内 17.2% */
 .cas-trapezoid::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
+  /* 深色主题默认：中央螺丝为低调深金属色 + 深十字槽 */
   background:
     radial-gradient(ellipse 4.5px 0.6px at 50% 17%, #101014 99%, transparent 100%),
     radial-gradient(ellipse 0.6px 4.5px at 50% 17%, #101014 99%, transparent 100%),
     radial-gradient(circle 5.2px at 50% 17%, #3e3e48 4.1px, #17171d 4.9px, transparent 5.4px);
+}
+/* 浅色主题（白色壳体）：中央螺丝改亮金属色 */
+body.light .cas-trapezoid::after {
+  background:
+    radial-gradient(ellipse 4.5px 0.6px at 50% 17%, #33383f 99%, transparent 100%),
+    radial-gradient(ellipse 0.6px 4.5px at 50% 17%, #33383f 99%, transparent 100%),
+    radial-gradient(circle 5.2px at 50% 17%, #f2f4f7 2.6px, #cfd4dc 4.1px, #9aa1ac 4.9px, #767d88 5.4px, transparent 5.5px);
 }
 /* 底段大梯形：上窄下宽（两侧外斜），位于标签下方中央 */
 .cas-trapezoid {
@@ -1245,6 +1273,13 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
     repeating-linear-gradient(120deg, rgba(255, 255, 255, .045) 0 1.2px, transparent 1.2px 6px),
     linear-gradient(180deg, rgba(255, 255, 255, .06) 0, rgba(255, 255, 255, .06) 1.5px, #212129 1.5px, #191920 100%);
   clip-path: polygon(9.4% 0, 90.6% 0, 100% 100%, 0 100%);
+}
+body.light .cas-trapezoid {
+  /* 浅色主题：与外壳一致改为白色塑料（顶缘高光 + 轻拉丝纹理） */
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.9), rgba(0,0,0,.03) 18%, transparent 34%),
+    repeating-linear-gradient(120deg, rgba(0,0,0,.04) 0 1.2px, transparent 1.2px 6px),
+    linear-gradient(180deg, rgba(255,255,255,.95) 0, rgba(255,255,255,.95) 1.5px, #ececf3 1.5px, #dedee7 100%);
 }
 /* 封面双击定位：正在播放行短暂高亮提示后渐隐 */
 .track.locate-flash { animation: locateFlash 1.6s ease; }
