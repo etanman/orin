@@ -140,7 +140,7 @@ function t(k, v) { let s = (i18n[uiLang] || i18n.zh)[k] ?? i18n.zh[k] ?? k; if (
 const translate = t; // 别名：避免在 renderQueue 等作用域内被名为 t 的曲目变量遮蔽
 const i18n = {
   zh: {
-    tbTag:'音乐播放器', tbTitle:'未播放',
+    tbTag:'音乐播放器', tbTitle:'未播放', loading:'正在加载…',
     titleMenu:'菜单', titleMinimize:'最小化', titleMaximize:'最大化', titleClose:'关闭',
     titlePrev:'上一首', titleStop:'停止', titlePlay:'播放', titlePause:'暂停', titleNext:'下一首',
     titleVolume:'音量', titleVolMinus:'减小', titleVolPlus:'增大', titleLoop:'循环模式',
@@ -198,7 +198,7 @@ const i18n = {
     saveFail:'保存失败',
   },
   'zh-TW': {
-    tbTag:'音樂播放器', tbTitle:'未播放',
+    tbTag:'音樂播放器', tbTitle:'未播放', loading:'正在載入…',
     titleMenu:'功能表', titleMinimize:'最小化', titleMaximize:'最大化', titleClose:'關閉',
     titlePrev:'上一首', titleStop:'停止', titlePlay:'播放', titlePause:'暫停', titleNext:'下一首',
     titleVolume:'音量', titleVolMinus:'減小', titleVolPlus:'增大', titleLoop:'循環模式',
@@ -256,7 +256,7 @@ const i18n = {
     saveFail:'儲存失敗',
   },
   en: {
-    tbTag:'Music Player', tbTitle:'Not Playing',
+    tbTag:'Music Player', tbTitle:'Not Playing', loading:'Loading…',
     titleMenu:'Menu', titleMinimize:'Minimize', titleMaximize:'Maximize', titleClose:'Close',
     titlePrev:'Previous', titleStop:'Stop', titlePlay:'Play', titlePause:'Pause', titleNext:'Next',
     titleVolume:'Volume', titleVolMinus:'Decrease', titleVolPlus:'Increase', titleLoop:'Loop Mode',
@@ -927,7 +927,10 @@ function playIndex(i) {
   if (cdMode) { cdStopPoller(); cdMode = false; }
   // 交由 Go 后端：libav 解码 + oto 直送声卡。cueOffset/cueEnd 由后端定位与限长。
   // promise 在 resolve 时后端 Load 已完成，供恢复播放等场景 await 后再 seek
+  // 压缩包音轨需物化，大整轨可能耗时较长 → 物化期间封面区显示“正在加载…”遮罩
+  if (t.archive) showLoading();
   const p = Call.ByID(MID.play, t.path, t.cueOffset || 0, t.cueEnd || 0, t.archive || "", t.entry || "").then(err => {
+    hideLoading();
     if (err) {
       document.body.classList.remove("playing");
       document.getElementById("npTitle").textContent = "无法播放 — " + (t.title || t.path);
@@ -2467,7 +2470,15 @@ async function doAddPaths(paths) {
     if (active && active.isAlbum) { notify(t("notifyAlbumAdd")); return; }
     // 只读列表（如CD）不可增删：自动新建一个普通列表再加入
     if (plIsReadonly()) plNew();
-    const added = await Call.ByID(MID.open, paths);
+    // 添加/打开路径会触发压缩包扫描物化（xz/tar 等大整轨较慢）→ 期间显示“正在加载…”遮罩
+    const needLoading = paths.some(p => /\.(zip|7z|rar|tar|tgz|bz2|xz|zst|gz)(\.cue)?$/i.test(p));
+    if (needLoading) showLoading();
+    let added;
+    try {
+      added = await Call.ByID(MID.open, paths);
+    } finally {
+      hideLoading();
+    }
     if (added && added.length) {
       // 若用户把文件拖到列表中间，则插入到该位置而非末尾
       const insertAt = (pendingInsertIdx >= 0 && pendingInsertIdx <= tracks.length) ? pendingInsertIdx : tracks.length;
@@ -3281,6 +3292,15 @@ function notify(msg) {
 }
 function OK() {
   notify(t('lyrCopied'));
+}
+// 加载遮罩：压缩包/整轨音轨在物化（解压到临时文件）期间覆盖封面，显示“正在加载…”
+function showLoading() {
+  const el = document.getElementById("coverLoading");
+  if (el) el.hidden = false;
+}
+function hideLoading() {
+  const el = document.getElementById("coverLoading");
+  if (el) el.hidden = true;
 }
 
 lyrCopyBtn.addEventListener("click", () => {
