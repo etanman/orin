@@ -343,15 +343,21 @@ body.dynamic-cover .tonearm-body { transform: rotate(-48deg); transition: transf
 body.dynamic-cover.playing .tonearm-body { transform: rotate(-28deg); }
 
 /* 浅色主题：唱针整体改灰色金属质感（默认深色金属不变）。
-   注意 stop 选择器需放在 defs 之后，CSS 按现存渐变 id 逐个改色。 */
-body.light.dynamic-cover .tonearm .tg-arm        { stroke: #7c7c88; }
-body.light.dynamic-cover .tonearm .tg-arm-hi     { stroke: #c4c4cf; }
-body.light.dynamic-cover .tonearm .tg-stem       { stroke: #9a9aa6; }
-body.light.dynamic-cover .tonearm .tg-stem-cap   { fill: #c7c7d1; stroke: #90909c; }
-body.light.dynamic-cover .tonearm .tg-pivot      { fill: #b3b3bf; }
-body.light.dynamic-cover .tonearm .tg-tip-shadow { fill: rgba(0,0,0,.3); }
-body.light.dynamic-cover .tonearm .tg-base       { stroke: #9a9aa6; }
-body.light.dynamic-cover .tonearm .tg-head       { stroke: #8a8a96; }
+   不依赖额外 class，直接用现有 SVG 结构（属性/类型序号）定位。 */
+/* 基座描边 / 转轴中心装饰：.tonearm 直属子元素，按属性定位 */
+body.light.dynamic-cover .tonearm > circle[fill="url(#baseGrad)"] { stroke: #9a9aa6; }
+body.light.dynamic-cover .tonearm > circle[r="1.6"] { fill: #b3b3bf; }
+/* 唱臂主线 / 高光：.tonearm-body 内按 path 类型序号 */
+body.light.dynamic-cover .tonearm .tonearm-body path:nth-of-type(1) { stroke: #7c7c88; }
+body.light.dynamic-cover .tonearm .tonearm-body path:nth-of-type(2) { stroke: #c4c4cf; }
+/* 转轴延伸短轴（唯一 line）*/
+body.light.dynamic-cover .tonearm .tonearm-body line { stroke: #9a9aa6; }
+/* 延伸圆头（唯一 circle cx=95.8）*/
+body.light.dynamic-cover .tonearm .tonearm-body circle[cx="95.8"] { fill: #c7c7d1; stroke: #90909c; }
+/* 唱头壳描边（唯一 rect）*/
+body.light.dynamic-cover .tonearm .tonearm-body rect { stroke: #8a8a96; }
+/* 针尖外圈暗影 */
+body.light.dynamic-cover .tonearm .tonearm-body circle[r="1.05"] { fill: rgba(0,0,0,.3); }
 /* 唱头壳 / 基座渐变：整体换浅灰金属 */
 body.light.dynamic-cover .tonearm #headGrad stop:nth-of-type(1) { stop-color: #d9d9e2; }
 body.light.dynamic-cover .tonearm #headGrad stop:nth-of-type(2) { stop-color: #a8a8b4; }
