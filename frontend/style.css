@@ -3,7 +3,7 @@
   --accent: #ffffff;
   --accent2: #ffffff;
   --accent3: #ffffff;
-  /* 磁带视窗中央露出段颜色（三元组）：封面主色压暗，避免取色偏亮导致与棕色磁带不搭 */
+  /* 磁带视窗中央辉光颜色（三元组）：封面主色压暗 */
   --cas-tape-gap: 140, 140, 140;
   --line-accent: rgba(255, 255, 255, .3);
   --line-glow: rgba(255, 255, 255, .3);
@@ -1162,29 +1162,31 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
 }
 .cas-tape {
   position: absolute; inset: 0;
-  /* 底色：左右暗、中央露出段为封面主色压暗 */
-  background: linear-gradient(90deg,
-    #0b0b0f 0%, #0b0b0f 42%,
-    rgb(var(--cas-tape-gap)) 46% 54%,
-    #0b0b0f 58%, #0b0b0f 100%);
+  /* 视窗底色：深色内腔；中央两卷之间透出封面主色（压暗）的微微辉光 */
+  background:
+    radial-gradient(120% 120% at 50% 50%,
+      rgb(var(--cas-tape-gap, 140, 140, 140)) 0%, rgba(0, 0, 0, 0) 55%),
+    #0b0b0f;
 }
-/* 两个圆形磁带盘（圆弧边界）：细密同心缠绕纹 + 柱面受光，叠在底色上、卷带轮之下 */
+/* 两块大磁带卷：与左/右卷带轮同心、直径远大于视窗，画在封面下层；
+   由视窗(overflow:hidden)透出一段圆弧，模拟真实磁带两侧盘心在窗口中的样子 */
 .cas-tape::before,
 .cas-tape::after {
   content: ""; position: absolute; top: 50%;
-  width: 46%; aspect-ratio: 1; border-radius: 50%;
+  width: 140%; aspect-ratio: 1; border-radius: 50%;
   transform: translateY(-50%);
   background:
     repeating-radial-gradient(circle at 50% 50%,
-      rgba(0, 0, 0, .14) 0 0.7px,
-      rgba(255, 255, 255, .05) 0.7px 1.2px,
-      transparent 1.2px 1.7px),
+      rgba(0, 0, 0, .16) 0 0.8px,
+      rgba(255, 255, 255, .04) 0.8px 1.3px,
+      transparent 1.3px 1.8px),
     radial-gradient(circle at 50% 42%,
-      #7c6249 0%, #5d4836 40%, #3d2d23 72%, #1d1611 100%);
-  box-shadow: inset 0 0 7px rgba(0, 0, 0, .65);
+      #5f4a35 0%, #45352a 40%, #2b2017 70%, #15100b 100%);
+  box-shadow: inset 0 0 9px rgba(0, 0, 0, .75);
 }
-.cas-tape::before { left: 0; }
-.cas-tape::after  { right: 0; }
+/* 圆心对齐到左轮(~29%) / 右轮(~71%)：圆弧各从窗口两端露出，中间留出暗色走带空隙 */
+.cas-tape::before { left: -107.5%; }
+.cas-tape::after  { left: 67.5%; }
 /* 卷带轮：白色齿盘，转角由 --cas-angle 驱动（JS rAF：播放推进、暂停冻结、停止归零） */
 .cas-reel {
   position: absolute; width: 15%; height: 15%; top: 34.25%;
