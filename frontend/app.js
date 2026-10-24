@@ -6,6 +6,7 @@ let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）
 let collapsedGroups = new Set(); // 已折叠（收纳）的专辑分组 key 集合
 let current = -1;       // 当前播放索引（指向 tracks）
 let playingTrack = null; // 正在播放的曲目对象引用（跨列表切换不丢失，供切回定位/自动切歌）
+let listScrollPos = {}; // { listId: 竖向滚动位置 } 记住每个列表的滚动位置，切换标签时恢复
 let selected = -1;      // 列表中高亮选中的曲目索引（单击只改变高亮，不改播放信息）；多选时作为锚点
 const selTracks = new Set(); // 多选集合（Ctrl 切换 / Shift 连选），存曲目对象引用，重排后无需修正
 let ctxTarget = -1;     // 右键菜单指向的曲目索引
@@ -2069,18 +2070,23 @@ function renderQueue(opts) {
   if (preserveScroll) {
     requestAnimationFrame(() => { queueEl.scrollTop = st; });
   } else {
-    // 切换列表：不回补旧列表滚动位置。若新列表里有正在播放的歌则定位到它，
-    // 否则回到顶部，避免“回顶/跳中部”的错乱（需排在封面异步加载后的稳定帧）。
-    if (current >= 0 && current < tracks.length) {
+    // 切换列表：不再回补“旧列表”的滚动位置。优先恢复该目标列表上次记住的竖向滚动位置；
+    // 无记录时若有正在播放的歌则滚动定位到它，否则回到顶部。
+    const saved = listScrollPos[activeListId];
+    if (typeof saved === "number") {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => { queueEl.scrollTop = saved; });
+      });
+    } else if (current >= 0 && current < tracks.length) {
       const row = queueEl.querySelector('.track[data-idx="' + current + '"]');
       if (row) {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => row.scrollIntoView({ block: "center", behavior: "auto" }));
         });
-        return;
       }
+    } else {
+      queueEl.scrollTop = 0;
     }
-    queueEl.scrollTop = 0;
   }
 }
 
@@ -2825,6 +2831,8 @@ function switchPlaylist(id, opts) {
   opts = opts || {};
   // 先提交当前列表（启动装载时全局 tracks 尚未指向目标列表，需跳过以免空数组覆盖）
   if (!opts.noCommit) commitTracks();
+  // 记住当前列表的竖向滚动位置，切走后回来可恢复
+  if (activeListId != null && queueEl) listScrollPos[activeListId] = queueEl.scrollTop;
   const target = playlists.find(p => p.id === id);
   if (!target) { ensurePlaylistDefault(); return; }
   activeListId = target.id;
