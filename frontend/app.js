@@ -503,8 +503,8 @@ function drawClockFace(ts) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, S, S);
   const light = document.body.classList.contains("light");
-  const accent = light ? "68,68,80" : (col1 || "255,255,255");
-  const accentSoft = light ? "40,40,48" : (col2 || accent);
+  const accent = light ? "20,20,26" : (col1 || "255,255,255");
+  const accentSoft = light ? "12,12,16" : (col2 || accent);
   // 外发光颜色：浅色主题用白色光晕衬托深色刻度/指针（夜光感），深色主题用封面色光晕
   const glow = light ? "255,255,255" : accent;
   const handMain = light ? "50,50,60" : "255,255,255";
