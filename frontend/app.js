@@ -538,8 +538,8 @@ function drawClockFace(ts) {
     ctx.strokeStyle = "rgba(" + accent + "," + tickAlpha + ")";
     ctx.lineWidth = major ? 4.2 : 2.6; // 大/小刻度都加粗
     ctx.lineCap = "round";
-    ctx.shadowColor = "rgba(" + glow + ",.9)";
-    ctx.shadowBlur = playing && v > 0.02 ? 9 : 5;
+    ctx.shadowColor = "rgba(" + glow + ",.45)";
+    ctx.shadowBlur = playing && v > 0.02 ? 5 : 2.5;
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.lineTo(x1, y1);
