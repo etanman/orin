@@ -3,6 +3,9 @@
   --accent: #ffffff;
   --accent2: #ffffff;
   --accent3: #ffffff;
+  /* 磁带顶部色条/底部斜纹专用色（三元组）：无封面时用中性灰蓝，避免出现两条突兀白带；
+     播放带封面的歌后由 applyTheme 改成封面主色 */
+  --cas-accent: 96, 98, 110;
   --line-accent: rgba(255, 255, 255, .3);
   --line-glow: rgba(255, 255, 255, .3);
   --bg: #101014;
@@ -1153,14 +1156,14 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
 /* 顶部色条：取封面主题色（与标签区同步内缩对位） */
 .cas-bar {
   position: absolute; left: 10%; right: 10%; top: 25%; height: 6.5%;
-  background: var(--accent, #3d6b6e); opacity: .95;
+  background: rgb(var(--cas-accent)); opacity: .95;
   border-radius: 4px 4px 0 0;
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .25);
 }
 /* 底部斜纹装饰条 */
 .cas-stripe {
   position: absolute; left: 10%; right: 10%; top: 60.2%; height: 3.6%;
-  background: repeating-linear-gradient(-55deg, var(--accent, #3d6b6e) 0 7px, transparent 7px 15px);
+  background: repeating-linear-gradient(-55deg, rgb(var(--cas-accent)) 0 7px, transparent 7px 15px);
   opacity: .85; border-radius: 2px;
 }
 /* 中间磁带窗：深色内凹 + 棕色走带（两侧深、中间亮的模拟磁带卷） */
