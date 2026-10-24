@@ -83,23 +83,36 @@
         </div>
         <canvas id="waveCanvas" class="wave-canvas"></canvas>
         <!-- 唱针：仅动态模式显示；SVG 100% 覆盖 cover-wrap，坐标 = wrap 百分比 -->
-        <svg class="tonearm" viewBox="0 0 100 100" aria-hidden="true">
-          <!-- 基座 -->
-          <circle cx="92" cy="20" r="3" fill="#1c1c24" stroke="#3a3a44" stroke-width="0.8"/>
-          <!-- 唱臂整体，旋转中心 = 支点 (92,20) -->
+                <svg class="tonearm" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <radialGradient id="headGrad" cx="0.35" cy="0.28" r="1.1">
+              <stop offset="0%" stop-color="#52525f"/>
+              <stop offset="0.5" stop-color="#2a2a36"/>
+              <stop offset="100%" stop-color="#101016"/>
+            </radialGradient>
+            <radialGradient id="baseGrad" cx="0.38" cy="0.32" r="1.05">
+              <stop offset="0%" stop-color="#44444f"/>
+              <stop offset="100%" stop-color="#14141c"/>
+            </radialGradient>
+            <radialGradient id="capGrad" cx="0.35" cy="0.28" r="1.1">
+              <stop offset="0%" stop-color="#41414c"/>
+              <stop offset="0.5" stop-color="#22222c"/>
+              <stop offset="100%" stop-color="#0d0d12"/>
+            </radialGradient>
+          </defs>
+          <circle cx="92" cy="20" r="3" fill="url(#baseGrad)" stroke="#3a3a44" stroke-width="0.8"/>
           <g class="tonearm-body" style="transform-origin: 92px 20px">
-            <!-- 转轴延伸短轴 + 头套：自支点沿唱臂反向（右上）伸出一段，端部加圆头套 -->
-            <line x1="92" y1="20" x2="95.8" y2="14.7" stroke="#2a2a34" stroke-width="1.8" stroke-linecap="round"/>
-            <circle cx="95.8" cy="14.7" r="1.5" fill="#1e1e26" stroke="#2a2a34" stroke-width="0.3"/>
             <path d="M 92 20 Q 76.7 41.6, 63.2 51.5 Q 52.4 54.2, 47 54.2"
-                  stroke="#2a2a34" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-            <!-- 唱头：与臂末端水平轴线对齐（臂端 47,54.2 = 唱头中心线 y=54.2）；
-                 整臂绕支点等比缩小 0.9（形状不变、整体变短），唱头落在更靠近唱片外缘的黑胶环带 -->
-            <rect x="44.3" y="52.4" width="4.5" height="3.6" rx="0.55" fill="#1e1e26" stroke="#2a2a34" stroke-width="0.3"/>
-            <!-- 唱头针尖小亮点，颜色取封面色，位于唱头前端中心线（y=54.2 与臂端对齐） -->
-            <circle cx="45.2" cy="54.2" r="0.6" fill="currentColor"/>
+                  stroke="#18181f" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+            <path d="M 92 20 Q 76.7 41.6, 63.2 51.5 Q 52.4 54.2, 47 54.2"
+                  stroke="#4c4c5a" stroke-width="0.45" fill="none" stroke-linecap="round" opacity="0.55"/>
+            <line x1="92" y1="20" x2="95.8" y2="14.7" stroke="#18181f" stroke-width="1.8" stroke-linecap="round"/>
+            <line x1="92" y1="20" x2="95.6" y2="15" stroke="#4c4c5a" stroke-width="0.45" stroke-linecap="round" opacity="0.55"/>
+            <circle cx="95.8" cy="14.7" r="1.5" fill="url(#capGrad)" stroke="#1a1a20" stroke-width="0.3"/>
+            <rect x="44.3" y="52.4" width="4.5" height="3.6" rx="0.6" fill="url(#headGrad)" stroke="#1a1a20" stroke-width="0.3"/>
+            <circle cx="45.2" cy="54.2" r="0.8" fill="#000000" opacity="0.35"/>
+            <circle cx="45.2" cy="54.2" r="0.5" fill="currentColor"/>
           </g>
-          <!-- 转轴中心装饰小圆：画在唱臂上层，不随臂摆动（亮一档的深灰，与臂杆区分） -->
           <circle cx="92" cy="20" r="1.6" fill="#4a4a56"/>
         </svg>
       </div>
