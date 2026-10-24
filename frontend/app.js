@@ -1721,6 +1721,8 @@ function bindBackendEvents() {
     const file = (d.file && d.file !== "") ? "：" + d.file : "";
     showExportProgress(t('exporting') + " " + idx + "/" + total + (file), pct);
   });
+  // 托盘右键菜单“设置”入口：唤起前端打开设置面板
+  Events.On("open-settings", () => openSettings());
 }
 
 // ===== 渲染列表 =====

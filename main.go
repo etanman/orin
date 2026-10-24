@@ -171,10 +171,15 @@ func main() {
 	// 启动后启动后台任务，持续追踪并保存窗口位置
 	go trackWindowPosition(win)
 
-	// 系统托盘：图标（orin-mini）、右键菜单（打开Orin / 退出）、双击还原窗口
+	// 系统托盘：图标（orin-mini）、右键菜单（打开Orin / 设置 / 退出）、双击还原窗口
 	menu := application.NewMenu()
 	menu.Add("打开Orin").OnClick(func(*application.Context) {
 		win.Show().Focus()
+	})
+	menu.Add("设置").OnClick(func(*application.Context) {
+		// 唤起窗口并通知前端打开设置面板
+		win.Show().Focus()
+		application.Get().Event.Emit("open-settings", map[string]any{})
 	})
 	menu.AddSeparator()
 	menu.Add("退出").OnClick(func(*application.Context) {
