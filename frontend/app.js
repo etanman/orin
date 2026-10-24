@@ -505,6 +505,8 @@ function drawClockFace(ts) {
   const light = document.body.classList.contains("light");
   const accent = light ? "68,68,80" : (col1 || "255,255,255");
   const accentSoft = light ? "40,40,48" : (col2 || accent);
+  // 外发光颜色：浅色主题用白色光晕衬托深色刻度/指针（夜光感），深色主题用封面色光晕
+  const glow = light ? "255,255,255" : accent;
   const handMain = light ? "50,50,60" : "255,255,255";
   const secColor = light ? "200,60,70" : "255,90,105";
   const N = 60;
@@ -534,8 +536,8 @@ function drawClockFace(ts) {
     ctx.strokeStyle = "rgba(" + accent + "," + (0.55 + v * 0.4) + ")";
     ctx.lineWidth = major ? 4.2 : 2.6; // 大/小刻度都加粗
     ctx.lineCap = "round";
-    ctx.shadowColor = "rgba(" + accent + ",.9)";
-    ctx.shadowBlur = playing && v > 0.02 ? 7 : 3;
+    ctx.shadowColor = "rgba(" + glow + ",.9)";
+    ctx.shadowBlur = playing && v > 0.02 ? 9 : 5;
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.lineTo(x1, y1);
@@ -551,8 +553,8 @@ function drawClockFace(ts) {
     const a = (-90 + n * 30) * Math.PI / 180;
     const nx = cx + Math.cos(a) * numR;
     const ny = cy + Math.sin(a) * numR;
-    ctx.shadowColor = "rgba(" + accent + ",.85)";
-    ctx.shadowBlur = 8;
+    ctx.shadowColor = "rgba(" + glow + ",.9)";
+    ctx.shadowBlur = 10;
     ctx.fillStyle = "rgba(" + accent + ",.96)";
     ctx.fillText(String(n), nx, ny);
     ctx.shadowBlur = 0;
@@ -562,8 +564,8 @@ function drawClockFace(ts) {
   drawHand(minAng, R * 0.68, R * 0.036, accent, false);
   drawHand(secAng, R * 0.80, R * 0.016, accent, true);
   // center cap (accent gradient)
-  ctx.shadowColor = "rgba(" + accent + ",.9)";
-  ctx.shadowBlur = 10;
+  ctx.shadowColor = "rgba(" + glow + ",.9)";
+  ctx.shadowBlur = 12;
   const hubGrad = ctx.createRadialGradient(cx - R * 0.02, cy - R * 0.02, 1, cx, cy, R * 0.07);
   hubGrad.addColorStop(0, "#ffffff");
   hubGrad.addColorStop(0.55, "rgba(" + accent + ",1)");
@@ -577,6 +579,8 @@ function drawClockFace(ts) {
 // 华贵剑形指针：全部取封面色，流线纺锤轮廓+中央金属高光；秒针细长带尾垂圆点
 function drawHand(angDeg, len, wRh, color, isSecond) {
   const S = clockSize, cx = S / 2, cy = S / 2;
+  const lightHand = document.body.classList.contains("light");
+  const glowColor = lightHand ? "255,255,255" : color; // 外发光：浅色用白、深色用封面色
   const a = (angDeg - 90) * Math.PI / 180;
   const cos = Math.cos(a), sin = Math.sin(a);
   const perpX = -sin, perpY = cos;
@@ -591,8 +595,8 @@ function drawHand(angDeg, len, wRh, color, isSecond) {
     ctx.strokeStyle = "rgba(" + color + ",.95)";
     ctx.lineWidth = w;
     ctx.lineCap = "round";
-    ctx.shadowColor = "rgba(" + color + ",.9)";
-    ctx.shadowBlur = 8;
+    ctx.shadowColor = "rgba(" + glowColor + ",.9)";
+    ctx.shadowBlur = 10;
     ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(tipX, tipY); ctx.stroke();
     ctx.shadowBlur = 0;
     ctx.fillStyle = "rgba(" + color + ",1)";
@@ -612,8 +616,8 @@ function drawHand(angDeg, len, wRh, color, isSecond) {
   grad.addColorStop(0.28, "rgba(" + color + ",1)");
   grad.addColorStop(0.72, "rgba(" + color + ",.95)");
   grad.addColorStop(1, "rgba(" + color + ",.35)");
-  ctx.shadowColor = "rgba(" + color + ",.8)";
-  ctx.shadowBlur = 12;
+  ctx.shadowColor = "rgba(" + glowColor + ",.85)";
+  ctx.shadowBlur = 14;
   ctx.beginPath();
   // 针尖 -> 沿一侧经根部最宽处 -> 尾端收拢
   ctx.moveTo(tipX, tipY);
