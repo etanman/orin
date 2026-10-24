@@ -1,12 +1,13 @@
 # Orin 播放器 多语言（i18n）开发手册
 
 本手册说明前端多语言机制的运行方式、**所有需要翻译的位置**，以及**如何新增一种语言**。
-项目原语为中/英双语（`zh` / `en`），零第三方依赖，全部由原生 JS 实现。
+项目支持三语言：简体中文（`zh`）、繁体中文（`zh-TW`）、英文（`en`），零第三方依赖，全部由原生 JS 实现。
 
-> 涉及文件（均为前端）：
+> 涉及文件：
 > - `frontend/index.html` —— 静态 HTML 文案
 > - `frontend/app.js` —— 动态生成的文案 + 词典 + 翻译函数
 > - `frontend/style.css` —— 菜单/图标等样式（`.ctx-menu`、`.tab-ic`；改动结构时确认样式未被破坏）
+> - `main.go` —— **系统托盘右键菜单**文案（Go 端，见第五节 C，不经过 `t()`，三语言由 `trayLabel()` 维护）
 
 ---
 
@@ -115,14 +116,19 @@ t("key", {n: 5})         // 取文本并把文本里的 {n} 替换成 5
 
 ```js
 const i18n = {
-  zh: { /* 所有 key 的中文值 */ },
+  zh: { /* 所有 key 的中文（简体）值 */ },
+  zh-TW: { /* 所有 key 的中文（繁体）值 */ },
   en: { /* 所有 key 的英文值 */ },
 };
 ```
 
-- **新增语言**：在 `i18n` 里加一个 `xx:` 对象（key 与 zh/en 完全一致）。
+- **新增语言**：在 `i18n` 里加一个 `xx:` 对象（key 与 zh / zh-TW / en 完全一致）。
 - **取值兜底**：`t()` 找不到当前语言就回退 `i18n.zh`，再找不到就返回 key 本身。
-- **语言检测**：`uiLang` 取自 `localStorage["orin.lang"]`，否则按 `navigator.languages[0]` 是否以 `zh` 开头判成 `zh` 或 `en`（app.js 第 130-137 行）。所以新增语言若要能“自动识别”，需修改这里的判断逻辑（把其它语言前缀也映射到你的新语言对象）。
+- **语言检测**：`uiLang` 取自 `localStorage["orin.lang"]`（app.js 第 135-141 行）：只接受 `'zh'`、`'zh-TW'`、`'en'` 三者；
+  否则按 `navigator.languages[0]` 是否以 `zh` 开头判成 `zh`（其中含 `tw`/`hant`/`hk` 时判成 `zh-TW`），否则判成 `en`。
+  所以新增语言若要能“自动识别”，需修改这里的判断逻辑（把其它语言前缀也映射到你的新语言对象）。
+> ⚠️ **托盘的职责边界**：Go 端 `trayLabel()`（main.go）根据传入的 `lang`（`zh`/`zh-TW`/`en`）返回托盘菜单文案，
+> 与前端 `t()` **不是同一套字典**。新增语言时，托盘文案也需在 `trayLabel()` 里同步补（见第五节 C）。
 
 ---
 
@@ -155,14 +161,20 @@ const i18n = {
 > `aboutVer`（版本号）不含 `data-i18n`，因为其文案带 `{v}` 占位符，`data-i18n` 只能整体替换不能做占位符替换。它由 app.js `openAbout()` 在打开弹窗时用 `t('aboutVer',{v:v})` 动态填充（元素 id 为 `aboutVersion`）。新增语言只需在词典补 `aboutVer` 值即可，无需改 HTML 或 openAbout。
 
 **设置弹窗**
-`modalSettings`、`setGroupLayout`、`setGroupAudio`、
+`modalSettings`、`setGroupPersonal`（个性化）、`setGroupPrefs`（偏好）、`setGroupLayout`（布局）、`setGroupAudio`（声卡 / 声音）、
 `setLabelTheme`、`optThemeDark`、`optThemeLight`、
-`setLabelLang`、`optLangZh`、`optLangEn`、
+`setLabelLang`、`optLangZh`、`optLangZhTW`、`optLangEn`、
 `setLabelCover`、`optCoverStatic`、`optCoverDynamic`、`optCoverCD`、`optCoverCassette`、
 `setLabelWave`、`optWaveWave`、`optWavePeak`、`optWaveLine`、`optWaveDots`、`optWaveBlocks`、`optWaveLED`、
 `setLabelLeftW`、`setLabelWinSize`、`valWinSizeStd`、
+`winXXS`、`winXS`、`winS`、`winM`、`winL`、`winXL`（**界面大小六档名称**：小 / 较小 / 标准 / 较大 / 大 / 超大）——由 JS 的 `WIN_KEYS` + `winSizeName()` 通过 `t()` 动态填充，不挂 `data-i18n`（见下方说明）、
 `setLabelAutoPlay`、`setLabelRememberPlay`、`setLabelCloseTray`、
 `setLabelDevice`、`optDeviceDefault`、`setLabelVolume`
+
+> **界面大小六档（动态文案，不走 `data-i18n`）**：档位名由 `winSizeName(size)`（app.js）读取
+> `WIN_KEYS = { xxsmall:"winXXS", xsmall:"winXS", small:"winS", medium:"winM", large:"winL", xlarge:"winXL" }` →
+> `t(key)` 得出，在滑条上方名称、`reflectWinSize` 两处显示。切语言时 `applyLocale()` 末尾会补刷这两处。
+> 六档在 `zh`/`zh-TW`/`en` 下的取值：小/較小/標準/較大/大/超大；Extra Small/Small/Standard/Medium/Large/Extra Large（“超大”用常规词 Extra Large，而非堆叠的 Extra Extra Large）。
 
 **详细信息弹窗**
 `modalProps`（标题）、`titleClose`（关闭按钮 title）、
@@ -212,6 +224,24 @@ const i18n = {
 **详细信息弹窗声道值（openProps）—— 用 `translate()`**
 `chStereo`、`chMono`、`chCount`
 
+### C. 系统托盘右键菜单（Go 端 `main.go`，不经过 `t()`）
+
+系统托盘（右下角）右键菜单共 3 项 + 分隔线，文案在 **Go 端**通过 `trayLabel(lang, key)` 维护，
+**不走前端 `t()` 字典**。菜单在启动和语言切换时由 `buildTrayMenu(lang)` 重建（`sysTray.SetMenu`），
+语言来源是前端 `Call.ByID(MID.setLang, uiLang)` 通知 Go 的 `SetLanguage()`。
+
+| key | zh | zh-TW | en |
+|-----|----|-------|----|
+| `open`（打开Orin） | 打开Orin | 開啟Orin | Open Orin |
+| `settings`（设置） | 设置 | 設定 | Settings |
+| `quit`（退出） | 退出 | 退出 | Quit |
+
+**规则：**
+- `trayLabel(lang, key)`（main.go）默认返回中文，`switch lang` 命中 `en` / `zh-TW` 时返回对应翻译。
+- **新增语言**：在 `trayLabel()` 的 `switch` 里增加对应 `case`，为 open/settings/quit 三键补齐新语言文案。
+- 启动时先以中文 `buildTrayMenu("zh")` 构建；前端加载后按 `uiLang` 调 `SetLanguage` 重建，保证托盘跟随用户语言。
+- 切换语言（设置弹窗下拉）时前端同样会调 `SetLanguage` 重建托盘菜单。
+
 ---
 
 ## 六、新增一种语言 —— 操作步骤
@@ -220,21 +250,24 @@ const i18n = {
 
 1. **在 `i18n` 对象里追加** `fr: { ... }`，把 `en` 对象的所有 key 复制过来，值替换成法语。
    - 位置：app.js 里 `en: { ... }` 的后面、`};` 之前。
-   - 注意 key 必须与 zh/en **完全一致**，缺一个就会回退中文或在调用处显示 key 名。
+   - 注意 key 必须与 zh / zh-TW / en **完全一致**，缺一个就会回退中文或在调用处显示 key 名。
 
 2. **语言选项（可选）**：在设置弹窗的“语言”下拉里加一个 `<option value="fr" data-i18n="optLangFr">Français</option>`，
    并在词典加 `optLangFr` 的新语言名。
-   → 同时把语言检测逻辑（app.js 第 130-137 行）扩展：
+   → 同时把语言检测逻辑（app.js 第 135-141 行）扩展：
    ```js
-   return sys.startsWith('zh') ? 'zh'
+   const sys = (navigator.languages && navigator.languages[0] || navigator.language || 'zh').toLowerCase();
+   return sys.startsWith('zh') ? (sys.indexOf('tw')>=0 ? 'zh-TW':'zh')
         : sys.startsWith('fr') ? 'fr'
         : 'en';
    ```
 
-3. **验证**：
+3. **托盘文案（若涉及）**：在 `main.go` 的 `trayLabel()` 里为 open/settings/quit 三键补 `fr` 分支（见第五节 C）。
+
+4. **验证**：
    - `frontend` 任一改动后，运行 `build.ps1` 重新打包（产物 `orin.exe`）。
    - 重启 `orin.exe` → 查 `orin-crash.log`，若有 `init failed: t is not a function` 即为“t 遮蔽 / TDZ”类问题，把对应作用域的 `t(...)` 改成 `translate(...)`。
-   - 界面上切换语言，逐个核对第五节（“所有需要翻译的位置”）的清单项。
+   - 界面上切换语言，逐个核对第五节（“所有需要翻译的位置”）的清单项（含设置弹窗**大标题**与**界面大小六档名称**、系统托盘右键菜单文案）。
    - **结构回归检查**：确认右键菜单（歌曲行 / 播放列表标签 / 歌词 / 专辑分组）能正常弹出，三个标签页前的图标仍显示——两者一旦丢失，多半是 `index.html` 标签闭合失衡或元素被嵌入 `display:none` 祖先（见第三节）。
    - **动态元素回归检查**：播放中切换语言，标题栏应保持 `歌曲名 — 歌手`（不被冲成“未播放”，见坑 2）。
 
@@ -246,8 +279,11 @@ const i18n = {
 - [ ] `data-i18n` 元素是否保持了纯文本节点（图标用 `<svg>` 放前面），避免被 `applyLocale()` 误标到子节点？
 - [ ] 该元素是否会被 JS 动态赋值？如果是，**不要加 `data-i18n`**，改用 `t()` / `translate()` 填写（见坑 2）。
 - [ ] 动态字符串是否用了 `t()` / `translate()`，没有再写死中文？
+- [ ] 设置弹窗的**大类标题**（`setGroupPersonal` / `setGroupPrefs` / `setGroupLayout` / `setGroupAudio`）是否已在词典三语言补齐？
+- [ ] 界面大小**六档名称**（`winXXS`…`winXL`）是否已在词典三语言补齐，并通过 `winSizeName()` 显示（未挂 `data-i18n`）？
+- [ ] 系统托盘菜单文案是否在 `main.go` 的 `trayLabel()` 三语言补齐？
 - [ ] 在存在曲目变量 `t` 或同作用域有 `const t` 的地方，是否用了 `translate()`？
-- [ ] 词典里新 key 是否同时补了 `zh`/`en`（以及新增语言）？
+- [ ] 词典里新 key 是否同时补了 `zh`/`zh-TW`/`en`（以及新增语言）？
 - [ ] 带变量的文案是否用 `t(key,{...})`，且 key 文案里有对应的 `{占位符}`？
 - [ ] 改完 `index.html` 后 `<div>` / `</div>` 是否闭合平衡？是否有元素被错误嵌套进 `display:none` 的遮罩？
-- [ ] 改完是否 `build.ps1` + 重启 + 查 `orin-crash.log` + 回归右键菜单、图标与播放中切语言的标题？
+- [ ] 改完是否 `build.ps1` + 重启 + 查 `orin-crash.log` + 回归右键菜单、图标与播放中切语言的标题、托盘菜单语言？

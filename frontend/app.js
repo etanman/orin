@@ -279,7 +279,7 @@ const i18n = {
     optWaveWave:'Glow Bars', optWavePeak:'Falling Rain', optWaveLine:'Ripple',
     optWaveDots:'Dots', optWaveBlocks:'Neon Blocks', optWaveLED:'LED',
     setLabelLeftW:'Panel Ratio', setLabelWinSize:'UI Size', valWinSizeStd:'Standard',
-    winXXS:'Extra Small', winXS:'Small', winS:'Standard', winM:'Large', winL:'Extra Large', winXL:'Extra Extra Large',
+    winXXS:'Extra Small', winXS:'Small', winS:'Standard', winM:'Medium', winL:'Large', winXL:'Extra Large',
     setLabelAutoPlay:'Auto-play on load', setLabelRememberPlay:'Remember last position',
     setLabelCloseTray:'Minimize to tray on close',
     setLabelDevice:'Output Device', optDeviceDefault:'System Default', setLabelVolume:'Volume',
