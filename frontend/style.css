@@ -165,30 +165,30 @@ body:has(.np-meta.np-empty) .cover-hole { box-shadow: none; }
 body.light .cover-hole { box-shadow: 0 0 80px var(--disc-glow, var(--glow)); }
 #coverImg { width: 100%; height: 100%; object-fit: cover; display: block; }
 #coverImg:not([src]), #coverImg[src=""] { opacity: 0; }
-/* 全局加载遮罩：固定全屏、居中、最高层级，保证物化期间必然可见 */
-.global-loading {
-  position: fixed; inset: 0; z-index: 1200;
-  display: flex; align-items: center; justify-content: center;
-  background: rgba(8,8,12,.35); backdrop-filter: blur(1px);
+/* 加载气泡：仿导出 MP3 的 toast 提示；小气泡 + 转圈，不遮挡 UI、不阻塞操作 */
+.load-toast {
+  position: fixed; left: 50%; top: 14%; z-index: 1100;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  max-width: min(70vw, 460px);
+  padding: 9px 18px;
+  background: rgba(28,28,36,.96); color: var(--text);
+  border: 1px solid var(--border); border-radius: 20px;
+  font-size: 13px; line-height: 1.5; text-align: center;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  opacity: 0; pointer-events: none; white-space: nowrap;
+  transition: opacity .3s ease;
 }
-.global-loading[hidden] { display: none; }
-.global-loading-box {
-  display: flex; flex-direction: column; align-items: center; gap: 16px;
-  padding: 26px 46px; border-radius: 16px;
-  background: rgba(20,20,28,.92); border: 1px solid rgba(255,255,255,.08);
-  box-shadow: 0 18px 50px rgba(0,0,0,.5);
-}
-.global-loading-spin {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: 4px solid rgba(255,255,255,.16);
-  border-top-color: #ffffff;
+.load-toast.show { opacity: 1; }
+body.light .load-toast { background: rgba(255,255,255,.97); box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.load-toast-spin {
+  width: 15px; height: 15px; flex-shrink: 0; border-radius: 50%;
+  border: 2px solid rgba(127,127,127,.35);
+  border-top-color: currentColor;
   animation: cover-load-spin .8s linear infinite;
 }
-.global-loading-text { font-size: 15px; letter-spacing: 1px; color: #eef0f6; }
+.load-toast-text { overflow: hidden; text-overflow: ellipsis; }
 @keyframes cover-load-spin { to { transform: rotate(360deg); } }
-body.light .global-loading { background: rgba(255,255,255,.35); }
-body.light .global-loading-box { background: rgba(255,255,255,.97); border-color: rgba(0,0,0,.08); }
-body.light .global-loading-text { color: #22242c; }
 /* vinyl disc behind cover */
 .cover-vinyl {
   position: absolute; z-index: 2;

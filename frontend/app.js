@@ -3293,40 +3293,36 @@ function notify(msg) {
 function OK() {
   notify(t('lyrCopied'));
 }
-// 加载遮罩：压缩包/整轨音轨在物化（解压到临时文件）期间显示“正在加载…”
-let globalLoadingEl = null;
-function ensureLoadingEl() {
-  // 动态创建全屏遮罩元素并挂到 body（规避 index.html 静态元素未落盘/缺失问题）；
-  // 样式类 global-loading* 在 style.css 中定义。
-  if (globalLoadingEl) return globalLoadingEl;
-  const wrap = document.createElement("div");
-  wrap.className = "global-loading";
-  wrap.id = "globalLoading";
-  wrap.hidden = true;
-  const box = document.createElement("div");
-  box.className = "global-loading-box";
-  const spin = document.createElement("div");
-  spin.className = "global-loading-spin";
-  const txt = document.createElement("div");
-  txt.className = "global-loading-text";
-  txt.textContent = (typeof t === "function") ? t("loading") : "正在加载…";
-  box.appendChild(spin); box.appendChild(txt); wrap.appendChild(box);
-  document.body.appendChild(wrap);
-  globalLoadingEl = wrap;
-  return wrap;
+// 加载气泡：压缩包/整轨音轨在物化（解压到临时文件）期间，仿导出 MP3 的 toast 气泡提示；
+// 小气泡 + 转圈，不遮挡 UI、不阻塞操作（pointer-events:none）。
+let loadingToastEl = null;
+function ensureLoadingToast() {
+  if (loadingToastEl) return loadingToastEl;
+  const el = document.createElement("div");
+  el.className = "load-toast";
+  el.id = "loadToast";
+  const spinner = document.createElement("div");
+  spinner.className = "load-toast-spin";
+  const txt = document.createElement("span");
+  txt.className = "load-toast-text";
+  el.appendChild(spinner);
+  el.appendChild(txt);
+  document.body.appendChild(el);
+  loadingToastEl = el;
+  return el;
 }
-function showLoading() {
-  const el = ensureLoadingEl();
-  const txt = el.querySelector(".global-loading-text");
-  if (txt && typeof t === "function") txt.textContent = t("loading");
-  // 先同步显示 + 强制回流，再等两帧让浏览器真正绘制出遮罩，避免与后续 hideLoading 同帧导致不渲染
-  el.hidden = false;
+// 显示加载气泡；text 可选（默认 i18n 的 loading 文案）。返回后先强制回流再等一帧，确保气泡真的画出来。
+function showLoading(text) {
+  const el = ensureLoadingToast();
+  const txt = el.querySelector(".load-toast-text");
+  txt.textContent = text || ((typeof t === "function") ? t("loading") : "正在加载…");
+  el.classList.add("show");
   void el.getBoundingClientRect();
   requestAnimationFrame(() => requestAnimationFrame(() => {}));
 }
 function hideLoading() {
-  const el = globalLoadingEl || document.getElementById("globalLoading");
-  if (el) el.hidden = true;
+  const el = loadingToastEl || document.getElementById("loadToast");
+  if (el) el.classList.remove("show");
 }
 
 lyrCopyBtn.addEventListener("click", () => {
