@@ -410,6 +410,8 @@ function applyTheme(c1, c2) {
   // 磁带顶部色条/底部斜纹：有真实封面时用封面主色；无封面（默认纯白）时回落中性灰蓝，
   // 避免默认封面状态下出现两条突兀的白色装饰带
   setCSSVar("--cas-accent", c1.replace(/\s/g, "") === "255,255,255" ? "96, 98, 110" : c1);
+  // 磁带视窗中央露出段：封面主色压暗（封面取色偏亮，压暗后与两侧棕色磁带过渡更自然）
+  setCSSVar("--cas-tape-gap", c1.split(",").map(v => Math.max(40, Math.round(+v * 0.55))).join(", "));
   // 浅色模式：主题色压暗保证白底可见；近白色（无封面默认）直接换深灰
   if (document.body.classList.contains("light")) { c1 = adjustForLight(c1); c2 = adjustForLight(c2); }
   col1 = c1; col2 = c2; // 频谱画布同步使用调整后的颜色

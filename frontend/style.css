@@ -6,6 +6,8 @@
   /* 磁带顶部色条/底部斜纹专用色（三元组）：无封面时用中性灰蓝，避免出现两条突兀白带；
      播放带封面的歌后由 applyTheme 改成封面主色 */
   --cas-accent: 96, 98, 110;
+  /* 磁带视窗中央露出段颜色（三元组）：封面主色压暗，避免取色偏亮导致与棕色磁带不搭 */
+  --cas-tape-gap: 140, 140, 140;
   --line-accent: rgba(255, 255, 255, .3);
   --line-glow: rgba(255, 255, 255, .3);
   --bg: #101014;
@@ -1175,7 +1177,25 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
 .cas-tape {
   position: absolute; inset: 8% 5%;
   border-radius: 3px; opacity: .96;
-  background: linear-gradient(90deg, #45362c 0%, #63503f 28%, #d9d0c5 50%, #63503f 72%, #45362c 100%);
+  background:
+    /* 中央露出段：封面主色压暗（原为亮米白；封面取色偏亮，压暗后更协调） */
+    linear-gradient(90deg,
+      transparent 0 38%,
+      rgb(var(--cas-tape-gap)) 43% 57%,
+      transparent 62% 100%),
+    /* 上下端收暗：让磁带盘呈圆柱受光感 */
+    linear-gradient(180deg,
+      rgba(0, 0, 0, .38) 0%, transparent 20%, transparent 80%, rgba(0, 0, 0, .38) 100%),
+    /* 缠绕细纹：竖向明暗密纹 */
+    repeating-linear-gradient(90deg,
+      rgba(0, 0, 0, .2) 0 1px,
+      rgba(255, 255, 255, .05) 1px 2px,
+      transparent 2px 3.6px),
+    /* 左右磁带盘：柱面受光（中段偏亮、两端收暗） */
+    linear-gradient(90deg,
+      #1c1611 0%, #372a20 12%, #5a4635 26%, #705a45 36%,
+      #4e3c2f 42%, #352820 45%, #352820 55%,
+      #4e3c2f 58%, #705a45 64%, #5a4635 74%, #372a20 88%, #1c1611 100%);
 }
 /* 卷带轮：白色齿盘，转角由 --cas-angle 驱动（JS rAF：播放推进、暂停冻结、停止归零） */
 .cas-reel {
