@@ -1299,6 +1299,7 @@ enhanceSelect(document.getElementById("setWaveStyle"));
 enhanceSelect(document.getElementById("setAudioDevice"));
 enhanceSelect(document.getElementById("setTheme"));
 enhanceSelect(document.getElementById("setCoverStyle"));
+enhanceSelect(document.getElementById("setLang"));
 
 // 当前图形 EQ 增益（dB）
 let fxEQ = [0,0,0,0,0,0,0,0,0,0];

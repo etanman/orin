@@ -972,7 +972,7 @@ body.dragging .drop-hint { display: flex; }
 .modal-body::-webkit-scrollbar { width: 8px; }
 .modal-body::-webkit-scrollbar-thumb { background: #33333f; border-radius: 4px; }
 .set-group { margin: 9px 0; }
-.set-group-title { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2); margin-bottom: 7px; }
+.set-group-title { font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2); margin-bottom: 7px; }
 .set-row { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
 .set-label { flex: 0 0 152px; font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-range { -webkit-appearance: none; appearance: none; flex: 1; height: 5px; border-radius: 4px; background: var(--border); outline: none; cursor: pointer; }
