@@ -156,7 +156,7 @@ const i18n = {
     setLabelTheme:'主题', optThemeDark:'深色', optThemeLight:'浅色',
     setLabelLang:'语言', optLangZh:'简体中文', optLangZhTW:'繁體中文', optLangEn:'English',
     setLabelCover:'封面风格',
-    optCoverStatic:'唱片', optCoverDynamic:'唱机', optCoverCD:'CD', optCoverCassette:'磁带',
+    optCoverStatic:'唱片', optCoverDynamic:'唱机', optCoverCD:'CD', optCoverCassette:'磁带', optCoverClock:'时钟',
     setLabelWave:'频谱样式',
     optWaveWave:'琉璃光柱', optWavePeak:'流星坠雨', optWaveLine:'涟漪波痕',
     optWaveDots:'繁星律动', optWaveBlocks:'霓虹音阶', optWaveLED:'炫彩灯条',
@@ -215,7 +215,7 @@ const i18n = {
     setLabelTheme:'主題', optThemeDark:'深色', optThemeLight:'淺色',
     setLabelLang:'語言', optLangZh:'簡體中文', optLangZhTW:'繁體中文', optLangEn:'English',
     setLabelCover:'封面風格',
-    optCoverStatic:'黑膠唱片', optCoverDynamic:'唱機', optCoverCD:'CD', optCoverCassette:'卡帶',
+    optCoverStatic:'黑膠唱片', optCoverDynamic:'唱機', optCoverCD:'CD', optCoverCassette:'卡帶', optCoverClock:'時鐘',
     setLabelWave:'頻譜樣式',
     optWaveWave:'琉璃光柱', optWavePeak:'流星墜雨', optWaveLine:'漣漪波痕',
     optWaveDots:'繁星律動', optWaveBlocks:'霓虹音階', optWaveLED:'炫彩燈條',
@@ -274,7 +274,7 @@ const i18n = {
     setLabelTheme:'Theme', optThemeDark:'Dark', optThemeLight:'Light',
     setLabelLang:'Language', optLangZh:'简体中文', optLangZhTW:'繁體中文', optLangEn:'English',
     setLabelCover:'Cover Style',
-    optCoverStatic:'Vinyl', optCoverDynamic:'Turntable', optCoverCD:'CD', optCoverCassette:'Cassette',
+    optCoverStatic:'Vinyl', optCoverDynamic:'Turntable', optCoverCD:'CD', optCoverCassette:'Cassette', optCoverClock:'Clock',
     setLabelWave:'Spectrum',
     optWaveWave:'Glow Bars', optWavePeak:'Falling Rain', optWaveLine:'Ripple',
     optWaveDots:'Dots', optWaveBlocks:'Neon Blocks', optWaveLED:'LED',
@@ -470,13 +470,177 @@ let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|
 const dynVinyl = document.querySelector(".cover-vinyl");
 const dynHole = document.querySelector(".cover-hole");
 let dynAngle = 0, dynPrev = 0, dynRaf = 0;
-function applyCoverStyle(mode) {
+
+// ===== 时钟封面样式（clock） =====
+// 表盘面用封面图（cover-hole 铺满），canvas 在封面上叠加：60 根频谱刻度柱（取 lastWave 左侧 60 个，
+// 去掉最后 4 个高音）+ 时分秒针 + 中央轮毂。刻度柱播放时随频谱向上“跳动”。
+// 刻度取封面色（col1）；浅色主题下刻度改用黑色（封面色在白底上对比度不足）。
+const clockCvs = document.getElementById("clockCanvas");
+const clockCtx = clockCvs ? clockCvs.getContext("2d") : null;
+let clockSize = 0;                 // 画布边长（CSS 像素），下拉最大化时刷新
+function clockResize() {
+  if (!clockCvs) return;
+  const parent = clockCvs.parentElement.clientWidth || 360;
+  clockCvs.width = clockCvs.height = Math.round(parent * 2); // 2x 高清
+  clockCvs.style.width = clockCvs.style.height = parent + "px";
+  clockSize = parent;
+}
+function clockTick(ts) {
+  // 每帧都重排 rAF，但仅时钟模式真正绘制，其余时间几乎零开销（尽早返回）
+  if (!clockCtx || !document.body.classList.contains("clock-cover")) { requestAnimationFrame(clockTick); return; }
+  if (clockSize <= 0) { clockResize(); }
+  drawClockFace(ts);
+  requestAnimationFrame(clockTick);
+}
+function drawClockFace(ts) {
+  const S = clockSize, cx = S / 2, cy = S / 2;
+  const dpr = 2;
+  const R = S * 0.5;
+  const ctx = clockCtx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, S, S);
+  const light = document.body.classList.contains("light");
+  const accent = light ? "68,68,80" : (col1 || "255,255,255");
+  const accentSoft = light ? "40,40,48" : (col2 || accent);
+  const handMain = light ? "50,50,60" : "255,255,255";
+  const secColor = light ? "200,60,70" : "255,90,105";
+  const N = 60;
+  const playing = document.body.classList.contains("playing");
+  const hasWave = Array.isArray(lastWave) && lastWave.length >= 64;
+  const tSec = (new Date(ts)).getHours() * 3600 + (new Date(ts)).getMinutes() * 60 + (new Date(ts)).getSeconds() + (new Date(ts)).getMilliseconds() / 1000;
+  const secAng = (tSec % 60) * 6;
+  const minAng = ((tSec / 60) % 60) * 6;
+  const hrAng = (((tSec / 3600) % 12) * 30) + (tSec % 3600) / 3600 * 30;
+  // minute ticks driven by spectrum (left 60 of lastWave; right 4 treble bars dropped)
+  // idle: fixed short ticks (0.045R); playing: extend inward with v, clear amplitude
+  const rTickOut = R * 0.93; // 收进，不贴边
+  const baseLen = R * 0.045;
+  for (let i = 0; i < N; i++) {
+    let v = 0;
+    if (playing) {
+      if (hasWave) v = Math.min(1, Math.max(0, Number(lastWave[i]) || 0));
+      else v = 0.4 + 0.45 * Math.abs(Math.sin(i * 0.9 + ts * 0.01));
+    }
+    const major = (i % 5 === 0);
+    const len = baseLen * (major ? 1.35 : 1) + (playing ? Math.pow(v, 0.7) * R * 0.12 : 0);
+    const theta = (-90 + i * 6) * Math.PI / 180;
+    const x0 = cx + Math.cos(theta) * rTickOut;
+    const y0 = cy + Math.sin(theta) * rTickOut;
+    const x1 = cx + Math.cos(theta) * (rTickOut - len);
+    const y1 = cy + Math.sin(theta) * (rTickOut - len);
+    ctx.strokeStyle = "rgba(" + accent + "," + (0.55 + v * 0.4) + ")";
+    ctx.lineWidth = major ? 4.2 : 2.6; // 大/小刻度都加粗
+    ctx.lineCap = "round";
+    ctx.shadowColor = "rgba(" + accent + ",.9)";
+    ctx.shadowBlur = playing && v > 0.02 ? 7 : 3;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+  // hour numerals 1-12 (accent color, glowing)
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const numR = R * 0.72;
+  ctx.font = "600 " + Math.round(R * 0.16) + "px 'Segoe UI','Microsoft YaHei',sans-serif";
+  for (let n = 1; n <= 12; n++) {
+    const a = (-90 + n * 30) * Math.PI / 180;
+    const nx = cx + Math.cos(a) * numR;
+    const ny = cy + Math.sin(a) * numR;
+    ctx.shadowColor = "rgba(" + accent + ",.85)";
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = "rgba(" + accent + ",.96)";
+    ctx.fillText(String(n), nx, ny);
+    ctx.shadowBlur = 0;
+  }
+  // 华贵典雅指针：全部取封面色，剑形流线轮廓+中央金属高光，秒针细长带尾垂圆点
+  drawHand(hrAng, R * 0.42, R * 0.052, accent, false);
+  drawHand(minAng, R * 0.68, R * 0.036, accent, false);
+  drawHand(secAng, R * 0.80, R * 0.016, accent, true);
+  // center cap (accent gradient)
+  ctx.shadowColor = "rgba(" + accent + ",.9)";
+  ctx.shadowBlur = 10;
+  const hubGrad = ctx.createRadialGradient(cx - R * 0.02, cy - R * 0.02, 1, cx, cy, R * 0.07);
+  hubGrad.addColorStop(0, "#ffffff");
+  hubGrad.addColorStop(0.55, "rgba(" + accent + ",1)");
+  hubGrad.addColorStop(1, "rgba(" + accentSoft + ",1)");
+  ctx.fillStyle = hubGrad;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.065, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.022, 0, Math.PI * 2); ctx.fill();
+}
+// 华贵剑形指针：全部取封面色，流线纺锤轮廓+中央金属高光；秒针细长带尾垂圆点
+function drawHand(angDeg, len, wRh, color, isSecond) {
+  const S = clockSize, cx = S / 2, cy = S / 2;
+  const a = (angDeg - 90) * Math.PI / 180;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const perpX = -sin, perpY = cos;
+  const w = wRh;
+  const ctx = clockCtx;
+  const tipX = cx + cos * len, tipY = cy + sin * len;
+  if (isSecond) {
+    // 细长秒针 + 尾垂圆点（配重）
+    const tailLen = len * 0.26;
+    const tailX = cx - cos * tailLen, tailY = cy - sin * tailLen;
+    ctx.save();
+    ctx.strokeStyle = "rgba(" + color + ",.95)";
+    ctx.lineWidth = w;
+    ctx.lineCap = "round";
+    ctx.shadowColor = "rgba(" + color + ",.9)";
+    ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(tipX, tipY); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(" + color + ",1)";
+    ctx.beginPath(); ctx.arc(tailX, tailY, w * 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  // ---- 华贵剑形（时针/分针）----
+  const backLen = len * 0.20;
+  const tailX = cx - cos * backLen, tailY = cy - sin * backLen;
+  const midLen = len * 0.55;
+  const rootX = cx + cos * len * 0.16, rootY = cy + sin * len * 0.16;
+  ctx.save();
+  // 封面色两侧暗→中央亮的金属渐变
+  const grad = ctx.createLinearGradient(cx - perpX * w, cy - perpY * w, cx + perpX * w, cy + perpY * w);
+  grad.addColorStop(0, "rgba(" + color + ",.40)");
+  grad.addColorStop(0.28, "rgba(" + color + ",1)");
+  grad.addColorStop(0.72, "rgba(" + color + ",.95)");
+  grad.addColorStop(1, "rgba(" + color + ",.35)");
+  ctx.shadowColor = "rgba(" + color + ",.8)";
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  // 针尖 -> 沿一侧经根部最宽处 -> 尾端收拢
+  ctx.moveTo(tipX, tipY);
+  ctx.quadraticCurveTo(cx + cos * midLen, cy + sin * midLen, rootX + perpX * w * 0.86, rootY + perpY * w * 0.86);
+  ctx.quadraticCurveTo(tailX + perpX * w * 0.6, tailY + perpY * w * 0.6, tailX + perpX * w * 0.2, tailY + perpY * w * 0.2);
+  ctx.quadraticCurveTo(tailX, tailY, tailX - perpX * w * 0.2, tailY - perpY * w * 0.2);
+  ctx.quadraticCurveTo(tailX - perpX * w * 0.6, tailY - perpY * w * 0.6, rootX - perpX * w * 0.86, rootY - perpY * w * 0.86);
+  ctx.quadraticCurveTo(cx - cos * midLen, cy - sin * midLen, tipX, tipY);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+  // 中央高光线（金属光泽）
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "rgba(255,255,255,.55)";
+  ctx.lineWidth = Math.max(1, w * 0.26);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(tailX, tailY);
+  ctx.lineTo(cx + cos * len * 0.85, cy + sin * len * 0.85);
+  ctx.stroke();
+  ctx.restore();
+}function applyCoverStyle(mode) {
   const prev = coverStyle;
-  if (mode !== "dynamic" && mode !== "cd" && mode !== "cassette") mode = "static";
+  if (mode !== "dynamic" && mode !== "cd" && mode !== "cassette" && mode !== "clock") mode = "static";
   coverStyle = mode;
   document.body.classList.toggle("dynamic-cover", coverStyle === "dynamic");
   document.body.classList.toggle("cd-cover", coverStyle === "cd");
   document.body.classList.toggle("cassette-cover", coverStyle === "cassette");
+  document.body.classList.toggle("clock-cover", coverStyle === "clock");
+  clockResize(); // 时钟模式始终校验尺寸；非时钟模式仅停止循环（内部判定）
   // 离开 CD 模式时，清除调整面板注入的内联定位，避免影响其它模式
   if (mode !== "cd") {
     const h = document.querySelector(".cover-hole");
@@ -2526,8 +2690,9 @@ async function init() {
     initAudioAnalyser();
 
     resizeWave();
-    window.addEventListener("resize", resizeWave);
+    window.addEventListener("resize", () => { resizeWave(); clockResize(); });
     requestAnimationFrame(drawWave);
+    requestAnimationFrame(clockTick); // 时钟封面：刻度跳动 + 时分秒针，非常驻时内部分支提前返回
 
     // 启动时应用上次保存的界面整体缩放档位（小/中/大）
     Call.ByID(MID.getWinSize).then((size) => applyUiScale(size || "medium")).catch(() => {});

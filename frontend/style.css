@@ -1359,3 +1359,62 @@ body.light .ctx-menu {
 }
 body.light .ctx-item.danger { color: #c92a2a; }
 body.light .ctx-item.danger:hover { background: rgba(201, 42, 42, .1); }
+
+/* ==================== 封面·时钟样式（clock） ====================
+   表盘面用封面：cover-hole 放大为圆形（占 wrap 88%），封面铺满成表盘。
+   .clock-layer 与 cover-hole 同心同圆，其内 canvas 画 60 根频谱刻度柱
+   （播放时随 lastWave 实时跳动，取左侧 60 个、去掉最后 4 个高音）+ 时分秒针；
+   .clock-vignette 实现中央亮四周暗；.clock-gloss 玻璃高光；.clock-cap 中央轮毂。
+   时钟模式隐藏黑胶/唱臂。 */
+.clock-layer { display: none; }
+body.clock-cover .clock-layer {
+  position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+  width: 82%; height: 82%;
+  margin: auto; z-index: 8;
+  pointer-events: none;
+}
+body.clock-cover .cover-vinyl,
+body.clock-cover .tonearm { display: none; }
+/* 表盘：封面放大为圆形 */
+body.clock-cover .cover-hole {
+  width: 82%; border-radius: 50%;
+  border: 4px solid rgba(255,255,255,.30);
+  box-shadow: 0 8px 30px rgba(0,0,0,.6), 0 0 64px var(--disc-glow, var(--glow)),
+              inset 0 0 0 3px rgba(0,0,0,.28), inset 0 0 22px rgba(0,0,0,.42);
+}
+body.light.clock-cover .cover-hole { box-shadow: 0 8px 30px rgba(0,0,0,.35), 0 0 80px var(--disc-glow, var(--glow)), inset 0 0 0 3px rgba(0,0,0,.25), inset 0 0 20px rgba(0,0,0,.30); border-color: rgba(20,20,28,.45); }
+/* 刻度/指针画布：填满表盘圆，自身裁圆 */
+body.clock-cover .clock-canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  display: block;
+  border-radius: 50%;
+}
+/* 中央亮、四周暗的暗角：突出表盘中心 */
+body.clock-cover .clock-vignette {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%,
+      rgba(0,0,0,0) 38%,
+      rgba(0,0,0,.30) 66%,
+      rgba(0,0,0,.75) 100%);
+}
+/* 玻璃高光：顶部斜向反光 + 中心柔光，增加表镜质感 */
+body.clock-cover .clock-gloss {
+  position: absolute; inset: 0; border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(255,255,255,.14) 0%, transparent 42%),
+    linear-gradient(165deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,.05) 28%, transparent 46%);
+}
+/* 中央轮毂装饰：封面主题色圆点（canvas 内部也画了轮毂，此处仅在边缘补一圈） */
+body.clock-cover .clock-cap {
+  position: absolute; left: 50%; top: 50%;
+  width: 6.5%; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%; pointer-events: none;
+  z-index: 9;
+  background: radial-gradient(circle at 35% 32%, #fff, var(--disc-glow, var(--glow)) 75%);
+  box-shadow: 0 0 12px var(--glow);
+}
+body.light.clock-cover .clock-gloss { background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 44%); }
+/* 格式信息：时钟表盘较大、顶缘更高，默认置于 wrap 上方会被表盘顶部遮挡，改到 wrap 下方 */
+body.clock-cover .np-formatinfo { top: auto; bottom: -4%; }

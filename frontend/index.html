@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Orin Player</title>
-<link rel="stylesheet" href="style.css?v=93" />
+<link rel="stylesheet" href="style.css?v=94" />
 </head>
 <body>
   <!-- 动态环境光背景 -->
@@ -56,6 +56,13 @@
         </div>
         <div class="cover-hole">
           <img id="coverImg" src="/orin-b.jpg" alt="封面" />
+        </div>
+        <!-- clock overlay: canvas (鍒诲害/鎸囬拡) + gloss(鐜荤拑) + vignette(鏆楄) + cap(杞瘋) -->
+        <div class="clock-layer" aria-hidden="true">
+          <canvas id="clockCanvas" class="clock-canvas"></canvas>
+          <div class="clock-gloss"></div>
+          <div class="clock-vignette"></div>
+          <div class="clock-cap"></div>
         </div>
         <!-- 磁带·上层：顶部色条/磁带窗/卷带轮孔/双卷带轮/中央梯形（盖在标签区上；轮子由 JS rAF 写 --cas-angle 驱动旋转） -->
         <div class="cassette-front" aria-hidden="true">
@@ -265,6 +272,7 @@
               <option value="dynamic" data-i18n="optCoverDynamic">唱机</option>
               <option value="cd" data-i18n="optCoverCD">CD</option>
               <option value="cassette" data-i18n="optCoverCassette">磁带</option>
+              <option value="clock" data-i18n="optCoverClock">Clock</option>
             </select>
           </div>
           <div class="set-row">
@@ -447,6 +455,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=66"></script>
+  <script type="module" src="app.js?v=67"></script>
   </body>
   </html>
