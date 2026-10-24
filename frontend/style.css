@@ -1120,10 +1120,10 @@ body.cassette-cover .np-formatinfo { top: auto; bottom: 5%; }
 /* 外壳：长方形磁带盒（比例约 1.5:1），深浅主题均黑色（与 CD 书脊同一规则） */
 .cas-shell {
   position: absolute; left: 5%; right: 5%; top: 20%; bottom: 20%;
-  /* 外壳质感：深层基底 + 极淡斜向磨砂拉丝纹理（轻、不喧宾）+ 顶部柔和明暗 */
+  /* 外壳质感：深层基底 + 斜向磨砂拉丝纹理（克制可见）+ 淡淡顶部明暗 */
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .015) 32%, rgba(0, 0, 0, .05) 66%, rgba(0, 0, 0, .18)),
-    repeating-linear-gradient(118deg, rgba(255, 255, 255, .02) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, .01) 32%, rgba(0, 0, 0, .04) 66%, rgba(0, 0, 0, .16)),
+    repeating-linear-gradient(120deg, rgba(255, 255, 255, .05) 0 1.5px, transparent 1.5px 6px),
     linear-gradient(180deg, #20202a, #131319);
   border: 1px solid #30303c; border-radius: 9px;
   box-shadow: 0 10px 26px rgba(0, 0, 0, .5), 0 0 34px var(--disc-glow, var(--glow));
@@ -1132,8 +1132,8 @@ body.cassette-cover .np-formatinfo { top: auto; bottom: 5%; }
 .cas-shell::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .035) 14%, transparent 30%),
-    linear-gradient(100deg, rgba(255, 255, 255, .07), transparent 18%);
+    linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02) 16%, transparent 32%),
+    linear-gradient(100deg, rgba(255, 255, 255, .04), transparent 22%);
 }
 body.light .cas-shell {
   border-color: rgba(0, 0, 0, .25);
@@ -1222,7 +1222,11 @@ body.cassette-cover #coverImg { -webkit-mask-image: none; mask-image: none; }
 /* 底段大梯形：上窄下宽（两侧外斜），位于标签下方中央 */
 .cas-trapezoid {
   position: absolute; left: 18%; right: 18%; top: 62.5%; height: calc(17.5% - 1px);
-  background: linear-gradient(180deg, rgba(255, 255, 255, .06) 0, rgba(255, 255, 255, .06) 1.5px, #212129 1.5px, #191920 100%);
+  /* 梯形外壳：顶缘高光 + 轻斜向拉丝纹理（与外壳质感呼应）+ 顶部微光泽 */
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .015) 18%, transparent 34%),
+    repeating-linear-gradient(120deg, rgba(255, 255, 255, .045) 0 1.2px, transparent 1.2px 6px),
+    linear-gradient(180deg, rgba(255, 255, 255, .06) 0, rgba(255, 255, 255, .06) 1.5px, #212129 1.5px, #191920 100%);
   clip-path: polygon(9.4% 0, 90.6% 0, 100% 100%, 0 100%);
 }
 /* 封面双击定位：正在播放行短暂高亮提示后渐隐 */
