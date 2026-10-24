@@ -3293,13 +3293,21 @@ function notify(msg) {
 function OK() {
   notify(t('lyrCopied'));
 }
-// 加载遮罩：压缩包/整轨音轨在物化（解压到临时文件）期间覆盖封面，显示“正在加载…”
+// 加载遮罩：压缩包/整轨音轨在物化（解压到临时文件）期间显示“正在加载…”
 function showLoading() {
-  const el = document.getElementById("coverLoading");
-  if (el) el.hidden = false;
+  const el = document.getElementById("globalLoading");
+  if (el) {
+    // 手动写入当前语言文案（避免仅依赖初始化时的 data-i18n 扫描）
+    const txt = el.querySelector(".global-loading-text");
+    if (txt && typeof t === "function") txt.textContent = t("loading");
+    // 先同步显示 + 强制回流，再等两帧让浏览器真正绘制出遮罩，避免与后续 hideLoading 同帧导致不渲染
+    el.hidden = false;
+    void el.getBoundingClientRect();
+    requestAnimationFrame(() => requestAnimationFrame(() => {}));
+  }
 }
 function hideLoading() {
-  const el = document.getElementById("coverLoading");
+  const el = document.getElementById("globalLoading");
   if (el) el.hidden = true;
 }
 

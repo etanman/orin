@@ -165,24 +165,30 @@ body:has(.np-meta.np-empty) .cover-hole { box-shadow: none; }
 body.light .cover-hole { box-shadow: 0 0 80px var(--disc-glow, var(--glow)); }
 #coverImg { width: 100%; height: 100%; object-fit: cover; display: block; }
 #coverImg:not([src]), #coverImg[src=""] { opacity: 0; }
-/* 加载遮罩：物化/解码耗时较长时覆盖封面；半透明深色底 + 居中转圈，跨静态/动态/CD/磁带模式通用 */
-.cover-loading {
-  position: absolute; inset: 0; z-index: 20;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  background: radial-gradient(circle at 50% 45%, rgba(20,20,28,.55), rgba(10,10,16,.78));
-  border-radius: 14px;
-  color: #e8e8ee;
-  backdrop-filter: blur(2px);
+/* 全局加载遮罩：固定全屏、居中、最高层级，保证物化期间必然可见 */
+.global-loading {
+  position: fixed; inset: 0; z-index: 1200;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(8,8,12,.35); backdrop-filter: blur(1px);
 }
-.cover-loading[hidden] { display: none; }
-.cover-loading-spin {
-  width: 34px; height: 34px; border-radius: 50%;
-  border: 3px solid rgba(255,255,255,.18);
+.global-loading[hidden] { display: none; }
+.global-loading-box {
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+  padding: 26px 46px; border-radius: 16px;
+  background: rgba(20,20,28,.92); border: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 18px 50px rgba(0,0,0,.5);
+}
+.global-loading-spin {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 4px solid rgba(255,255,255,.16);
   border-top-color: #ffffff;
-  animation: cover-load-spin .9s linear infinite;
+  animation: cover-load-spin .8s linear infinite;
 }
+.global-loading-text { font-size: 15px; letter-spacing: 1px; color: #eef0f6; }
 @keyframes cover-load-spin { to { transform: rotate(360deg); } }
-.cover-loading-text { font-size: 13px; letter-spacing: .5px; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+body.light .global-loading { background: rgba(255,255,255,.35); }
+body.light .global-loading-box { background: rgba(255,255,255,.97); border-color: rgba(0,0,0,.08); }
+body.light .global-loading-text { color: #22242c; }
 /* vinyl disc behind cover */
 .cover-vinyl {
   position: absolute; z-index: 2;
