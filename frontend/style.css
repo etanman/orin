@@ -1406,12 +1406,12 @@ body.clock-cover .clock-vignette {
       rgba(0,0,0,1) 100%);
 }
 body.light.clock-cover .clock-vignette {
+  /* 浅色主题反向处理：指针/刻度为深色，应把盘面提亮（中央加半透明白）以衬托深色指针 */
   background: radial-gradient(circle at 50% 50%,
-      rgba(20,20,28,.12) 0%,
-      rgba(20,20,28,.30) 32%,
-      rgba(20,20,28,.56) 58%,
-      rgba(20,20,28,.80) 82%,
-      rgba(20,20,28,.96) 100%);
+      rgba(255,255,255,.38) 0%,
+      rgba(255,255,255,.24) 38%,
+      rgba(255,255,255,.12) 68%,
+      rgba(255,255,255,0) 100%);
 }
 /* 玻璃高光：顶部斜向反光 + 中心柔光，增加表镜质感 */
 body.clock-cover .clock-gloss {
