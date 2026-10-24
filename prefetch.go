@@ -30,7 +30,7 @@ type prefetcher struct {
 
 const (
 	prefetchBlockFrames = 4096 // 每块帧数（双声道 f32，≈93ms）
-	prefetchBlocks      = 16   // 缓冲深度（≈1.5s）
+	prefetchBlocks      = 32   // 缓冲深度（≈3s，加大以抗外部磁盘 I/O 波动导致的短暂下溢）
 )
 
 func newPrefetcher(src *s16Reader, sp *Spectrum, stopCh <-chan struct{}) *prefetcher {
