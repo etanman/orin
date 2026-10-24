@@ -20,6 +20,7 @@ let autoPlay = false;   // 添加 / 打开后是否自动播放
 let rememberPlay = localStorage.getItem("orin.rememberPlay") === "1"; // 记住上次播放状态（曲目+进度），默认关
 let pendingInsertIdx = -1; // 外部文件拖到列表某位置时记录的插入点（-1=追加到末尾）
 let col1 = null, col2 = null;
+let lastWave = null; // 频谱数据（[64]，0..1），由 playback-state 推送（提前声明：时钟绘制用到，避免 TDZ）
 function randomIndex(exclude) {
   if (tracks.length <= 1) return 0;
   let r = Math.floor(Math.random() * tracks.length);
@@ -485,12 +486,14 @@ function clockResize() {
   clockCvs.style.width = clockCvs.style.height = parent + "px";
   clockSize = parent;
 }
-function clockTick(ts) {
-  // 每帧都重排 rAF，但仅时钟模式真正绘制，其余时间几乎零开销（尽早返回）
-  if (!clockCtx || !document.body.classList.contains("clock-cover")) { requestAnimationFrame(clockTick); return; }
-  if (clockSize <= 0) { clockResize(); }
-  drawClockFace(ts);
+function clockTick() {
+  // 每帧都先重排 rAF：即使某帧绘制抛错，循环也永不终止，后续帧自动恢复（避免表盘永久空白）
   requestAnimationFrame(clockTick);
+  if (!clockCtx || !document.body.classList.contains("clock-cover")) { return; }
+  try {
+    if (clockSize <= 0) { clockResize(); }
+    drawClockFace(Date.now());
+  } catch (e) { /* 单帧失败忽略，下一帧重试 */ }
 }
 function drawClockFace(ts) {
   const S = clockSize, cx = S / 2, cy = S / 2;
@@ -507,7 +510,7 @@ function drawClockFace(ts) {
   const N = 60;
   const playing = document.body.classList.contains("playing");
   const hasWave = Array.isArray(lastWave) && lastWave.length >= 64;
-  const tSec = (new Date(ts)).getHours() * 3600 + (new Date(ts)).getMinutes() * 60 + (new Date(ts)).getSeconds() + (new Date(ts)).getMilliseconds() / 1000;
+  const tSec = (new Date(Date.now())).getHours() * 3600 + (new Date(Date.now())).getMinutes() * 60 + (new Date(Date.now())).getSeconds() + (new Date(Date.now())).getMilliseconds() / 1000;
   const secAng = (tSec % 60) * 6;
   const minAng = ((tSec / 60) % 60) * 6;
   const hrAng = (((tSec / 3600) % 12) * 30) + (tSec % 3600) / 3600 * 30;
@@ -653,6 +656,11 @@ function drawHand(angDeg, len, wRh, color, isSecond) {
   try { localStorage.setItem("orin.coverStyle", coverStyle); } catch (_) {}
 }
 applyCoverStyle(coverStyle); // 立即应用
+// 时钟封面：加载即启动绘制循环，不依赖 init 后期流程，确保表盘立即有内容
+requestAnimationFrame(clockTick);
+if (clockCtx && document.body.classList.contains('clock-cover')) {
+  requestAnimationFrame(() => { clockResize(); drawClockFace(Date.now()); });
+}
 
 // ===== CD 封面可视化调整面板（仅 CD 模式；拖滑块实时预览） =====
 const adjPanel = document.getElementById("coverAdjPanel");
@@ -874,7 +882,7 @@ const waveCtx = waveCvs.getContext("2d");
 let analyser = null;       // AnalyserNode（响应真实音频）
 let audioCtx = null;
 const waveBars = 64;
-let lastWave = null;       // Go 后端频谱数据（[64]，0..1），由 playback-state 推送
+
 let waveStyle = localStorage.getItem("orin.waveStyle") || "wave"; // wave|peak|line|dots|blocks
 const wavePeaks = new Float32Array(waveBars);    // peak 样式：峰值帽当前高度
 const wavePeakVel = new Float32Array(waveBars);  // peak 样式：峰值帽下落速度
@@ -2691,8 +2699,7 @@ async function init() {
 
     resizeWave();
     window.addEventListener("resize", () => { resizeWave(); clockResize(); });
-    requestAnimationFrame(drawWave);
-    requestAnimationFrame(clockTick); // 时钟封面：刻度跳动 + 时分秒针，非常驻时内部分支提前返回
+    requestAnimationFrame(drawWave); // 时钟封面：刻度跳动 + 时分秒针，非常驻时内部分支提前返回
 
     // 启动时应用上次保存的界面整体缩放档位（小/中/大）
     Call.ByID(MID.getWinSize).then((size) => applyUiScale(size || "medium")).catch(() => {});
