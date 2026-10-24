@@ -1120,9 +1120,20 @@ body.cassette-cover .np-formatinfo { top: auto; bottom: 5%; }
 /* 外壳：长方形磁带盒（比例约 1.5:1），深浅主题均黑色（与 CD 书脊同一规则） */
 .cas-shell {
   position: absolute; left: 5%; right: 5%; top: 20%; bottom: 20%;
-  background: linear-gradient(180deg, #1e1e25, #131318);
-  border: 1px solid #2e2e38; border-radius: 9px;
+  /* 外壳质感：深层基底 + 极淡斜向磨砂拉丝纹理（轻、不喧宾）+ 顶部柔和明暗 */
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .015) 32%, rgba(0, 0, 0, .05) 66%, rgba(0, 0, 0, .18)),
+    repeating-linear-gradient(118deg, rgba(255, 255, 255, .02) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, #20202a, #131319);
+  border: 1px solid #30303c; border-radius: 9px;
   box-shadow: 0 10px 26px rgba(0, 0, 0, .5), 0 0 34px var(--disc-glow, var(--glow));
+}
+/* 外壳光泽：顶部横贯高光 + 左上柔和塑料反光，增强真实感（不遮挡外层螺丝、装饰） */
+.cas-shell::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .035) 14%, transparent 30%),
+    linear-gradient(100deg, rgba(255, 255, 255, .07), transparent 18%);
 }
 body.light .cas-shell {
   border-color: rgba(0, 0, 0, .25);
