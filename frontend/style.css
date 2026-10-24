@@ -350,20 +350,25 @@ body.light.dynamic-cover .tonearm > circle[r="1.6"] { fill: #b3b3bf; }
 /* 唱臂主线 / 高光：.tonearm-body 内按 path 类型序号 */
 body.light.dynamic-cover .tonearm .tonearm-body path:nth-of-type(1) { stroke: #7c7c88; }
 body.light.dynamic-cover .tonearm .tonearm-body path:nth-of-type(2) { stroke: #c4c4cf; }
-/* 转轴延伸短轴（唯一 line）*/
-body.light.dynamic-cover .tonearm .tonearm-body line { stroke: #9a9aa6; }
-/* 延伸圆头（唯一 circle cx=95.8）*/
-body.light.dynamic-cover .tonearm .tonearm-body circle[cx="95.8"] { fill: #c7c7d1; stroke: #90909c; }
+/* 转轴延伸短轴 / 其高光线：两条 line 按类型序号分开，保留延伸段金属光泽 */
+body.light.dynamic-cover .tonearm .tonearm-body line:nth-of-type(1) { stroke: #9a9aa6; }
+body.light.dynamic-cover .tonearm .tonearm-body line:nth-of-type(2) { stroke: #c4c4cf; }
+/* 延伸圆头（唯一 circle cx=95.8）：fill 保留磁盘原生的 url(#capGrad) 渐变，
+   仅描边改浅灰；渐变本体色由下方 #capGrad stop 覆盖为浅灰金属 */
+body.light.dynamic-cover .tonearm .tonearm-body circle[cx="95.8"] { stroke: #90909c; }
 /* 唱头壳描边（唯一 rect）*/
 body.light.dynamic-cover .tonearm .tonearm-body rect { stroke: #8a8a96; }
 /* 针尖外圈暗影 */
-body.light.dynamic-cover .tonearm .tonearm-body circle[r="1.05"] { fill: rgba(0,0,0,.3); }
-/* 唱头壳 / 基座渐变：整体换浅灰金属 */
+body.light.dynamic-cover .tonearm .tonearm-body circle[r="0.8"] { fill: rgba(0,0,0,.3); }
+/* 唱头壳 / 基座 / 延伸圆头渐变：整体换浅灰金属 */
 body.light.dynamic-cover .tonearm #headGrad stop:nth-of-type(1) { stop-color: #d9d9e2; }
 body.light.dynamic-cover .tonearm #headGrad stop:nth-of-type(2) { stop-color: #a8a8b4; }
 body.light.dynamic-cover .tonearm #headGrad stop:nth-of-type(3) { stop-color: #7c7c8a; }
 body.light.dynamic-cover .tonearm #baseGrad stop:nth-of-type(1) { stop-color: #d4d4dd; }
 body.light.dynamic-cover .tonearm #baseGrad stop:nth-of-type(2) { stop-color: #9a9aa6; }
+body.light.dynamic-cover .tonearm #capGrad stop:nth-of-type(1) { stop-color: #f2f2f8; }
+body.light.dynamic-cover .tonearm #capGrad stop:nth-of-type(2) { stop-color: #c7c7d1; }
+body.light.dynamic-cover .tonearm #capGrad stop:nth-of-type(3) { stop-color: #8a8a96; }
 
 /* 黑胶唱片上方的格式信息条 */
 .np-formatinfo {
