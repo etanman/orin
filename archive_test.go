@@ -242,6 +242,49 @@ func makeTar(t *testing.T, kind string) string {
 	return f.Name()
 }
 
+// TestRawCompressionSingle：验证裸 .gz（单文件 gzip，内容非 tar）能被识别为单个音频整轨。
+func TestRawCompressionSingle(t *testing.T) {
+	wav, err := os.ReadFile("sample.wav")
+	if err != nil {
+		t.Skip("no sample.wav fixture:", err)
+	}
+	var gzBuf bytes.Buffer
+	gw := gzip.NewWriter(&gzBuf)
+	if _, err := gw.Write(wav); err != nil {
+		t.Fatal(err)
+	}
+	gw.Close()
+	dir := t.TempDir()
+	gzPath := filepath.Join(dir, "song.wav.gz")
+	if err := os.WriteFile(gzPath, gzBuf.Bytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	entries := rawCompressionEntries(gzPath)
+	if len(entries) != 1 {
+		t.Fatalf("raw entries len=%d want 1", len(entries))
+	}
+	e := entries[0]
+	if e.name != "song.wav" {
+		t.Fatalf("inner name = %q, want song.wav", e.name)
+	}
+	tmp, cleanup, err := materializeEntry(gzPath, e.name)
+	if err != nil {
+		t.Fatalf("materialize failed: %v", err)
+	}
+	data, _ := os.ReadFile(tmp)
+	cleanup()
+	if len(data) == 0 {
+		t.Fatal("materialized empty")
+	}
+	// 扫描成 Track 应成立（元数据可读）
+	trs := scanArchive(gzPath)
+	if len(trs) != 1 {
+		t.Fatalf("scanArchive len=%d want 1", len(trs))
+	}
+}
+
+
 // TestMaterializeTarFamily：遍历 TAR 家族可自包含构造的压缩层，验证条目枚举与物化均正确。
 // 注：.tar.bz2 因 Go 标准库 compress/bzip2 只读（无 writer），无法在测试中自包含构造，
 // 其读取分支与 gzip/xz/zstd 完全同构，由其余压缩层覆盖。

@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"compress/bzip2"
 	"compress/gzip"
 	"encoding/base64"
@@ -31,6 +32,8 @@ var archiveExts = map[string]bool{
 	".zip": true, ".7z": true, ".rar": true,
 	".tar": true, ".tgz": true, ".tar.gz": true, ".tar.bz2": true,
 	".tar.xz": true, ".txz": true, ".tar.zst": true, ".tzst": true,
+	// 单层压缩（可能内装单个音频，也可能是被改名的 tar 流），解压时自动探测。
+	".gz": true, ".bz2": true, ".xz": true, ".zst": true,
 }
 
 // archiveKind 返回压缩包类型的规范化键（全小写，去点）。
@@ -71,6 +74,8 @@ func archiveEntries(archive string) []archiveEntry {
 		return sevenzipArchiveEntries(archive)
 	case "tar", "tgz", "tar.gz", "tar.bz2", "tar.xz", "txz", "tar.zst", "tzst":
 		return tarArchiveEntries(archive)
+	case "gz", "bz2", "xz", "zst":
+		return rawCompressionEntries(archive)
 	default:
 		return nil
 	}
@@ -95,6 +100,8 @@ func scanArchive(archive string) []Track {
 		entries = sevenzipArchiveEntries(archive)
 	case "tar", "tgz", "tar.gz", "tar.bz2", "tar.xz", "txz", "tar.zst", "tzst":
 		entries = tarArchiveEntries(archive)
+	case "gz", "bz2", "xz", "zst":
+		entries = rawCompressionEntries(archive)
 	default:
 		return nil
 	}
@@ -330,6 +337,8 @@ func materializeEntry(archive, entry string) (string, func(), error) {
 		return materialize7z(archive, entry)
 	case "tar", "tgz", "tar.gz", "tar.bz2", "tar.xz", "txz", "tar.zst", "tzst":
 		return materializeTar(archive, entry)
+	case "gz", "bz2", "xz", "zst":
+		return materializeRaw(archive, entry)
 	}
 	return "", nil, fmt.Errorf("unsupported archive: %s", filepath.Ext(archive))
 }
@@ -542,6 +551,157 @@ func materializeTar(archive, entry string) (string, func(), error) {
 			return tmp.Name(), func() { os.Remove(tmp.Name()) }, nil
 		}
 	}
+}
+
+// ---- 单层压缩（.gz / .bz2 / .xz / .zst）----
+// 解压后可能是 tar 流（被改名的整碟包），也可能是单个音频文件（gzip -c 单曲）。
+// 这里统一探测：含 USTAR 魔数则按 tar 多条目处理，否则当作单个文件整轨。
+
+// openDecoded 打开单层压缩文件，返回解压后的 bufio.Reader 与清理函数。
+func openDecoded(archive string) (*bufio.Reader, func(), error) {
+	f, err := os.Open(archive)
+	if err != nil {
+		return nil, nil, err
+	}
+	closef := func() { f.Close() }
+	var r io.Reader = f
+	var closeSub func()
+	switch archiveKind(archive) {
+	case "gz":
+		gz, err := gzip.NewReader(f)
+		if err != nil {
+			f.Close()
+			return nil, nil, err
+		}
+		r = gz
+		closeSub = func() { gz.Close() }
+	case "bz2":
+		r = bzip2.NewReader(f)
+	case "xz":
+		xr, err := xz.NewReader(f)
+		if err != nil {
+			f.Close()
+			return nil, nil, err
+		}
+		r = xr
+	case "zst":
+		zr, err := zstd.NewReader(f)
+		if err != nil {
+			f.Close()
+			return nil, nil, err
+		}
+		r = zr
+		closeSub = func() { zr.Close() }
+	default:
+		f.Close()
+		return nil, nil, fmt.Errorf("not a single-file compression: %s", archive)
+	}
+	br := bufio.NewReader(r)
+	prev := closef
+	closef = func() {
+		if closeSub != nil {
+			closeSub()
+		}
+		prev()
+	}
+	return br, closef, nil
+}
+
+// probeTar 检查解压流前 512 字节是否含 USTAR tar 魔数（偏移 257）。调用后 reader 仍是可读的。
+func probeTar(r *bufio.Reader) bool {
+	b, _ := r.Peek(512)
+	if len(b) < 262 {
+		return false
+	}
+	return string(b[257:262]) == "ustar"
+}
+
+// stripCompressExt 去掉单层压缩后缀，得到内装文件名（用于单文件场景的条目名）。
+func stripCompressExt(name string) string {
+	low := strings.ToLower(name)
+	for _, e := range []string{".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".txz", ".tar.zst", ".tzst", ".gz", ".bz2", ".xz", ".zst"} {
+		if strings.HasSuffix(low, e) {
+			return name[:len(name)-len(e)]
+		}
+	}
+	return name
+}
+
+// rawCompressionEntries 枚举单层压缩包内的条目：tar 流→多条目；单个文件→一个条目。
+func rawCompressionEntries(archive string) []archiveEntry {
+	br, closef, err := openDecoded(archive)
+	if err != nil {
+		return nil
+	}
+	defer closef()
+	// 先试 tar 解析；若 probe 命中但实际不是 tar（或解析无条目），回退为单个文件。
+	if probeTar(br) {
+		var out []archiveEntry
+		tr := tar.NewReader(br)
+		ok := true
+		for {
+			h, err := tr.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				ok = false
+				break
+			}
+			out = append(out, archiveEntry{name: normName(h.Name), size: h.Size, isDir: h.FileInfo().IsDir()})
+		}
+		if ok && len(out) > 0 {
+			return out
+		}
+		// 非 tar（或空 tar）→ 落到下面的单文件分支
+	}
+	name := stripCompressExt(filepath.Base(archive))
+	if name == "" {
+		return nil
+	}
+	return []archiveEntry{{name: name}}
+}
+
+// materializeRaw 把单层压缩包内指定条目物化到临时文件。
+// 单个文件的情形下 entry 即内装文件；tar 流则按 entry 名定位。
+func materializeRaw(archive, entry string) (string, func(), error) {
+	br, closef, err := openDecoded(archive)
+	if err != nil {
+		return "", nil, err
+	}
+	defer closef()
+	var src io.Reader = br
+	if probeTar(br) {
+		tr := tar.NewReader(br)
+		for {
+			h, err := tr.Next()
+			if err == io.EOF || err != nil {
+				// 未找到条目或 probe 误判（实际不是 tar，如单个音频）：回退为整体解压流
+				break
+			}
+			if h.FileInfo().IsDir() {
+				continue
+			}
+			if normName(h.Name) == entry {
+				src = tr
+				break
+			}
+		}
+	}
+	tmp, err := os.CreateTemp("", "orin_*"+filepath.Ext(entry))
+	if err != nil {
+		return "", nil, err
+	}
+	if _, err := io.Copy(tmp, src); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return "", nil, err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmp.Name())
+		return "", nil, err
+	}
+	return tmp.Name(), func() { os.Remove(tmp.Name()) }, nil
 }
 
 // isCoverExt 判断扩展名是否属于支持的封面图片格式（jpg/jpeg/png/webp/bmp）。
