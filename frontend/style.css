@@ -1368,6 +1368,7 @@ body.light .ctx-item.danger:hover { background: rgba(201, 42, 42, .1); }
    时钟模式隐藏黑胶/唱臂。 */
 .clock-layer { display: none; }
 body.clock-cover .clock-layer {
+  display: block; /* 必须显式覆盖上面的 display:none，否则时钟层（刻度/指针/暗角）永不显示 */
   position: absolute; left: 0; right: 0; top: 0; bottom: 0;
   width: 82%; height: 82%;
   margin: auto; z-index: 8;
