@@ -1114,6 +1114,8 @@ body.light {
 }
 /* 浅色主题：设置面板分类标题用深色（:root --accent2 为白色，须覆盖以免白底白字） */
 body.light .set-group-title { color: #2b2b33; }
+/* 浅色主题：关于弹窗版本号用深色，避免白底白字不可见 */
+body.light .about-version { color: #2b2b33; }
 /* 环境光斑在白底下适度保留，供纯白面板透出炫彩 */
 body.light .ambient-bg { opacity: .65; }
 body.light .titlebar { background: rgba(255, 255, 255, .72); }
