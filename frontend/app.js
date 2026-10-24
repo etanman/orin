@@ -1197,11 +1197,18 @@ function locatePlayingTrack() {
     collapsedGroups.delete(grpKey);
     renderQueue();
   }
-  const row = queueEl.querySelector('.track[data-idx="' + current + '"]');
-  if (!row) return; // 过滤视图下找不到该行
-  row.scrollIntoView({ block: "center", behavior: "smooth" });
-  row.classList.add("locate-flash");
-  setTimeout(() => row.classList.remove("locate-flash"), 1600);
+  const idx = current;
+  // renderQueue 保存并会在下一帧恢复滚动位置，滚动定位须排在其恢复之后，
+  // 否则会被覆盖导致“第一次双击不定位”。用双层 rAF 确保在恢复后滚动。
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      const row = queueEl.querySelector('.track[data-idx="' + idx + '"]');
+      if (!row) return; // 过滤视图下找不到该行
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      row.classList.add("locate-flash");
+      setTimeout(() => row.classList.remove("locate-flash"), 1600);
+    });
+  });
 }
 document.getElementById("coverWrap").addEventListener("dblclick", locatePlayingTrack);
 
@@ -1878,8 +1885,10 @@ function filteredTracks() {
     (x.t.album || "").toLowerCase().includes(q));
 }
 
-function renderQueue() {
-  const st = queueEl.scrollTop; // preserve scroll position across rerender
+function renderQueue(opts) {
+  opts = opts || {};
+  const preserveScroll = opts.preserveScroll !== false; // 切换列表时置 false：不回补旧列表滚动位置
+  const st = preserveScroll ? queueEl.scrollTop : 0; // 仅保留滚动位置时才记住（默认行为）
   viewTracks = filteredTracks();
   queueEl.innerHTML = "";
   document.getElementById("listInfo").textContent = viewTracks.length + " " + t('listInfoUnit');
@@ -2057,7 +2066,22 @@ function renderQueue() {
   }
   // 结束最后一组：写入数量
   if (grpCountEl) grpCountEl.textContent = grpCount + " " + translate("grpCountUnit");
-  requestAnimationFrame(() => { queueEl.scrollTop = st; });
+  if (preserveScroll) {
+    requestAnimationFrame(() => { queueEl.scrollTop = st; });
+  } else {
+    // 切换列表：不回补旧列表滚动位置。若新列表里有正在播放的歌则定位到它，
+    // 否则回到顶部，避免“回顶/跳中部”的错乱（需排在封面异步加载后的稳定帧）。
+    if (current >= 0 && current < tracks.length) {
+      const row = queueEl.querySelector('.track[data-idx="' + current + '"]');
+      if (row) {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => row.scrollIntoView({ block: "center", behavior: "auto" }));
+        });
+        return;
+      }
+    }
+    queueEl.scrollTop = 0;
+  }
 }
 
 // 判断本次拖拽是否为从系统外部拖入文件（外部拖拽的 dataTransfer.types 必含 Files；
@@ -2815,10 +2839,10 @@ function switchPlaylist(id, opts) {
   if (nc >= 0) selTracks.add(pt);
   collapsedGroups.clear();
   viewTracks = tracks;
-  renderRef(); // 无论静默与否都重绘列表（silent 只表示不停播，供启动恢复使用）
+  renderRef({ preserveScroll: false }); // 切换列表不回补旧列表滚动位置，避免回顶/跳中部
   renderPlaylistTabs();
 }
-function renderRef() { renderQueue(); }
+function renderRef(opts) { renderQueue(opts || {}); }
 
 // ===== 多列表标签栏 =====
 let plTabsBound = false;
