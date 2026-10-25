@@ -643,8 +643,8 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   const gy2 = cy + sin * (backLen + glLen);
   const gloss = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
   gloss.addColorStop(0, "rgba(255,255,255,0)");      // 根部淡出
-  gloss.addColorStop(0.35, "rgba(255,255,255,.85)"); // 中段最亮
-  gloss.addColorStop(0.85, "rgba(255,255,255,.65)");
+  gloss.addColorStop(0.35, "rgba(255,255,255,.55)"); // 中段最亮
+  gloss.addColorStop(0.85, "rgba(255,255,255,.40)");
   gloss.addColorStop(1, "rgba(255,255,255,0)");      // 尖端羽化
   ctx.save();
   ctx.strokeStyle = gloss;
