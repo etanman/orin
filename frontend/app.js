@@ -562,7 +562,7 @@ function drawClockFace(ts) {
     ctx.shadowBlur = 0;
   }
   // 华贵典雅指针：全部取封面色，剑形流线轮廓+中央金属高光，秒针细长带尾垂圆点
-  drawHand(hrAng, R * 0.47, R * 0.052, accent, false);
+  drawHand(hrAng, R * 0.56, R * 0.052, accent, false);
   drawHand(minAng, R * 0.68, R * 0.036, accent, false);
   drawHand(secAng, R * 0.80, R * 0.016, accent, true);
   // center cap (accent gradient)
