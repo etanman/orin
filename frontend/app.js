@@ -557,7 +557,7 @@ function drawClockFace(ts) {
     const ny = cy + Math.sin(a) * numR;
     ctx.shadowColor = "rgba(" + glow + ",.9)";
     ctx.shadowBlur = 10;
-    ctx.fillStyle = "rgba(" + accent + ",.96)";
+    ctx.fillStyle = "rgba(" + accent + "," + (light ? 0.95 : 0.55) + ")";
     ctx.fillText(String(n), nx, ny);
     ctx.shadowBlur = 0;
   }
