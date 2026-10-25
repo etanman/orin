@@ -1,6 +1,10 @@
 package libav
 
-import "syscall"
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+)
 
 // lib holds lazily-resolved functions from the bundled FFmpeg shared libraries
 // loaded with pure Go syscall — no cgo involved. The DLLs sit next to the
@@ -51,9 +55,18 @@ func Enabled() bool {
 }
 
 // loadDLL loads the first available DLL from a list of candidate names.
+// 优先从可执行文件同目录的 plugins\ 子目录加载，找不到再回退标准搜索路径
+// （exe 目录 / 系统目录 / PATH），保持旧版同目录放置方式向后兼容。
 func loadDLL(names ...string) (*syscall.DLL, error) {
 	var lastErr error
 	for _, n := range names {
+		if p, ok := bundledPath(n); ok {
+			d, err := syscall.LoadDLL(p)
+			if err == nil {
+				return d, nil
+			}
+			lastErr = err
+		}
 		d, err := syscall.LoadDLL(n)
 		if err == nil {
 			return d, nil
@@ -61,6 +74,19 @@ func loadDLL(names ...string) (*syscall.DLL, error) {
 		lastErr = err
 	}
 	return nil, lastErr
+}
+
+// bundledPath 返回 exe 同目录 plugins\<name> 的绝对路径，若该目录不存在该文件则返回 ok=false。
+func bundledPath(name string) (string, bool) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", false
+	}
+	p := filepath.Join(filepath.Dir(exe), "plugins", name)
+	if _, err := os.Stat(p); err == nil {
+		return p, true
+	}
+	return "", false
 }
 
 // proc resolves a function from a DLL, returning nil if unavailable.

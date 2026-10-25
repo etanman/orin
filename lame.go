@@ -8,10 +8,23 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"unsafe"
 )
+
+// lameDLLPath 返回 lame_enc.dll 的加载路径：优先 exe 同目录 plugins\ 子目录，否则回退标准加载（默认名）。
+func lameDLLPath() (string, error) {
+	if exe, err := os.Executable(); err == nil {
+		p := filepath.Join(filepath.Dir(exe), "plugins", "lame_enc.dll")
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+	}
+	return "lame_enc.dll", nil
+}
 
 var (
 	lameOnce sync.Once
@@ -58,7 +71,8 @@ const (
 // lameAvailable 惰性加载 lame_enc.dll，仅第一次调用真正执行加载。
 func lameAvailable() bool {
 	lameOnce.Do(func() {
-		dll, err := syscall.LoadDLL("lame_enc.dll")
+		path, _ := lameDLLPath()
+		dll, err := syscall.LoadDLL(path)
 		if err != nil {
 			lameErr = fmt.Errorf("lame_enc.dll not found: %w", err)
 			return
