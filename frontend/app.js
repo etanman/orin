@@ -583,6 +583,7 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   const S = clockSize, cx = S / 2, cy = S / 2;
   const lightHand = document.body.classList.contains("light");
   const glowColor = lightHand ? "255,255,255" : color; // 外发光：浅色用白、深色用封面色
+  const dim = lightHand ? 1 : 0.72; // 深色主题下三指针整体降透明度，避免纯白封面色时指针过刺眼
   const a = (angDeg - 90) * Math.PI / 180;
   const cos = Math.cos(a), sin = Math.sin(a);
   const perpX = -sin, perpY = cos;
@@ -596,14 +597,14 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
     const tailLen = len * 0.26;
     const tailX = cx - cos * tailLen, tailY = cy - sin * tailLen;
     ctx.save();
-    ctx.strokeStyle = "rgba(" + color + ",.95)";
+    ctx.strokeStyle = "rgba(" + color + "," + (0.95 * dim).toFixed(2) + ")";
     ctx.lineWidth = w;
     ctx.lineCap = "round";
     ctx.shadowColor = "rgba(" + glowColor + ",.9)";
     ctx.shadowBlur = 10;
     ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(tipX, tipY); ctx.stroke();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = "rgba(" + color + ",1)";
+    ctx.fillStyle = "rgba(" + color + "," + (1 * dim).toFixed(2) + ")";
     ctx.beginPath(); ctx.arc(tailX, tailY, w * 2.2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     return;
@@ -617,10 +618,10 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   // 封面色与光柱同源渐变：中央用提亮封面色(color2)，两侧用主色(color)，与玻璃光柱 col1→col2 一致
   const colorHi = color2 || color;
   const grad = ctx.createLinearGradient(cx - perpX * w, cy - perpY * w, cx + perpX * w, cy + perpY * w);
-  grad.addColorStop(0, "rgba(" + color + ",.62)");
-  grad.addColorStop(0.28, "rgba(" + colorHi + ",1)");
-  grad.addColorStop(0.72, "rgba(" + colorHi + ",.95)");
-  grad.addColorStop(1, "rgba(" + color + ",.58)");
+  grad.addColorStop(0, "rgba(" + color + "," + (0.62 * dim).toFixed(2) + ")");
+  grad.addColorStop(0.28, "rgba(" + colorHi + "," + (1 * dim).toFixed(2) + ")");
+  grad.addColorStop(0.72, "rgba(" + colorHi + "," + (0.95 * dim).toFixed(2) + ")");
+  grad.addColorStop(1, "rgba(" + color + "," + (0.58 * dim).toFixed(2) + ")");
   ctx.shadowColor = "rgba(" + glowColor + ",.85)";
   ctx.shadowBlur = 14;
   ctx.beginPath();
