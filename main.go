@@ -123,6 +123,9 @@ func main() {
 	// 全局崩溃捕获：把 panic 堆栈写入 orin-crash.log，便于定位闪退根因
 	defer recoverPanic()
 
+	// 把 exe 同目录 plugins\ 加入 DLL 搜索路径，供 FFmpeg / lame 动态库运行时加载
+	setupPluginDir()
+
 	app := application.New(application.Options{
 		Name:        "Orin Player",
 		Description: "A modern music player replacing foobar2000",

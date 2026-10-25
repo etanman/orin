@@ -3,7 +3,9 @@ package libav
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
+	"unsafe"
 )
 
 // lib holds lazily-resolved functions from the bundled FFmpeg shared libraries
@@ -54,39 +56,60 @@ func Enabled() bool {
 	return api.avcodec != nil && api.avformat != nil && api.avutil != nil && api.swresample != nil
 }
 
-// loadDLL loads the first available DLL from a list of candidate names.
-// 优先从可执行文件同目录的 plugins\ 子目录加载，找不到再回退标准搜索路径
-// （exe 目录 / 系统目录 / PATH），保持旧版同目录放置方式向后兼容。
-func loadDLL(names ...string) (*syscall.DLL, error) {
-	var lastErr error
-	for _, n := range names {
-		if p, ok := bundledPath(n); ok {
-			d, err := syscall.LoadDLL(p)
-			if err == nil {
-				return d, nil
-			}
-			lastErr = err
+// loadLibraryExW calls the classic LoadLibraryExW with flags=0, so the standard
+// DLL search order applies. The bundled DLLs live in a plugins\ folder next to
+// the executable which we register via AddDllDirectory (see ensurePluginDir)
+// before loading; loading by plain name then resolves both this DLL and its
+// cross-library dependencies (api-ms-win-crt-*.dll, libwinpthread-1.dll).
+var (
+	kernel32DLL           = syscall.NewLazyDLL("kernel32.dll")
+	loadLibraryExW        = kernel32DLL.NewProc("LoadLibraryExW")
+	procSetDefaultDllDirs = kernel32DLL.NewProc("SetDefaultDllDirectories")
+	procAddDllDirectory   = kernel32DLL.NewProc("AddDllDirectory")
+	pluginDirOnce         sync.Once
+)
+
+// ensurePluginDir 把 exe 同目录的 plugins\ 加入全局 DLL 搜索路径（只执行一次）。
+// 必须在本包 init() 真正加载 DLL 前调用，否则纯文件名找不到 FFmpeg 动态库。
+func ensurePluginDir() {
+	pluginDirOnce.Do(func() {
+		exe, err := os.Executable()
+		if err != nil {
+			return
 		}
-		d, err := syscall.LoadDLL(n)
-		if err == nil {
-			return d, nil
-		}
-		lastErr = err
-	}
-	return nil, lastErr
+		dir := filepath.Join(filepath.Dir(exe), "plugins")
+		// flags=0 的 LoadLibraryEx 会沿用标准顺序，其中已包含通过
+		// SetDefaultDllDirectories(DEFAULT_DIRS|USER_DIRS)+AddDllDirectory
+		// 注册的 user 搜索目录。
+		procSetDefaultDllDirs.Call(0x1000|0x400)
+		pu, _ := syscall.UTF16PtrFromString(dir)
+		procAddDllDirectory.Call(uintptr(unsafe.Pointer(pu)))
+	})
 }
 
-// bundledPath 返回 exe 同目录 plugins\<name> 的绝对路径，若该目录不存在该文件则返回 ok=false。
-func bundledPath(name string) (string, bool) {
-	exe, err := os.Executable()
-	if err != nil {
-		return "", false
+func loadLibrary(name string) (*syscall.DLL, error) {
+	p, _ := syscall.UTF16PtrFromString(name)
+	h, _, e := loadLibraryExW.Call(uintptr(unsafe.Pointer(p)), 0, 0)
+	if h == 0 {
+		return nil, e
 	}
-	p := filepath.Join(filepath.Dir(exe), "plugins", name)
-	if _, err := os.Stat(p); err == nil {
-		return p, true
+	return &syscall.DLL{Name: name, Handle: syscall.Handle(h)}, nil
+}
+
+// loadDLL loads the first available DLL from a list of candidate names using
+// the standard search path (which includes the plugins\ folder registered at
+// startup and the system directories for the UCRT runtime).
+func loadDLL(names ...string) (*syscall.DLL, error) {
+	ensurePluginDir()
+	var lastErr error
+	for _, n := range names {
+		if d, err := loadLibrary(n); err == nil {
+			return d, nil
+		} else {
+			lastErr = err
+		}
 	}
-	return "", false
+	return nil, lastErr
 }
 
 // proc resolves a function from a DLL, returning nil if unavailable.
