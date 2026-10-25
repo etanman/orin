@@ -635,17 +635,17 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   ctx.closePath();
   ctx.fillStyle = grad;
   ctx.fill();
-  // 中央高光（柔和光泽）：沿长度方向渐变透明，端部羽化，配合外发光柔化生硬直线
-  const glLen = len * 0.82;              // 高光长度
-  const gx1 = cx + cos * backLen;        // 根部起点
-  const gy1 = cy + sin * backLen;
-  const gx2 = cx + cos * (backLen + glLen); // 尖端终点
-  const gy2 = cy + sin * (backLen + glLen);
+  // 中央高光（柔和光泽）：从真正的尾部一直延伸到接近针尖，整体为弱柔高一贯延伸
+  const glLen = len * 0.90;                     // 高光长度，覆盖整个针身
+  const gx1 = cx - cos * backLen;               // 尾部起点（cx 反方向）
+  const gy1 = cy - sin * backLen;
+  const gx2 = cx + cos * glLen;                 // 近尖端终点
+  const gy2 = cy + sin * glLen;
   const gloss = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
-  gloss.addColorStop(0, "rgba(255,255,255,.30)");   // 尾部仍有微弱高光，不彻底淡出
-  gloss.addColorStop(0.35, "rgba(255,255,255,.50)"); // 中段最亮
+  gloss.addColorStop(0, "rgba(255,255,255,.35)");  // 尾部可见微弱高光
+  gloss.addColorStop(0.4, "rgba(255,255,255,.50)"); // 中段最亮
   gloss.addColorStop(0.85, "rgba(255,255,255,.35)");
-  gloss.addColorStop(1, "rgba(255,255,255,0)");      // 尖端羽化
+  gloss.addColorStop(1, "rgba(255,255,255,0)");   // 尖端羽化
   ctx.save();
   ctx.strokeStyle = gloss;
   ctx.lineWidth = Math.max(1.2, w * 0.30);
