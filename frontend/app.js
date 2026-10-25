@@ -562,8 +562,8 @@ function drawClockFace(ts) {
     ctx.shadowBlur = 0;
   }
   // 华贵典雅指针：全部取封面色，剑形流线轮廓+中央金属高光，秒针细长带尾垂圆点
-  drawHand(hrAng, R * 0.56, R * 0.052, accent, false);
-  drawHand(minAng, R * 0.68, R * 0.036, accent, false);
+  drawHand(hrAng, R * 0.56, R * 0.052, accent, false, accentSoft);
+  drawHand(minAng, R * 0.68, R * 0.036, accent, false, accentSoft);
   drawHand(secAng, R * 0.80, R * 0.016, accent, true);
   // center cap (accent gradient)
   ctx.shadowColor = "rgba(" + glow + ",.9)";
@@ -579,7 +579,7 @@ function drawClockFace(ts) {
   ctx.beginPath(); ctx.arc(cx, cy, R * 0.022, 0, Math.PI * 2); ctx.fill();
 }
 // 华贵剑形指针：全部取封面色，流线纺锤轮廓+中央金属高光；秒针细长带尾垂圆点
-function drawHand(angDeg, len, wRh, color, isSecond) {
+function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   const S = clockSize, cx = S / 2, cy = S / 2;
   const lightHand = document.body.classList.contains("light");
   const glowColor = lightHand ? "255,255,255" : color; // 外发光：浅色用白、深色用封面色
@@ -612,12 +612,13 @@ function drawHand(angDeg, len, wRh, color, isSecond) {
   const midLen = len * 0.55;
   const rootX = cx + cos * len * 0.16, rootY = cy + sin * len * 0.16;
   ctx.save();
-  // 封面色两侧暗→中央亮的金属渐变
+  // 封面色与光柱同源渐变：中央用提亮封面色(color2)，两侧用主色(color)，与玻璃光柱 col1→col2 一致
+  const colorHi = color2 || color;
   const grad = ctx.createLinearGradient(cx - perpX * w, cy - perpY * w, cx + perpX * w, cy + perpY * w);
-  grad.addColorStop(0, "rgba(" + color + ",.40)");
-  grad.addColorStop(0.28, "rgba(" + color + ",1)");
-  grad.addColorStop(0.72, "rgba(" + color + ",.95)");
-  grad.addColorStop(1, "rgba(" + color + ",.35)");
+  grad.addColorStop(0, "rgba(" + color + ",.62)");
+  grad.addColorStop(0.28, "rgba(" + colorHi + ",1)");
+  grad.addColorStop(0.72, "rgba(" + colorHi + ",.95)");
+  grad.addColorStop(1, "rgba(" + color + ",.58)");
   ctx.shadowColor = "rgba(" + glowColor + ",.85)";
   ctx.shadowBlur = 14;
   ctx.beginPath();
