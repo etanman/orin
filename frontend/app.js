@@ -562,8 +562,8 @@ function drawClockFace(ts) {
     ctx.shadowBlur = 0;
   }
   // 华贵典雅指针：全部取封面色，剑形流线轮廓+中央金属高光，秒针细长带尾垂圆点
-  drawHand(hrAng, R * 0.56, R * 0.052, accent, false);
-  drawHand(minAng, R * 0.68, R * 0.036, accent, false);
+  drawHand(hrAng, R * 0.56, R * 0.076, accent, false);
+  drawHand(minAng, R * 0.68, R * 0.054, accent, false);
   drawHand(secAng, R * 0.80, R * 0.016, accent, true);
   // center cap (accent gradient)
   ctx.shadowColor = "rgba(" + glow + ",.9)";
@@ -587,6 +587,8 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   const cos = Math.cos(a), sin = Math.sin(a);
   const perpX = -sin, perpY = cos;
   const w = wRh;
+  const tipHalf = w * 0.12; // 针尖钝头半宽：不再收成一点，避免尖端过细看不清
+  const waist = w * 0.30;   // 针身中部半宽：向尖端渐收而非陡然变尖
   const ctx = clockCtx;
   const tipX = cx + cos * len, tipY = cy + sin * len;
   if (isSecond) {
@@ -622,13 +624,14 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   ctx.shadowColor = "rgba(" + glowColor + ",.85)";
   ctx.shadowBlur = 14;
   ctx.beginPath();
-  // 针尖 -> 沿一侧经根部最宽处 -> 尾端收拢
-  ctx.moveTo(tipX, tipY);
-  ctx.quadraticCurveTo(cx + cos * midLen, cy + sin * midLen, rootX + perpX * w * 0.86, rootY + perpY * w * 0.86);
+  // 钝头针尖 -> 沿一侧经中部渐宽至根部最宽处 -> 尾端收拢
+  ctx.moveTo(tipX + perpX * tipHalf, tipY + perpY * tipHalf);
+  ctx.quadraticCurveTo(cx + cos * midLen + perpX * waist, cy + sin * midLen + perpY * waist, rootX + perpX * w * 0.92, rootY + perpY * w * 0.92);
   ctx.quadraticCurveTo(tailX + perpX * w * 0.6, tailY + perpY * w * 0.6, tailX + perpX * w * 0.2, tailY + perpY * w * 0.2);
   ctx.quadraticCurveTo(tailX, tailY, tailX - perpX * w * 0.2, tailY - perpY * w * 0.2);
-  ctx.quadraticCurveTo(tailX - perpX * w * 0.6, tailY - perpY * w * 0.6, rootX - perpX * w * 0.86, rootY - perpY * w * 0.86);
-  ctx.quadraticCurveTo(cx - cos * midLen, cy - sin * midLen, tipX, tipY);
+  ctx.quadraticCurveTo(tailX - perpX * w * 0.6, tailY - perpY * w * 0.6, rootX - perpX * w * 0.92, rootY - perpY * w * 0.92);
+  ctx.quadraticCurveTo(cx - cos * midLen - perpX * waist, cy - sin * midLen - perpY * waist, tipX - perpX * tipHalf, tipY - perpY * tipHalf);
+  ctx.quadraticCurveTo(tipX, tipY, tipX + perpX * tipHalf, tipY + perpY * tipHalf); // 圆钝收口
   ctx.closePath();
   ctx.fillStyle = grad;
   ctx.fill();
