@@ -635,15 +635,28 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   ctx.closePath();
   ctx.fillStyle = grad;
   ctx.fill();
-  // 中央高光线（金属光泽）
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = "rgba(255,255,255,.55)";
-  ctx.lineWidth = Math.max(1, w * 0.26);
+  // 中央高光（柔和光泽）：沿长度方向渐变透明，端部羽化，配合外发光柔化生硬直线
+  const glLen = len * 0.82;              // 高光长度
+  const gx1 = cx + cos * backLen;        // 根部起点
+  const gy1 = cy + sin * backLen;
+  const gx2 = cx + cos * (backLen + glLen); // 尖端终点
+  const gy2 = cy + sin * (backLen + glLen);
+  const gloss = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
+  gloss.addColorStop(0, "rgba(255,255,255,0)");      // 根部淡出
+  gloss.addColorStop(0.35, "rgba(255,255,255,.85)"); // 中段最亮
+  gloss.addColorStop(0.85, "rgba(255,255,255,.65)");
+  gloss.addColorStop(1, "rgba(255,255,255,0)");      // 尖端羽化
+  ctx.save();
+  ctx.strokeStyle = gloss;
+  ctx.lineWidth = Math.max(1.2, w * 0.30);
   ctx.lineCap = "round";
+  ctx.shadowColor = "rgba(255,255,255,.6)";
+  ctx.shadowBlur = 6;                       // 柔光，去掉生硬边缘
   ctx.beginPath();
-  ctx.moveTo(tailX, tailY);
-  ctx.lineTo(cx + cos * len * 0.85, cy + sin * len * 0.85);
+  ctx.moveTo(gx1, gy1);
+  ctx.lineTo(gx2, gy2);
   ctx.stroke();
+  ctx.restore();
   ctx.restore();
 }function applyCoverStyle(mode) {
   const prev = coverStyle;
