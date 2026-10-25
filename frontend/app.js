@@ -515,7 +515,7 @@ function drawClockFace(ts) {
   const tSec = (function () { const now = new Date(); return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000; })();
   const secAng = (tSec % 60) * 6;
   const minAng = ((tSec / 60) % 60) * 6;
-  const hrAng = (((tSec / 3600) % 12) * 30) + (tSec % 3600) / 3600 * 30;
+  const hrAng = ((tSec / 3600) % 12) * 30; // tSec/3600 已含分钟小数，不可再叠加一次分针比例
   // minute ticks driven by spectrum (left 60 of lastWave; right 4 treble bars dropped)
   // idle: fixed short ticks (0.045R); playing: extend inward with v, clear amplitude
   const rTickOut = R * 0.93; // 收进，不贴边
