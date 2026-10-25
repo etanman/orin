@@ -535,7 +535,8 @@ function drawClockFace(ts) {
     const y1 = cy + Math.sin(theta) * (rTickOut - len);
     // 刻度透明度：浅色主题更实更清晰(0.95)，深色主题保留频谱跳动幅度
     const tickAlpha = light ? 0.95 + v * 0.05 : 0.55 + v * 0.4;
-    ctx.strokeStyle = "rgba(" + accent + "," + tickAlpha + ")";
+    const tickColor = light ? accent : (col2 || accent); // 深色主题用提亮封面色，与指针/光柱一致
+    ctx.strokeStyle = "rgba(" + tickColor + "," + tickAlpha + ")";
     ctx.lineWidth = major ? 4.2 : 2.6; // 大/小刻度都加粗
     ctx.lineCap = "round";
     ctx.shadowColor = "rgba(" + glow + ",.45)";
@@ -557,7 +558,7 @@ function drawClockFace(ts) {
     const ny = cy + Math.sin(a) * numR;
     ctx.shadowColor = "rgba(" + glow + ",.9)";
     ctx.shadowBlur = 10;
-    ctx.fillStyle = "rgba(" + accent + ",.96)";
+    ctx.fillStyle = "rgba(" + (light ? accent : (col2 || accent)) + ",.96)";
     ctx.fillText(String(n), nx, ny);
     ctx.shadowBlur = 0;
   }
