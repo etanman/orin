@@ -512,7 +512,7 @@ function drawClockFace(ts) {
   const N = 60;
   const playing = document.body.classList.contains("playing");
   const hasWave = Array.isArray(lastWave) && lastWave.length >= 64;
-  const tSec = (new Date(Date.now())).getHours() * 3600 + (new Date(Date.now())).getMinutes() * 60 + (new Date(Date.now())).getSeconds() + (new Date(Date.now())).getMilliseconds() / 1000;
+  const tSec = (function () { const now = new Date(); return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000; })();
   const secAng = (tSec % 60) * 6;
   const minAng = ((tSec / 60) % 60) * 6;
   const hrAng = (((tSec / 3600) % 12) * 30) + (tSec % 3600) / 3600 * 30;
@@ -562,7 +562,7 @@ function drawClockFace(ts) {
     ctx.shadowBlur = 0;
   }
   // 华贵典雅指针：全部取封面色，剑形流线轮廓+中央金属高光，秒针细长带尾垂圆点
-  drawHand(hrAng, R * 0.42, R * 0.052, accent, false);
+  drawHand(hrAng, R * 0.47, R * 0.052, accent, false);
   drawHand(minAng, R * 0.68, R * 0.036, accent, false);
   drawHand(secAng, R * 0.80, R * 0.016, accent, true);
   // center cap (accent gradient)
