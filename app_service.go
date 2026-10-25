@@ -85,7 +85,7 @@ func (s *AppService) Quit() {
 }
 
 func (s *AppService) GetAppVersion() string {
-	return "1.5.0"
+	return "1.5.1"
 }
 
 // SetLanguage 接收前端解析的界面语言（zh/zh-TW/en），用于动态重建系统托盘右键菜单文案。
