@@ -3194,21 +3194,14 @@ function plMoreRebuild() {
 
 // 把指定 id 的标签滚动到标签栏可视区域（用于从⋮下拉选择后定位）
 function plRevealTab(id) {
-  // 包一层 rAF：必须晚于 renderPlaylistTabs 里“恢复横向滚动位置”的 rAF 执行，
-  // 否则刚设置的新 scrollLeft 会被恢复逻辑覆盖（从⋮下拉选择被隐藏列表时定位失效）
+  // 双层 rAF：必须晚于 renderPlaylistTabs 里“恢复横向滚动位置”的那层 rAF 执行，
+  // 否则刚设置的新 scrollLeft 会被恢复逻辑覆盖（从⋮下拉选择被隐藏列表时定位失效）。
+  // 用 scrollIntoView(inline:'nearest') 由引擎计算最贴近的可视位移，比手算 scrollLeft 更可靠。
   requestAnimationFrame(() => {
-    const bar = document.getElementById("plTabs");
-    if (!bar) return;
-    const tab = bar.querySelector('.pl-tab[data-id="' + id + '"]');
-    if (!tab) return;
-    const barR = bar.getBoundingClientRect();
-    const r = tab.getBoundingClientRect();
-    const left = r.left - barR.left + bar.scrollLeft;   // 标签相对 bar 内容区左端
-    const right = r.right - barR.left + bar.scrollLeft;
-    const vL = bar.scrollLeft;
-    const vR = bar.scrollLeft + bar.clientWidth;        // 右侧按钮在容器之外，标签对齐到容器可视右缘即可
-    if (left < vL) bar.scrollLeft = Math.max(0, left - 6);                // 在左：向左滚到顶
-    else if (right > vR) bar.scrollLeft = right - bar.clientWidth + 6;    // 在右：让标签右侧贴容器右缘
+    requestAnimationFrame(() => {
+      const tab = document.querySelector('.pl-tab[data-id="' + id + '"]');
+      if (tab) tab.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    });
   });
 }
 
@@ -3237,10 +3230,19 @@ function plMoreShow() {
   m.style.visibility = "hidden";
   const mw = m.offsetWidth, mh = m.offsetHeight;
   const r = plMoreBtn.getBoundingClientRect();
-  let x = r.right - mw; if (x < 8) x = 8;
-  if (x + mw > window.innerWidth - 8) x = window.innerWidth - mw - 8; // 防右越界
-  let y = r.bottom + 4;
-  if (y + mh > window.innerHeight - 8) y = r.top - mh - 4;
+  const gap = 6;
+  let x, y = r.bottom + 4;
+  // 紧贴按钮定位：左侧能放下则右对齐按钮右缘向左展开；否则左对齐按钮左缘向右展开；
+  // 都放不下才贴屏幕边缘。避免空间不足时整段跳到最左(X=gap)远离按钮。
+  if (r.left - gap >= mw) {
+    x = r.right - mw;
+  } else if (window.innerWidth - r.right - gap >= mw) {
+    x = r.left;
+  } else {
+    x = Math.max(gap, window.innerWidth - mw - gap);
+  }
+  x = Math.max(gap, Math.min(x, window.innerWidth - mw - gap)); // 防左右越界
+  if (y + mh > window.innerHeight - gap) y = Math.max(gap, r.top - mh - 4);
   m.style.left = x + "px";
   m.style.top = y + "px";
   m.style.visibility = "";

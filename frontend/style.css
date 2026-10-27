@@ -778,6 +778,8 @@ body.light .pl-more { background: transparent; }
 body.light .pl-more:hover { background: var(--panel2); }
 body.light .pl-more-menu { background: rgba(255, 255, 255, .97); border-color: rgba(0, 0, 0, .18); }
 body.light .pl-more-item:hover { background: rgba(0, 0, 0, .08); }
+/* 浅色主题：激活项 --accent2 默认白色，白底菜单上会白字隐形，改用深色强调 */
+body.light .pl-more-item.active, body.light .pl-more-item.active .m-dot { color: #2b2b33; }
 .pl-rename-input {
   padding: 3px 6px; border-radius: 6px; border: 1px solid var(--accent);
   background: var(--panel2); color: var(--text); font-size: 12px; outline: none; width: 100px;
