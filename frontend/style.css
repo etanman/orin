@@ -693,6 +693,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
    外层 pl-bar 为普通 flex 行：左侧 pl-tabs 是可滚动的标签容器（宽度受 flex 约束，
    由窗口边界限制），右侧 pl-right（⋮/+) 作为独立兄弟列，不遮挡标签，天然不会盖住任何内容。 */
 .pl-bar {
+  position: relative; /* 溢出的 ⋮ 下拉菜单以本栏为定位上下文（避免 body zoom 缩放下 fixed 坐标错位） */
   display: flex; align-items: flex-end; gap: 0;
   margin: 0 -2px 8px; min-height: 30px;
 }
@@ -753,9 +754,10 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 }
 .pl-tabs.pl-tabs-overflow .pl-more { display: inline-flex; }
 .pl-more:hover { color: var(--text); background: var(--panel2); }
-/* 溢出下拉菜单：列出全部播放列表，点击切换 */
+/* 溢出下拉菜单：列出全部播放列表，点击切换。以 .pl-bar 为定位上下文(absolute)，
+   JS 用与 zoom 一致的 CSS 像素设置 right/top，避免 body zoom 缩放下 fixed 坐标错位 */
 .pl-more-menu {
-  position: fixed; z-index: 1100; min-width: 190px; max-width: 300px; max-height: 60vh;
+  position: absolute; z-index: 1100; min-width: 190px; max-width: 300px; max-height: 60vh;
   overflow-y: auto; padding: 5px;
   background: rgba(28, 28, 36, .97); border: 1px solid var(--border);
   border-radius: 10px; box-shadow: 0 10px 34px rgba(0, 0, 0, .5);
