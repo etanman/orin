@@ -1696,7 +1696,6 @@ document.querySelectorAll(".knob").forEach((knob) => {
       v = Math.round(v * 20) / 20; // 0.05 步进
       v = Math.max(r[0], Math.min(r[1], v));
       TONE.speed = v;
-      presetSel.value = "0";
       applySpeed();
       saveFX();
     } else if (band === "pitch") {
