@@ -3228,18 +3228,20 @@ function plMoreShow() {
   // 先显示（但不可见）以取得真实宽高，避免 display:none 时 offsetWidth=0 导致定位靠右越界
   m.classList.remove("hidden");
   m.style.visibility = "hidden";
-  // 菜单以 .pl-bar 为定位上下文(absolute)，用 offset 计算 CSS 像素坐标，
-  // 与 body zoom 缩放一致——避免 fixed+viewport 坐标在界面缩放时错位(菜单偏去左侧)。
-  const bar = m.offsetParent;              // .pl-bar (position:relative)
-  const mw = m.offsetWidth;
+  const mw = m.offsetWidth, mh = m.offsetHeight;
+  const r = plMoreBtn.getBoundingClientRect();
+  // body 用 zoom 实现界面缩放档位：getBoundingClientRect 返回的是未随 zoom 缩放的
+  // 布局像素，而 position:fixed 的 left/top 会被 body zoom 再次缩放，因此把目标
+  // 视口坐标除以当前缩放比例，菜单才能精确落在按钮旁边（否则缩放下偏去左侧）。
+  const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
   const gap = 6;
-  const btnRight = plMoreBtn.offsetLeft + plMoreBtn.offsetWidth; // 按钮右缘相对 bar
-  // 右对齐按钮右缘：菜单自 bar 右缘向左 mw 宽；clamp 保证不越界、且贴近按钮而非跳去最左
-  let right = bar.clientWidth - btnRight;
-  right = Math.max(gap, Math.min(right, bar.clientWidth - mw - gap));
-  let top = plMoreBtn.offsetTop + plMoreBtn.offsetHeight + 4;
-  m.style.right = right + "px";
-  m.style.top = top + "px";
+  let x = r.right - mw; if (x < gap) x = gap;
+  if (x + mw > window.innerWidth - gap) x = window.innerWidth - mw - gap; // 防右越界
+  let y = r.bottom + 4;
+  if (y + mh > window.innerHeight - gap) y = Math.max(gap, r.top - mh - 4);
+  // 四舍五入消除缩放换算产生的亚像素残留，使菜单位置更稳定固定
+  m.style.left = Math.round(x / z) + "px";
+  m.style.top = Math.round(y / z) + "px";
   m.style.visibility = "";
   plMoreOpen = true;
 }
