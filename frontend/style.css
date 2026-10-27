@@ -956,10 +956,16 @@ body.dragging .drop-hint { display: flex; }
   position: fixed; inset: 0; z-index: 200;
   display: none; align-items: center; justify-content: center;
   background: rgba(8,8,12,.6); backdrop-filter: blur(6px);
+  /* 极端情况下（窗口极小或内容超高）允许整个遮罩滚动兜底，避免弹窗内部出现滚动条 */
+  overflow-y: auto;
 }
 .modal-mask.open { display: flex; }
 .modal {
-  width: min(520px, 92vw); max-height: 86vh;
+  /* 弹窗尺寸随窗口与界面缩放档位自然适配：宽度跟随窗口(92vw)，高度完全随内容。
+     不使用固定 max-height，因此内容多时弹窗自适应增高，而非在缩小档位下被 86vh
+     截断而出现内部滚动条；内容超高时由 modal-mask 滚动兜底。 */
+  width: min(520px, 92vw);
+  max-height: none;
   background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
   box-shadow: 0 30px 80px rgba(0,0,0,.7), 0 0 60px var(--glow);
   display: flex; flex-direction: column; overflow: hidden;
