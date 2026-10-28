@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Orin player — Linux 自包含 deb 打包脚本
+# -----------------------------------------------------------------------------
+# 前提：已在 Linux/WSL 环境跑过：
+#   bash scripts/build-ffmpeg.sh   （生成 scripts/lib/libavcodec.so.63 等）
+#   bash scripts/build-lame.sh     （生成 scripts/lib/libmp3lame.so.0）
+#   go build -o orin （或用 build.sh）
+#
+# 本脚本把：Linux 二进制 orin + plugins/*.so 一起打进 deb，安装后程序从
+# 自身 plugins/ 目录 dlopen，用户无需安装任何 FFmpeg/LAME 依赖。
+#
+# WebKitGTK 依赖：wails v3 默认走 GTK4/webkitgtk-6.0 分支；若要用 GTK3
+# （webkit2gtk-4.1，覆盖 Ubuntu 20.04~24.04 更广）请在 go build 时加
+# `-tags gtk3` 之类 tag（以 wails beta.27 源码 webkit_linux_gtk3.go 的
+# build 约束为准）。本脚本的 Depends 按 4.1/GTK3 运行时库声明。
+#
+# 用法：bash scripts/build-deb.sh [架构]
+#   ARCH 默认 amd64；版本默认 1.5.3，可 VERSION= 覆盖。
+# =============================================================================
+set -euo pipefail
+
+APP_NAME="orin"
+APP_DISP="Orin Player"
+ARCH="${1:-amd64}"
+VERSION="${VERSION:-1.5.3}"
+INSTALL_DIR="/opt/orin"     # 二进制 + plugins 都装这里
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LIB_DIR="$ROOT/scripts/lib"
+PKG_ROOT="$ROOT/scripts/.deb/$APP_NAME-$VERSION-$ARCH"
+
+# ---------- 前置产物检查 -----------------------------------------------------
+[ -f "$ROOT/orin" ] || { echo "未找到 $ROOT/orin 二进制，先跑 go build（或 build.sh）"; exit 1; }
+[ -d "$LIB_DIR" ] && [ "$(ls -A "$LIB_DIR" | grep -c '\.so')" -gt 0 ] || {
+  echo "scripts/lib/ 下没有 .so，先跑 build-ffmpeg.sh / build-lame.sh"; exit 1;
+}
+
+# ---------- 组装 deb 目录结构 ------------------------------------------------
+rm -rf "$PKG_ROOT"
+mkdir -p "$PKG_ROOT/DEBIAN" \
+         "$PKG_ROOT/usr/share/applications" \
+         "$PKG_ROOT/usr/share/icons/hicolor/512x512/apps" \
+         "$PKG_ROOT$INSTALL_DIR/plugins"
+
+# 1) 二进制 + 插件
+install -Dm755 "$ROOT/orin" "$PKG_ROOT$INSTALL_DIR/$APP_NAME"
+cp -a "$LIB_DIR"/libav*.so.* "$PKG_ROOT$INSTALL_DIR/plugins/" 2>/dev/null || true
+cp -a "$LIB_DIR"/libswresample.so.* "$PKG_ROOT$INSTALL_DIR/plugins/" 2>/dev/null || true
+cp -a "$LIB_DIR"/libmp3lame.so.*  "$PKG_ROOT$INSTALL_DIR/plugins/" 2>/dev/null || true
+
+# 2) Desktop 入口
+cat > "$PKG_ROOT/usr/share/applications/$APP_NAME.desktop" <<EOF
+[Desktop Entry]
+Name=$APP_DISP
+Comment=Orin music player
+Exec=$INSTALL_DIR/$APP_NAME
+Icon=$APP_NAME
+Terminal=false
+Type=Application
+Categories=Audio;AudioVideo;Player;
+EOF
+
+# 3) 图标（用项目里的 orin-mini.png 作为应用图标）
+[ -f "$ROOT/orin-mini.png" ] && \
+  install -Dm644 "$ROOT/orin-mini.png" \
+    "$PKG_ROOT/usr/share/icons/hicolor/512x512/apps/$APP_NAME.png"
+
+# 4) control
+installed_size=$(du -sk "$PKG_ROOT" | cut -f1)
+cat > "$PKG_ROOT/DEBIAN/control" <<EOF
+Package: $APP_NAME
+Version: $VERSION
+Section: sound
+Priority: optional
+Architecture: $ARCH
+Installed-Size: $installed_size
+Depends: libc6, libgtk-3-0, libwebkit2gtk-4.1-0, libasound2
+Maintainer: Orin
+Description: Orin music player
+ A lightweight music player with FFmpeg/LAME bundled (self-contained).
+EOF
+
+# 5) postinst：设置 plugins 共享库 rpath/路径提示（可选，无需额外步骤）
+cat > "$PKG_ROOT/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+# 程序通过 dlopen 从 $INSTALL_DIR/plugins 加载 .so，无需 ldconfig。
+exit 0
+EOF
+chmod 0755 "$PKG_ROOT/DEBIAN/postinst"
+
+# ---------- 打包 -------------------------------------------------------------
+cd "$(dirname "$PKG_ROOT")"
+echo ">> 打包 deb ..."
+dpkg-deb --build --root-owner-group "$(basename "$PKG_ROOT")" \
+  "$ROOT/${APP_NAME}_${VERSION}_${ARCH}.deb"
+
+echo "完成：$ROOT/${APP_NAME}_${VERSION}_${ARCH}.deb"
+echo "安装测试：sudo dpkg -i $ROOT/${APP_NAME}_${VERSION}_${ARCH}.deb"

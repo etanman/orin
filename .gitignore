@@ -1,6 +1,10 @@
 # 编译产物
 orin.exe
 validate.exe
+orin            # Linux 二进制
+*.deb           # Linux 打包产物
+scripts/.ffbuild/
+scripts/lib/    # 编译出的 .so（按需手动分发）
 
 # FFmpeg 命令行工具（播放改用 DLL 解码，不再依赖它们）
 ffmpeg.exe

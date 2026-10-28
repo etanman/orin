@@ -1,153 +1,103 @@
 package libav
 
 import (
+	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
-	"syscall"
-	"unsafe"
 )
 
-// lib holds lazily-resolved functions from the bundled FFmpeg shared libraries
-// loaded with pure Go syscall — no cgo involved. The DLLs sit next to the
-// executable and are loaded by their ABI-versioned names (e.g. avcodec-63.dll
-// for FFmpeg 9.0). A set of candidate suffixes is tried so the build keeps
-// working across FFmpeg ABI bumps.
-type lib struct {
-	avcodec    *syscall.DLL
-	avformat   *syscall.DLL
-	avutil     *syscall.DLL
-	swresample *syscall.DLL
+// libav 持有 libav 各共享库（FFmpeg）懒解析的函数指针（纯 Go 动态加载，无 cgo）。
+// 库加载/符号解析由 dl_windows.go / dl_linux.go 提供（Handle/Fn 抽象），
+// 本文件与 decoder.go / fxgraph.go 为跨平台共享逻辑。
+//
+// 加载时机（重要）：不能放在本包 init()——package main 的 main() 里
+// setupPluginDir() 会设置 PluginDir（Linux 下 exe 同目录 plugins），而 init()
+// 早于 main() 执行，那时 PluginDir 为空，裸名 dlopen 在系统路径找不到库，
+// 导致离线插件目录失效。因此改为首次实际使用前懒加载（EnsureLoaded），
+// 确保 PluginDir 已被设置后再解析符号。
 
-	avformatOpenInput      *syscall.Proc
-	avformatFindStreamInfo *syscall.Proc
-	avformatCloseInput     *syscall.Proc
-	avformatFreeContext    *syscall.Proc
-	avReadFrame            *syscall.Proc
-	avSeekFrame            *syscall.Proc
-	avFindBestStream       *syscall.Proc
+// apiT 持有 FFmpeg 四个库的句柄及全部解码/重采样函数。
+// 类型命名为 apiT 以避免与包级变量 api 同名（Go 禁止同一块内类型与变量重名）。
+type apiT struct {
+	avcodec    *Handle
+	avformat   *Handle
+	avutil     *Handle
+	swresample *Handle
 
-	avcodecAllocContext3       *syscall.Proc
-	avcodecParametersToContext *syscall.Proc
-	avcodecOpen2               *syscall.Proc
-	avcodecFreeContext         *syscall.Proc
-	avcodecSendPacket          *syscall.Proc
-	avcodecReceiveFrame        *syscall.Proc
-	avcodecFindDecoder         *syscall.Proc
-	avcodecParametersAlloc     *syscall.Proc
-	avcodecFlushBuffers        *syscall.Proc
+	avformatOpenInput      *Fn
+	avformatFindStreamInfo *Fn
+	avformatCloseInput     *Fn
+	avformatFreeContext    *Fn
+	avReadFrame            *Fn
+	avSeekFrame            *Fn
+	avFindBestStream       *Fn
 
-	avFrameAlloc   *syscall.Proc
-	avFrameFree    *syscall.Proc
-	avPacketAlloc  *syscall.Proc
-	avPacketFree   *syscall.Proc
-	avPacketUnref  *syscall.Proc
+	avcodecAllocContext3       *Fn
+	avcodecParametersToContext *Fn
+	avcodecOpen2               *Fn
+	avcodecFreeContext         *Fn
+	avcodecSendPacket          *Fn
+	avcodecReceiveFrame        *Fn
+	avcodecFindDecoder         *Fn
+	avcodecParametersAlloc     *Fn
+	avcodecFlushBuffers        *Fn
 
-	swrAllocSetOpts *syscall.Proc
-	swrInit         *syscall.Proc
-	swrConvert      *syscall.Proc
-	swrFree         *syscall.Proc
+	avFrameAlloc  *Fn
+	avFrameFree   *Fn
+	avPacketAlloc *Fn
+	avPacketFree  *Fn
+	avPacketUnref *Fn
+
+	swrAllocSetOpts *Fn
+	swrInit         *Fn
+	swrConvert      *Fn
+	swrFree         *Fn
 }
 
-var api lib
+var api apiT
 
-// Enabled reports whether the libav DLLs loaded successfully.
+// Enabled 报告 FFmpeg 四个库是否成功加载。
+// 首次调用会触发懒加载（见 EnsureLoaded）。
 func Enabled() bool {
+	EnsureLoaded()
 	return api.avcodec != nil && api.avformat != nil && api.avutil != nil && api.swresample != nil
 }
 
-// loadLibraryExW calls the classic LoadLibraryExW with flags=0, so the standard
-// DLL search order applies. The bundled DLLs live in a plugins\ folder next to
-// the executable which we register via AddDllDirectory (see ensurePluginDir)
-// before loading; loading by plain name then resolves both this DLL and its
-// cross-library dependencies (api-ms-win-crt-*.dll, libwinpthread-1.dll).
-var (
-	kernel32DLL           = syscall.NewLazyDLL("kernel32.dll")
-	loadLibraryExW        = kernel32DLL.NewProc("LoadLibraryExW")
-	procSetDefaultDllDirs = kernel32DLL.NewProc("SetDefaultDllDirectories")
-	procAddDllDirectory   = kernel32DLL.NewProc("AddDllDirectory")
-	pluginDirOnce         sync.Once
-)
-
-// ensurePluginDir 把 exe 同目录的 plugins\ 加入全局 DLL 搜索路径（只执行一次）。
-// 必须在本包 init() 真正加载 DLL 前调用，否则纯文件名找不到 FFmpeg 动态库。
-func ensurePluginDir() {
-	pluginDirOnce.Do(func() {
-		exe, err := os.Executable()
-		if err != nil {
-			return
-		}
-		dir := filepath.Join(filepath.Dir(exe), "plugins")
-		// flags=0 的 LoadLibraryEx 会沿用标准顺序，其中已包含通过
-		// SetDefaultDllDirectories(DEFAULT_DIRS|USER_DIRS)+AddDllDirectory
-		// 注册的 user 搜索目录。
-		procSetDefaultDllDirs.Call(0x1000|0x400)
-		pu, _ := syscall.UTF16PtrFromString(dir)
-		procAddDllDirectory.Call(uintptr(unsafe.Pointer(pu)))
-	})
-}
-
-func loadLibrary(name string) (*syscall.DLL, error) {
-	p, _ := syscall.UTF16PtrFromString(name)
-	h, _, e := loadLibraryExW.Call(uintptr(unsafe.Pointer(p)), 0, 0)
-	if h == 0 {
-		return nil, e
-	}
-	return &syscall.DLL{Name: name, Handle: syscall.Handle(h)}, nil
-}
-
-// loadDLL loads the first available DLL from a list of candidate names using
-// the standard search path (which includes the plugins\ folder registered at
-// startup and the system directories for the UCRT runtime).
-func loadDLL(names ...string) (*syscall.DLL, error) {
-	ensurePluginDir()
-	var lastErr error
-	for _, n := range names {
-		if d, err := loadLibrary(n); err == nil {
-			return d, nil
-		} else {
-			lastErr = err
-		}
-	}
-	return nil, lastErr
-}
-
-// proc resolves a function from a DLL, returning nil if unavailable.
-func proc(d *syscall.DLL, name string) *syscall.Proc {
-	if d == nil {
+// proc 从句柄解析一个函数，返回 nil 表示不可用。
+func proc(h *Handle, name string) *Fn {
+	if h == nil {
 		return nil
 	}
-	p, err := d.FindProc(name)
-	if err != nil {
-		return nil
-	}
-	return p
+	return h.Sym(name)
 }
 
-// init loads all four libav DLLs and resolves every function we need.
-func init() {
-	// FFmpeg 9.0 names first; fall back to older ABI suffixes.
-	codecNames := []string{"avcodec-63.dll", "libavcodec-63.dll", "libavcodec-61.dll", "avcodec.dll"}
-	formatNames := []string{"avformat-63.dll", "libavformat-63.dll", "libavformat-61.dll", "avformat.dll"}
-	utilNames := []string{"avutil-61.dll", "libavutil-61.dll", "libavutil-59.dll", "avutil.dll"}
-	resampleNames := []string{"swresample-7.dll", "libswresample-7.dll", "libswresample-5.dll", "swresample.dll"}
-
-	utilDll, errU := loadDLL(utilNames...)
+// loadLibs 加载四个核心库并解析全部解码/重采样函数。任一库缺失即整体失败。
+func loadLibs() bool {
+	// 兜底：若启动代码尚未设置 PluginDir（懒加载可能早于 setupPluginDir 触发），
+	// 这里直接用 os.Executable() 计算 exe 同目录的 plugins，避免依赖调用时序。
+	resolvePluginDir()
+	fmt.Fprintf(os.Stderr, "[libav] PluginDir=%q\n", PluginDir)
+	utilDll, errU := LoadLibs(utilNames()...)
 	if errU != nil {
-		return
+		fmt.Fprintf(os.Stderr, "[libav] load avutil FAILED: %v\n", errU)
+		return false
 	}
-	codecDll, errC := loadDLL(codecNames...)
+	codecDll, errC := LoadLibs(codecNames()...)
 	if errC != nil {
-		return
+		fmt.Fprintf(os.Stderr, "[libav] load avcodec FAILED: %v\n", errC)
+		return false
 	}
-	formatDll, errF := loadDLL(formatNames...)
+	formatDll, errF := LoadLibs(formatNames()...)
 	if errF != nil {
-		return
+		fmt.Fprintf(os.Stderr, "[libav] load avformat FAILED: %v\n", errF)
+		return false
 	}
-	resampleDll, errR := loadDLL(resampleNames...)
+	resampleDll, errR := LoadLibs(resampleNames()...)
 	if errR != nil {
-		return
+		fmt.Fprintf(os.Stderr, "[libav] load swresample FAILED: %v\n", errR)
+		return false
 	}
+	fmt.Fprintf(os.Stderr, "[libav] all 4 core libs loaded OK\n")
 
 	api.avutil = utilDll
 	api.avcodec = codecDll
@@ -174,7 +124,7 @@ func init() {
 
 	api.avFrameAlloc = proc(utilDll, "av_frame_alloc")
 	api.avFrameFree = proc(utilDll, "av_frame_free")
-	// AVPacket lives in libavcodec since FFmpeg 5.x.
+	// AVPacket 自 FFmpeg 5.x 起位于 libavcodec。
 	api.avPacketAlloc = proc(codecDll, "av_packet_alloc")
 	api.avPacketFree = proc(codecDll, "av_packet_free")
 	api.avPacketUnref = proc(codecDll, "av_packet_unref")
@@ -186,7 +136,24 @@ func init() {
 	api.swrInit = proc(resampleDll, "swr_init")
 	api.swrConvert = proc(resampleDll, "swr_convert")
 	api.swrFree = proc(resampleDll, "swr_free")
-
-	// 可选：avfilter FX 链路（变速/变调），DLL 缺失时静默跳过（回退 Go 实现）
-	loadFX()
+	return true
 }
+
+// loadOnce 保证 FFmpeg 库与 FX 链路只尝试加载一次（线程安全、幂等）。
+var loadOnce sync.Once
+
+// EnsureLoaded 确保 FFmpeg 库已加载。必须在首次解码/探测之前、且
+// setupPluginDir()（package main 的 main() 中）设置 PluginDir 之后调用，
+// 以保证 Linux 下能按绝对路径 dlopen 到 exe 同目录 plugins/ 的 .so。
+func EnsureLoaded() {
+	loadOnce.Do(func() {
+		if loadLibs() {
+			loadFX()
+		}
+	})
+}
+
+// init 不再自动加载——由 EnsureLoaded 在首次实际使用前懒加载。
+// 原因：init() 早于 main() 的 setupPluginDir() 执行，此时 PluginDir 为空，
+// 裸名 dlopen 在系统路径找不到库，会导致离线 plugins 目录失效。
+func init() {}

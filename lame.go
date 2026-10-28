@@ -1,7 +1,7 @@
 package main
 
-// lame_enc.dll (libmp3lame 3.100) 的纯 syscall 封装：与 libav 解码链路同构，
-// LoadLibrary + GetProcAddress 直接调用 C 函数，零外部进程、零临时文件。
+// lame_enc.dll (libmp3lame 3.100) 的纯动态库封装：与 libav 解码链路同构，
+// 通过 libav 包的跨平台 Handle/Fn 抽象直接调用 C 函数，零外部进程、零临时文件。
 // 编码输出 44.1kHz / 16bit / 立体声 MP3，输入与 libav.Decoder 输出的
 // s16 交错立体声 PCM 完全匹配，无需再重采样。
 
@@ -9,44 +9,45 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"syscall"
+	"unicode/utf16"
 	"unsafe"
+
+	"orin-player/libav"
 )
 
 var (
 	lameOnce sync.Once
-	lameDLL  *syscall.DLL
 	lameErr  error
 
 	// 基础生命周期
-	pLameInit            *syscall.Proc
-	pLameInitParams      *syscall.Proc
-	pLameClose           *syscall.Proc
+	pLameInit            *libav.Fn
+	pLameInitParams      *libav.Fn
+	pLameClose           *libav.Fn
 	// 参数设置
-	pLameSetInSampleRate  *syscall.Proc
-	pLameSetOutSampleRate *syscall.Proc
-	pLameSetNumChannels   *syscall.Proc
-	pLameSetMode          *syscall.Proc
-	pLameSetVBR           *syscall.Proc
-	pLameSetVBRQuality    *syscall.Proc
-	pLameSetBRate         *syscall.Proc
-	pLameSetQuality       *syscall.Proc
+	pLameSetInSampleRate  *libav.Fn
+	pLameSetOutSampleRate *libav.Fn
+	pLameSetNumChannels   *libav.Fn
+	pLameSetMode          *libav.Fn
+	pLameSetVBR           *libav.Fn
+	pLameSetVBRQuality    *libav.Fn
+	pLameSetBRate         *libav.Fn
+	pLameSetQuality       *libav.Fn
 	// 编码
-	pLameEncodeBufferInterleaved *syscall.Proc
-	pLameEncodeFlush             *syscall.Proc
-	pLameGetLametagFrame         *syscall.Proc
-	pLameGetFramesize            *syscall.Proc
+	pLameEncodeBufferInterleaved *libav.Fn
+	pLameEncodeFlush             *libav.Fn
+	pLameGetLametagFrame         *libav.Fn
+	pLameGetFramesize            *libav.Fn
 	// ID3v2 标签（编码时自动写入文件头）
-	pID3TagInit      *syscall.Proc
-	pID3TagV2Only    *syscall.Proc
-	pID3TagSetTitle  *syscall.Proc
-	pID3TagSetArtist *syscall.Proc
-	pID3TagSetAlbum  *syscall.Proc
-	pID3TagSetYear   *syscall.Proc
-	pID3TagSetTrack  *syscall.Proc
-	pID3TagSetGenre  *syscall.Proc
-	pID3TagSetArt    *syscall.Proc
-	pID3TagSetFieldUTF16 *syscall.Proc
+	pID3TagInit      *libav.Fn
+	pID3TagV2Only    *libav.Fn
+	pID3TagSetTitle  *libav.Fn
+	pID3TagSetArtist *libav.Fn
+	pID3TagSetAlbum  *libav.Fn
+	pID3TagSetYear   *libav.Fn
+	pID3TagSetTrack  *libav.Fn
+	pID3TagSetGenre  *libav.Fn
+	pID3TagSetArt    *libav.Fn
+	pID3TagSetFieldUTF16 *libav.Fn
 )
 
 const (
@@ -55,19 +56,19 @@ const (
 	lameStereo = 1 // MPEG_mode 枚举：0=stereo 1=joint_stereo ...（0 为真立体声）
 )
 
-// lameAvailable 惰性加载 lame_enc.dll，仅第一次调用真正执行加载。
+// lameAvailable 惰性加载 LAME 动态库，仅第一次调用真正执行加载。
 func lameAvailable() bool {
 	lameOnce.Do(func() {
-		// plugins 目录已由启动时的 setupPluginDir() 加入搜索路径，纯文件名即可命中
-		dll, err := loadComponentDLL("lame_enc.dll")
+		// 各平台候选名由 libav 提供，Windows 是 lame_enc.dll，Linux 是 libmp3lame.so
+		dll, err := libav.LoadLibs(libav.LameNames()...)
 		if err != nil {
-			lameErr = fmt.Errorf("lame_enc.dll not found: %w", err)
+			lameErr = fmt.Errorf("LAME dynamic library not found: %w", err)
 			return
 		}
-		find := func(name string) *syscall.Proc {
-			p, err := dll.FindProc(name)
-			if err != nil {
-				lameErr = fmt.Errorf("lame proc %s: %w", name, err)
+		find := func(name string) *libav.Fn {
+			p := dll.Sym(name)
+			if p == nil {
+				lameErr = fmt.Errorf("lame proc %s not found", name)
 			}
 			return p
 		}
@@ -87,7 +88,7 @@ func lameAvailable() bool {
 		pLameGetLametagFrame = find("lame_get_lametag_frame")
 		pLameGetFramesize = find("lame_get_framesize")
 		// 标签函数为可选增强：缺失时仅不写入标签，不影响编码主体
-		opt := func(name string) *syscall.Proc { p, _ := dll.FindProc(name); return p }
+		opt := func(name string) *libav.Fn { return dll.Sym(name) }
 		pID3TagInit = opt("id3tag_init")
 		pID3TagV2Only = opt("id3tag_v2_only")
 		pID3TagSetTitle = opt("id3tag_set_title")
@@ -98,11 +99,6 @@ func lameAvailable() bool {
 		pID3TagSetGenre = opt("id3tag_set_genre")
 		pID3TagSetArt = opt("id3tag_set_albumart")
 		pID3TagSetFieldUTF16 = opt("id3tag_set_fieldvalue_utf16")
-		if lameErr == nil {
-			lameDLL = dll
-		} else {
-			dll.Release()
-		}
 	})
 	return lameErr == nil
 }
@@ -143,10 +139,8 @@ func applyTags(gfp uintptr, t *LameTags) {
 		if pID3TagSetFieldUTF16 == nil || val == "" {
 			return
 		}
-		u, err := syscall.UTF16FromString(frame + " " + val)
-		if err != nil || len(u) == 0 {
-			return
-		}
+		u := utf16.Encode([]rune(frame + " " + val))
+		u = append(u, 0) // UTF-16 以 0 结尾
 		pID3TagSetFieldUTF16.Call(gfp, uintptr(unsafe.Pointer(&u[0])))
 	}
 	setUTF16("TIT2", t.Title)  // 标题
@@ -177,7 +171,7 @@ func NewLameEncoder(bitrate int, tags *LameTags) (*LameEncoder, error) {
 		return nil, errors.New("lame_init failed")
 	}
 
-	set := func(p *syscall.Proc, v int) {
+	set := func(p *libav.Fn, v int) {
 		p.Call(gfp, uintptr(int32(v)))
 	}
 	set(pLameSetInSampleRate, 44100)

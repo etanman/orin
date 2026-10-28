@@ -21,30 +21,32 @@ import (
 
 // avfilter 相关函数指针（可选加载）
 var fxAPI struct {
-	dll *syscall.DLL
+	dll *Handle
 
-	graphAlloc         *syscall.Proc
-	graphFree          *syscall.Proc
-	graphCreateFilter  *syscall.Proc
-	graphParsePtr      *syscall.Proc
-	graphConfig        *syscall.Proc
-	getByName          *syscall.Proc
-	inoutAlloc         *syscall.Proc
-	inoutFree          *syscall.Proc
-	buffersrcAddFrame  *syscall.Proc
-	buffersinkGetFrame *syscall.Proc
+	graphAlloc         *Fn
+	graphFree          *Fn
+	graphCreateFilter  *Fn
+	graphParsePtr      *Fn
+	graphConfig        *Fn
+	getByName          *Fn
+	inoutAlloc         *Fn
+	inoutFree          *Fn
+	buffersrcAddFrame  *Fn
+	buffersinkGetFrame *Fn
 
-	avStrdup         *syscall.Proc // avutil
-	avFrameGetBuffer *syscall.Proc // avutil
-	avFrameUnref     *syscall.Proc // avutil
+	avStrdup         *Fn // avutil
+	avFrameGetBuffer *Fn // avutil
+	avFrameUnref     *Fn // avutil
 }
 
-// loadFX 在 libav init() 末尾调用；avfilter 不存在时全部保持 nil（静默跳过）。
+// loadFX 在首次 EnsureLoaded 时调用；avfilter 不存在时全部保持 nil（静默跳过）。
 func loadFX() {
-	d, err := loadDLL("avfilter-12.dll", "libavfilter-12.dll", "avfilter-11.dll", "avfilter-10.dll", "avfilter-9.dll", "avfilter.dll")
+	d, err := LoadLibs(filterNames()...)
 	if err != nil {
+		fmt.Printf("[libav] load avfilter FAILED: %v\n", err)
 		return
 	}
+	fmt.Printf("[libav] avfilter loaded OK\n")
 	fxAPI.dll = d
 	fxAPI.graphAlloc = proc(d, "avfilter_graph_alloc")
 	fxAPI.graphFree = proc(d, "avfilter_graph_free")
@@ -489,4 +491,7 @@ func NewFX() *FX {
 var fxOnce = sync.OnceValue(func() bool { return NewFX() != nil })
 
 // FXUsable 报告 avfilter FX 经自检后是否真正可用（进程内只测一次）。
-func FXUsable() bool { return fxOnce() }
+func FXUsable() bool {
+	EnsureLoaded() // 确保 avfilter 已被 loadFX 尝试加载
+	return fxOnce()
+}
