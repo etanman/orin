@@ -8,8 +8,6 @@ package libav
 
 import (
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/ebitengine/purego"
@@ -35,18 +33,15 @@ func tryOpen(name string) (uintptr, error) {
 		if err == nil {
 			return h, nil
 		}
-		// 记录绝对路径失败原因，便于诊断（尤其缺依赖库或文件缺失时）
-		eh, e := purego.Dlopen(name, purego.RTLD_NOW|purego.RTLD_GLOBAL)
-		if e == nil {
-			fmt.Fprintf(os.Stderr, "[libav] %q (abs) failed: %v; fell back to bare %q\n", abs, err, name)
+		// 绝对路径失败则回退到裸名（依赖 LD_LIBRARY_PATH / 系统库搜索路径）
+		if eh, e := purego.Dlopen(name, purego.RTLD_NOW|purego.RTLD_GLOBAL); e == nil {
 			return eh, nil
+		} else {
+			return 0, e
 		}
-		fmt.Fprintf(os.Stderr, "[libav] %q failed: %v; bare %q failed: %v\n", abs, err, name, e)
-		return 0, e
 	}
 	h, err := purego.Dlopen(name, purego.RTLD_NOW|purego.RTLD_GLOBAL)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "[libav] bare %q failed: %v\n", name, err)
 		return 0, err
 	}
 	return h, nil

@@ -43,10 +43,8 @@ var fxAPI struct {
 func loadFX() {
 	d, err := LoadLibs(filterNames()...)
 	if err != nil {
-		fmt.Printf("[libav] load avfilter FAILED: %v\n", err)
 		return
 	}
-	fmt.Printf("[libav] avfilter loaded OK\n")
 	fxAPI.dll = d
 	fxAPI.graphAlloc = proc(d, "avfilter_graph_alloc")
 	fxAPI.graphFree = proc(d, "avfilter_graph_free")

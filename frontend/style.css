@@ -66,7 +66,10 @@ body.ui-scaling { opacity: 0; }
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
-  app-region: drag; /* WebView2 原生非客户区拖拽（配合 NonClientRegionSupport） */
+  /* Windows(WebView2) 走 app-region 原生非客户区；Linux(WebKitGTK) 由 wails
+     运行时检测 --wails-draggable 并发送 wails:drag。两套都保留以兼容两平台 */
+  app-region: drag;
+  --wails-draggable: drag;
 }
 .tb-brand { display: flex; align-items: center; gap: 8px; }
 .tb-logo {
@@ -78,7 +81,7 @@ body.ui-scaling { opacity: 0; }
 .tb-tag { font-size: 11px; color: var(--muted); margin-left: 4px; }
 .tb-track { flex: 1; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--muted); }
 .tb-track #tbTitle { color: var(--text); }
-.tb-menu { position: relative; display: flex; align-items: center; margin-right: 8px; -webkit-app-region: no-drag; app-region: no-drag; }
+.tb-menu { position: relative; display: flex; align-items: center; margin-right: 8px; -webkit-app-region: no-drag; app-region: no-drag; --wails-draggable: no-drag; }
 /* 三条横线菜单按钮 */
 .tb-hamburger { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 40px; height: 32px; }
 .tb-hamburger .hb-ic { width: 18px; height: 18px; }
@@ -103,7 +106,7 @@ body.ui-scaling { opacity: 0; }
 .menu-item .mi-svg { width: 16px; height: 16px; color: var(--text); }
 .menu-item .mi-kbd { margin-left: auto; font-size: 11px; color: var(--muted); }
 .menu-sep { height: 1px; background: var(--border); margin: 5px 8px; }
-.tb-controls { display: flex; gap: 2px; -webkit-app-region: no-drag; app-region: no-drag; }
+.tb-controls { display: flex; gap: 2px; -webkit-app-region: no-drag; app-region: no-drag; --wails-draggable: no-drag; }
 .tb-btn {
   width: 40px; height: 32px; border: none; background: transparent; color: var(--muted);
   font-size: 13px; border-radius: 8px; cursor: pointer; position: relative; transition: all .2s;

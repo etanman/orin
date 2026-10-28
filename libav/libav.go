@@ -1,10 +1,6 @@
 package libav
 
-import (
-	"fmt"
-	"os"
-	"sync"
-)
+import "sync"
 
 // libav 持有 libav 各共享库（FFmpeg）懒解析的函数指针（纯 Go 动态加载，无 cgo）。
 // 库加载/符号解析由 dl_windows.go / dl_linux.go 提供（Handle/Fn 抽象），
@@ -76,28 +72,22 @@ func loadLibs() bool {
 	// 兜底：若启动代码尚未设置 PluginDir（懒加载可能早于 setupPluginDir 触发），
 	// 这里直接用 os.Executable() 计算 exe 同目录的 plugins，避免依赖调用时序。
 	resolvePluginDir()
-	fmt.Fprintf(os.Stderr, "[libav] PluginDir=%q\n", PluginDir)
 	utilDll, errU := LoadLibs(utilNames()...)
 	if errU != nil {
-		fmt.Fprintf(os.Stderr, "[libav] load avutil FAILED: %v\n", errU)
 		return false
 	}
 	codecDll, errC := LoadLibs(codecNames()...)
 	if errC != nil {
-		fmt.Fprintf(os.Stderr, "[libav] load avcodec FAILED: %v\n", errC)
 		return false
 	}
 	formatDll, errF := LoadLibs(formatNames()...)
 	if errF != nil {
-		fmt.Fprintf(os.Stderr, "[libav] load avformat FAILED: %v\n", errF)
 		return false
 	}
 	resampleDll, errR := LoadLibs(resampleNames()...)
 	if errR != nil {
-		fmt.Fprintf(os.Stderr, "[libav] load swresample FAILED: %v\n", errR)
 		return false
 	}
-	fmt.Fprintf(os.Stderr, "[libav] all 4 core libs loaded OK\n")
 
 	api.avutil = utilDll
 	api.avcodec = codecDll

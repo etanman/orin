@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -16,14 +15,10 @@ import (
 func setupPluginDir() {
 	exe, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "[main] os.Executable failed: %v\n", err)
 		return
 	}
 	dir := filepath.Join(filepath.Dir(exe), "plugins")
 	if st, err := os.Stat(dir); err == nil && st.IsDir() {
 		libav.PluginDir = dir
-		fmt.Fprintf(os.Stderr, "[main] PluginDir set to %q\n", libav.PluginDir)
-	} else {
-		fmt.Fprintf(os.Stderr, "[main] stat plugins %q failed: %v (exe=%q)\n", dir, err, exe)
 	}
 }
