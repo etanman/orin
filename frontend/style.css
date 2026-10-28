@@ -151,7 +151,7 @@ body.ui-scaling { opacity: 0; }
 
 .cover-wrap {
   position: relative;
-  width: min(360px, 72vw);
+  width: min(316px, 64vw);
   aspect-ratio: 1;
   display: flex; align-items: center; justify-content: center;
 }

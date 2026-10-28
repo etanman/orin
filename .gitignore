@@ -5,11 +5,20 @@ orin            # Linux 二进制
 *.deb           # Linux 打包产物
 dist/           # Windows Inno 安装包产物（build-installer.ps1 输出）
 scripts/.ffbuild/
-scripts/lib/    # 编译出的 .so（按需手动分发）
 
 # FFmpeg 命令行工具（播放改用 DLL 解码，不再依赖它们）
 ffmpeg.exe
 ffprobe.exe
+
+# Linux 动态库符号链接名（拷到 Windows 变 0 字节空文件，不入库；
+# 只入真文件 scripts/lib/*.so.*.*，链接由 Linux 侧 cp -a/ln -sf 重建）
+scripts/lib/*.so.[0-9]*
+!scripts/lib/*.so.*.*
+!scripts/lib/libmp3lame.so.*
+scripts/libavcodec.so.63
+
+# IDE 临时备份
+*.exe~
 
 # 测试样本音频
 sample.aac
