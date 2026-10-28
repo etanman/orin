@@ -3,6 +3,7 @@ orin.exe
 validate.exe
 orin            # Linux 二进制
 *.deb           # Linux 打包产物
+dist/           # Windows Inno 安装包产物（build-installer.ps1 输出）
 scripts/.ffbuild/
 scripts/lib/    # 编译出的 .so（按需手动分发）
 
