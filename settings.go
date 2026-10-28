@@ -28,8 +28,9 @@ var windowScales = map[string]float64{
 	"xlarge":  1.2,
 }
 
-// 默认档位
-const defaultWindowSize = "medium"
+// 默认档位：界面上显示为"标准"的档（small，缩放 0.9，1062×684）。
+// 注意：代码内部档位键 small 对应界面中文名"标准"，而非同名 medium。
+const defaultWindowSize = "small"
 
 type appSettings struct {
 	WindowSize    string     `json:"windowSize"`
