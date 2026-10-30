@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Orin player — macOS 构建/打包脚本 (Universal: x86_64 + arm64)
+# -----------------------------------------------------------------------------
+# 在 Intel 或 Apple Silicon 的 Mac 上运行：
+#   1. 编译 Go 程序为 x86_64 与 arm64 两个架构（arm64 交叉编译，无需 arm 硬件）；
+#   2. lipo 合并成 universal 可执行文件；
+#   3. 组装标准 .app 目录结构，把 scripts/lib-macos 的 universal dylib
+#      拷入 Contents/Frameworks/，并设置 @rpath 实现自包含；
+#   4. 可选生成 .icns 图标。
+#
+# 用法：bash build-macos.sh
+#   前置：
+#     - 已运行 bash scripts/build-ffmpeg-macos.sh（产出 scripts/lib-macos/*.dylib）
+#     - 已安装 Xcode Command Line Tools
+#     - include path 可找到 wails 所需的 WebKit/Cocoa 框架头文件（通常已含）
+#
+# 本脚本产出的 .app 为【未签名】版本：首次运行需右键->打开。
+# =============================================================================
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+APP_NAME="Orin Player"
+BUNDLE_ID="com.orin.player"
+VERSION="${VERSION:-1.5.3}"
+MIN_MACOS="${MIN_MACOS:-11.0}"
+JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+
+DIST="dist/macos"
+LIB_DIR="scripts/lib-macos"
+BUNDLE="$DIST/$APP_NAME.app"
+CONTENTS="$BUNDLE/Contents"
+MACOS_DIR="$CONTENTS/MacOS"
+FRAMEWORKS="$CONTENTS/Frameworks"
+RESOURCES="$CONTENTS/Resources"
+
+# ---------- 依赖检查 ----------------------------------------------------------
+for bin in go lipo install_name_tool; do
+  command -v "$bin" >/dev/null 2>&1 || { echo "缺少依赖: $bin"; exit 1; }
+done
+if [ ! -d "$LIB_DIR" ]; then
+  echo "错误: 未找到 $LIB_DIR，请先运行 bash scripts/build-ffmpeg-macos.sh。"
+  exit 1
+fi
+
+rm -rf "$DIST"
+mkdir -p "$MACOS_DIR" "$FRAMEWORKS" "$RESOURCES"
+
+# ---------- 编译双架构 --------------------------------------------------------
+echo ">> 编译 x86_64 ..."
+CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build \
+  -trimpath -ldflags "-s -w" -o "$DIST/orin-amd64" .
+echo ">> 编译 arm64 (交叉) ..."
+CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build \
+  -trimpath -ldflags "-s -w" -o "$DIST/orin-arm64" .
+
+# ---------- lipo 合并 universal 可执行 ---------------------------------------
+echo ">> lipo 合并 universal 可执行 ..."
+lipo -create "$DIST/orin-amd64" "$DIST/orin-arm64" -output "$MACOS_DIR/orin"
+rm -f "$DIST/orin-amd64" "$DIST/orin-arm64"
+chmod +x "$MACOS_DIR/orin"
+
+# ---------- 拷贝 universal dylib 到 Frameworks 并设 rpath --------------------
+echo ">> 拷贝 dylib 到 Frameworks ..."
+cp -f "$LIB_DIR"/libav*.dylib "$LIB_DIR"/libmp3lame*.dylib "$FRAMEWORKS/"
+# 可执行通过 @rpath/../Frameworks 找到它们
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/orin" 2>/dev/null || true
+
+# ---------- Info.plist -------------------------------------------------------
+echo ">> 生成 Info.plist (min=$MIN_MACOS) ..."
+cat > "$CONTENTS/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>$APP_NAME</string>
+  <key>CFBundleDisplayName</key><string>$APP_NAME</string>
+  <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleExecutable</key><string>orin</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>icon.icns</string>
+  <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Orin Player</string>
+  <key>LSUIElement</key><true/>
+</dict>
+</plist>
+PLIST
+
+# ---------- 生成 .icns 图标（可选，需 1024x1024 源图 + iconutil） -------------
+if command -v iconutil >/dev/null 2>&1 && [ -f "orin.png" ]; then
+  echo ">> 生成 icon.icns ..."
+  tmp=$(mktemp -d)
+  sips -z 16 16   orin.png --out "$tmp/icon_16x16.png"   >/dev/null 2>&1
+  sips -z 32 32   orin.png --out "$tmp/icon_16x16@2x.png" >/dev/null 2>&1
+  sips -z 32 32   orin.png --out "$tmp/icon_32x32.png"   >/dev/null 2>&1
+  sips -z 64 64   orin.png --out "$tmp/icon_32x32@2x.png" >/dev/null 2>&1
+  sips -z 128 128 orin.png --out "$tmp/icon_128x128.png" >/dev/null 2>&1
+  sips -z 256 256 orin.png --out "$tmp/icon_128x128@2x.png" >/dev/null 2>&1
+  sips -z 256 256 orin.png --out "$tmp/icon_256x256.png" >/dev/null 2>&1
+  sips -z 512 512 orin.png --out "$tmp/icon_256x256@2x.png" >/dev/null 2>&1
+  sips -z 512 512 orin.png --out "$tmp/icon_512x512.png" >/dev/null 2>&1
+  sips -z 1024 1024 orin.png --out "$tmp/icon_512x512@2x.png" >/dev/null 2>&1
+  iconutil -c icns "$tmp" -o "$RESOURCES/icon.icns"
+  rm -rf "$tmp"
+  echo "   icon.icns 生成完毕"
+else
+  echo "   (跳过 icns：未找到 iconutil 或 orin.png)"
+fi
+
+# ---------- 验证 --------------------------------------------------------------
+echo ">> 架构自检："
+echo "   orin      : $(lipo -archs "$MACOS_DIR/orin")"
+for dylib in "$FRAMEWORKS"/*.dylib; do
+  echo "   $(basename "$dylib"): $(lipo -archs "$dylib")"
+done
+
+echo ""
+echo "完成。构建产物："
+echo "   $BUNDLE"
+echo "把整个 $APP_NAME.app 拖入 Applications 即可（未签名，首次需右键->打开）。"
