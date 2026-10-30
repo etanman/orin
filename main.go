@@ -143,6 +143,11 @@ func main() {
 				Route: "/media",
 			}),
 		},
+		Windows: application.WindowsOptions{
+			// 关闭窗口不自动退出：退出逻辑由 AppService.Close 统一控制
+			// （点击自绘标题栏 X → Close()，支持"最小化到系统托盘"）。
+			DisableQuitOnLastWindowClosed: true,
+		},
 		// 单实例：窗口与托盘只允许一个程序实例；二次启动时唤起已运行窗口并退出
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.orin.player",
