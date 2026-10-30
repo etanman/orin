@@ -143,9 +143,6 @@ func main() {
 				Route: "/media",
 			}),
 		},
-		Windows: application.WindowsOptions{
-			DisableQuitOnLastWindowClosed: true,
-		},
 		// 单实例：窗口与托盘只允许一个程序实例；二次启动时唤起已运行窗口并退出
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.orin.player",
