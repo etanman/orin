@@ -19,8 +19,9 @@ import (
 const engineSampleRate = libav.OutSampleRate
 
 // s16Reader 把 libav 解码出的 s16 立体声 PCM 转成 float32 LE（oto 期望的格式），
-// 并支持 CUE 片段时间上限（remainingFrames 计数）与进度统计（producedFrames）。
-// 它作为 io.Reader 被 oto 的 NewPlayer 后台读取。
+// 并支持 CUE 片段时间上限（remainingFrames 计数）。效果链（EQ/变调/变速）与频谱
+// 统计都在预读器消费侧完成（见 prefetch.go），这里只负责解码与格式转换。
+// 它作为 io.Reader 被后台预读协程调用。
 type s16Reader struct {
 	dec *libav.Decoder
 	s16 []byte // 一块 s16 输入缓冲
@@ -28,35 +29,18 @@ type s16Reader struct {
 	blk int    // f32 中当前可读字节数
 	pos int    // f32 读取游标
 
-	// DSP 输出缓冲：EQ 处理 + 速度重采样（可选，nil 时直接透传 f32）
-	outF32    []float32 // 重采样输出缓冲
-	outBytes  []byte    // outF32 的字节视图，供 Read 拷贝
-	outBlk    int       // outBytes 中当前可读字节数
-	outPos    int       // outBytes 读取游标
-	dsp       *DSP      // 效果处理链（可为 nil）
-
 	remainingFrames atomic.Int64 // 剩余可输出样本帧（双声道）；<0 表示整曲无限制
-	producedFrames  atomic.Int64 // 已输出样本帧数，用于进度
+	producedFrames  atomic.Int64 // 已输出样本帧数（seek 复位用）
 	eof             atomic.Bool  // 源已读完（Read 返回 io.EOF）
-	dspFlushed      bool         // 曲尾已对 DSP 做过一次 Flush（排空变速链残余）
-
-	spectrum *Spectrum // 频谱分析器（可为 nil）
 }
 
 // newS16Reader 构造读取器。limitSec<0 表示整曲无限制；否则为 CUE 片段时长（秒）。
-// dsp 可为 nil，表示不做 EQ/速度处理。
-func newS16Reader(dec *libav.Decoder, limitSec float64, sp *Spectrum, dsp *DSP) *s16Reader {
+func newS16Reader(dec *libav.Decoder, limitSec float64) *s16Reader {
 	block := 4096 * 2 * 2 // 4096 帧双声道 s16 -> 8192 字节
 	r := &s16Reader{
-		dec:      dec,
-		s16:      make([]byte, block),
-		f32:      make([]byte, block*2), // 每 s16 样本转 float32(4B)
-		spectrum: sp,
-		dsp:      dsp,
-	}
-	if dsp != nil {
-		r.outF32 = make([]float32, block)          // 每 s16 样本(2) -> 最多 1 个 float32
-		r.outBytes = unsafe.Slice((*byte)(unsafe.Pointer(&r.outF32[0])), len(r.outF32)*4)
+		dec: dec,
+		s16: make([]byte, block),
+		f32: make([]byte, block*2), // 每 s16 样本转 float32(4B)
 	}
 	if limitSec >= 0 {
 		r.remainingFrames.Store(int64(limitSec * engineSampleRate))
@@ -68,14 +52,7 @@ func newS16Reader(dec *libav.Decoder, limitSec float64, sp *Spectrum, dsp *DSP) 
 
 // Read 填充 float32 LE 交错立体声。数据耗尽后返回 io.EOF。
 func (r *s16Reader) Read(p []byte) (int, error) {
-	// 先消费已转换缓冲（若有 DSP，先读 outBytes，否则读 f32）
-	if r.dsp != nil {
-		if r.outBlk > r.outPos {
-			n := copy(p, r.outBytes[r.outPos:r.outBlk])
-			r.outPos += n
-			return n, nil
-		}
-	} else if r.blk > r.pos {
+	if r.blk > r.pos {
 		n := copy(p, r.f32[r.pos:r.blk])
 		r.pos += n
 		return n, nil
@@ -98,54 +75,19 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 			}
 			byteFrames := frames * 2 * 2 // 帧数 -> s16 字节数
 			c := convertS16ToF32(r.s16[:byteFrames], r.f32)
-			if sp := r.spectrum; sp != nil {
-				sp.PushS16Frame(r.s16[:byteFrames])
-			}
 			r.producedFrames.Add(int64(frames))
 			r.blk = c
-			r.pos = 0
-
-			if r.dsp != nil {
-				// 在 float32 域注入 DSP：EQ + 速度重采样
-				inF32 := unsafe.Slice((*float32)(unsafe.Pointer(&r.f32[0])), c/4)
-				outN := r.dsp.Process(inF32, r.outF32)
-				r.outBlk = outN * 4
-				r.outPos = 0
-				if r.outBlk > 0 {
-					n := copy(p, r.outBytes[:r.outBlk])
-					r.outPos += n
-					return n, nil
-				}
-				continue // 重采样输出为空（理论上不会），继续读下一块
-			}
-
 			r.pos = copy(p, r.f32[:c])
 			return r.pos, nil
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				// 源读完：先排空 DSP 变速链内部残余（atempo/WSOLA 缓冲的尾部），再报 EOF
-				if r.dsp != nil && !r.dspFlushed {
-					r.dspFlushed = true
-					if fn := r.dsp.Flush(r.outF32); fn > 0 {
-						r.outBlk = fn * 4
-						r.outPos = 0
-						n := copy(p, r.outBytes[:r.outBlk])
-						r.outPos += n
-						return n, nil
-					}
-				}
 				r.eof.Store(true)
 				return 0, io.EOF
 			}
 			return 0, err
 		}
 	}
-}
-
-// producedSeconds 返回已输出播放时长（相对片段起点）。
-func (r *s16Reader) producedSeconds() float64 {
-	return float64(r.producedFrames.Load()) / engineSampleRate
 }
 
 // AudioEngine 采用 foobar 式架构：libav 解码任意格式 -> s16 -> float32，经 oto 直送声卡。
@@ -275,7 +217,7 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 		e.mu.Unlock()
 	}
 	e.dsp.Reset() // 新轨道：清空滤波器与重采样状态
-	src := newS16Reader(dec, limit, nil, e.dsp) // 频谱改由预读器消费侧喂入（与声音同步）
+	src := newS16Reader(dec, limit) // 效果链与频谱都在预读器消费侧处理
 
 	e.mu.Lock()
 	e.dec = dec
@@ -284,7 +226,7 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	e.limitSec = limit
 	e.stopped.Store(false)
 	e.stopCh = make(chan struct{})
-	pf := newPrefetcher(src, e.sp, e.stopCh)
+	pf := newPrefetcher(src, e.sp, e.stopCh, e.dsp)
 	e.pf = pf
 	e.mu.Unlock()
 
@@ -424,8 +366,6 @@ func (e *AudioEngine) Seek(seconds float64) {
 	pf.pause()
 	src.eof.Store(false)
 	src.blk, src.pos = 0, 0
-	src.outBlk, src.outPos = 0, 0
-	src.dspFlushed = false
 	pf.drain() // 丢弃旧位置的预读数据
 	if err := dec.Seek(float64(off) + seconds); err != nil {
 		pf.resume()

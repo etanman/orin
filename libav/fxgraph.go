@@ -246,6 +246,19 @@ func avstrdup(s string) unsafe.Pointer {
 	return unsafe.Pointer(r)
 }
 
+// formatSuffix 返回链尾的格式归一化滤镜（aformat）。
+// macOS 版 FFmpeg 只编入了 atempo/asetrate/aresample/anull（见 scripts/build-ffmpeg-macos.sh），
+// 没有 aformat——此时必须省略，否则整条链解析失败（FILTER_NOT_FOUND），
+// 会退回手写 WSOLA 并在块边界产生爆音。本链路的输入输出本来都是 flt 交错立体声 44100，
+// 省略后格式仍一致，不需要额外归一化。
+func formatSuffix() string {
+	r, _, _ := fxAPI.getByName.Call(uintptr(unsafe.Pointer(cstr("aformat"))))
+	if r == 0 {
+		return ""
+	}
+	return ",aformat=sample_fmts=flt:channel_layouts=stereo:sample_rates=44100"
+}
+
 // Configure 以给定速度/变调重建滤镜图（重建即清状态，与旧 Go 实现的 reset 语义一致）。
 func (f *FX) Configure(tempo float64, pitch int) error {
 	f.Close()
@@ -258,7 +271,7 @@ func (f *FX) Configure(tempo float64, pitch int) error {
 		// asetrate 变调（时长随之变化）→ aresample 回 44100 → atempo 还原时长并变速
 		chain = fmt.Sprintf("asetrate=44100*%.8f,aresample=44100,", R) + atempoChain(tempo/R)
 	}
-	chain += ",aformat=sample_fmts=flt:channel_layouts=stereo:sample_rates=44100"
+	chain += formatSuffix()
 
 	g, _, _ := fxAPI.graphAlloc.Call()
 	if g == 0 {
