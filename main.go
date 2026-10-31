@@ -261,7 +261,8 @@ func main() {
 	// 系统托盘：图标（orin-mini）、右键菜单（打开Orin / 设置 / 退出）、双击还原窗口
 	// 首次以中文构建，前端加载后按用户界面语言 SetLanguage 重建
 	sysTray = app.SystemTray.New()
-	sysTray.SetIcon(miniIconBytes).SetTooltip("Orin")
+	setTrayIcon(sysTray) // macOS 用模板图，Windows/Linux 用彩色小图
+	sysTray.SetTooltip("Orin")
 	sysTray.SetMenu(buildTrayMenu("zh"))
 	sysTray.AttachWindow(win) // 左键单击切换显示 / 隐藏
 	// macOS：AttachWindow 的左键单击会先把窗口挪到托盘图标下方（Windows 的托盘弹窗行为）
