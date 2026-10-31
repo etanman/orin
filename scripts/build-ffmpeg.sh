@@ -14,7 +14,7 @@
 # =============================================================================
 set -euo pipefail
 
-FFMPEG_VERSION="${FFMPEG_VERSION:-n9.0}"   # 与 Windows 版一致(9.0)，勿改
+FFMPEG_VERSION="${FFMPEG_VERSION:-n9.0.2}"   # 与 Windows 版一致(9.0.2)，勿改
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 BUILD_DIR="${BUILD_DIR:-$PWD/scripts/.ffbuild}"
 SRC_DIR="$BUILD_DIR/ffmpeg-src"

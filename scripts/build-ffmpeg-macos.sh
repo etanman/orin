@@ -17,7 +17,7 @@
 # =============================================================================
 set -euo pipefail
 
-FFMPEG_VERSION="${FFMPEG_VERSION:-n9.0}"   # 与 Linux/Windows 版一致(9.0)，勿改
+FFMPEG_VERSION="${FFMPEG_VERSION:-n9.0.2}"   # 与 Linux/Windows 版一致(9.0.2)，勿改
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$ROOT_DIR/scripts/.macbuild}"
