@@ -3,7 +3,7 @@
 # Orin player — Linux 自包含 deb 打包脚本
 # -----------------------------------------------------------------------------
 # 前提：已在 Linux/WSL 环境跑过：
-#   bash scripts/build-ffmpeg.sh   （生成 scripts/lib/libavcodec.so.63 等）
+#   bash scripts/build-ffmpeg-linux.sh   （生成 scripts/lib/libavcodec.so.63 等）
 #   bash scripts/build-lame.sh     （生成 scripts/lib/libmp3lame.so.0）
 #   go build -o orin （或用 build.sh）
 #
@@ -33,7 +33,7 @@ PKG_ROOT="$ROOT/scripts/.deb/$APP_NAME-$VERSION-$ARCH"
 # ---------- 前置产物检查 -----------------------------------------------------
 [ -f "$ROOT/orin" ] || { echo "未找到 $ROOT/orin 二进制，先跑 go build（或 build.sh）"; exit 1; }
 [ -d "$LIB_DIR" ] && [ "$(ls -A "$LIB_DIR" | grep -c '\.so')" -gt 0 ] || {
-  echo "scripts/lib/ 下没有 .so，先跑 build-ffmpeg.sh / build-lame.sh"; exit 1;
+  echo "scripts/lib/ 下没有 .so，先跑 build-ffmpeg-linux.sh / build-lame.sh"; exit 1;
 }
 
 # ---------- 组装 deb 目录结构 ------------------------------------------------

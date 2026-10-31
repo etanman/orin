@@ -9,7 +9,7 @@
 #   libavcodec.so.63  libavformat.so.63  libavutil.so.61
 #   libswresample.so.7  libavfilter.so.12
 #
-# 用法：bash scripts/build-ffmpeg.sh
+# 用法：bash scripts/build-ffmpeg-linux.sh
 #   FFMPEG_VERSION / JOBS / OUT_DIR 可用环境变量覆盖。
 # =============================================================================
 set -euo pipefail

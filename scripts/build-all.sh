@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # 依次执行：
 #   1. 检查/安装系统构建依赖
-#   2. 编译裁剪版 FFmpeg .so   （scripts/build-ffmpeg.sh）
+#   2. 编译裁剪版 FFmpeg .so   （scripts/build-ffmpeg-linux.sh）
 #   3. 编译 LAME .so           （scripts/build-lame.sh）
 #   4. go build 产出 Linux 二进制 orin
 #   5. 打包自包含 deb （orin_VERSION_ARCH.deb，二进制+plugins/*.so 一起装入）
@@ -51,7 +51,7 @@ if [ "${SKIP_FF:-0}" = "1" ] && [ -n "$(ls scripts/lib/libavcodec.so.* 2>/dev/nu
   echo ">> [2/5] 跳过 FFmpeg 编译（SKIP_FF=1 且已有产物）"
 else
   echo ">> [2/5] 编译裁剪版 FFmpeg .so ..."
-  bash scripts/build-ffmpeg.sh
+  bash scripts/build-ffmpeg-linux.sh
 fi
 
 # ---------- 3. LAME ----------------------------------------------------------

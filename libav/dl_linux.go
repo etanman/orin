@@ -69,7 +69,7 @@ func (f *Fn) Call(args ...uintptr) (r1, r2 uintptr, lastErr error) {
 }
 
 // FFmpeg 各库的候选文件名（Linux: .so）。按 ABI 新到旧排列。
-// 与 build-ffmpeg.sh（FFmpeg 9.0）对齐，与 Windows 版一致：
+// 与 build-ffmpeg-linux.sh（FFmpeg 9.0）对齐，与 Windows 版一致：
 // avcodec=63 avformat=63 avutil=61 swresample=7 avfilter=12。
 // 其余为老版本回退与裸名回退。
 func codecNames() []string {
