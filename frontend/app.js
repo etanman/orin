@@ -821,9 +821,11 @@ function ambientBackground(c1, c2) {
     const mr = Math.round(cr * mix + r1 * (1 - mix));
     const mg = Math.round(cg * mix + g1 * (1 - mix));
     const mb = Math.round(cb * mix + bl1 * (1 - mix));
-    const alpha = (0.08 + rand() * 0.14).toFixed(2); // 小光斑略提透明度保证可见
+    const alpha = (IS_MAC ? 0.05 + rand() * 0.10 : 0.08 + rand() * 0.14).toFixed(2); // 小光斑略提透明度保证可见
+    // macOS 关闭了 CSS 高斯模糊（见 style.css），改用更长的渐变衰减避免出现硬边光斑
+    const fade = IS_MAC ? 100 : 62;
     stops.push("radial-gradient(" + size + "% " + size + "% at " + x + "% " + y + "%, rgba(" +
-      mr + "," + mg + "," + mb + "," + alpha + "), transparent 62%)");
+      mr + "," + mg + "," + mb + "," + alpha + "), transparent " + fade + "%)");
   }
   return stops.join(",");
 }

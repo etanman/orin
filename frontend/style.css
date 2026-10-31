@@ -204,9 +204,13 @@ body.light .load-toast { background: rgba(255,255,255,.97); box-shadow: 0 10px 3
   opacity: 0; transform: scale(0.5);
   transition: all .6s ease;
 }
-body.playing .cover-vinyl { opacity: 1; transform: scale(1); animation: spin 9s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-body.playing .cover-hole, body.playing .cover-vinyl { animation-name: spin; animation-timing-function: linear; animation-iteration-count: infinite; }
+/* 黑胶出现动画拆成两段：vinyl-enter 只跑一次（从小到大+淡入），spin 负责之后的持续旋转。
+   两个 keyframes 都显式写 from/to 并钉住 scale：隐式 from 在 WebKit 里会采样到过渡中的
+   scale(0.5) 并缓存下来，导致 9s 一圈的 spin 每轮迭代都重播"从小到大"（Windows 无此问题）。 */
+body.playing .cover-vinyl { opacity: 1; transform: scale(1); animation: vinyl-enter .6s ease both, spin 9s linear .6s infinite; }
+@keyframes vinyl-enter { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
+@keyframes spin { from { transform: scale(1) rotate(0deg); } to { transform: scale(1) rotate(360deg); } }
+body.playing .cover-hole { animation-name: spin; animation-timing-function: linear; animation-iteration-count: infinite; }
 body.playing .cover-hole { animation-duration: 0s; }
 
 /* ===== 唱片封面·动态样式 =====
@@ -1470,3 +1474,8 @@ body.mac .tb-brand {
 body.mac .tb-track { display: none; }
 /* 三层菜单按钮靠右 */
 body.mac .tb-menu { margin-left: auto; }
+
+/* 环境光背景不用 CSS 高斯模糊：WebKit 对一个铺满窗口的 blur(60px) 图层做首次
+   合成时会把 webview 阻塞 1 秒以上，导致启动明显变慢。改由 app.js 生成更长的
+   渐变衰减来保持同样的弥漫光斑观感（仅 macOS；Windows/Linux 保持原样）。 */
+body.mac .ambient-bg { filter: none; }
