@@ -19,9 +19,10 @@ set -euo pipefail
 
 FFMPEG_VERSION="${FFMPEG_VERSION:-n9.0}"   # 与 Linux/Windows 版一致(9.0)，勿改
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
-BUILD_DIR="${BUILD_DIR:-$PWD/scripts/.macbuild}"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="${BUILD_DIR:-$ROOT_DIR/scripts/.macbuild}"
 SRC_DIR="$BUILD_DIR/src"
-OUT_DIR="${OUT_DIR:-$PWD/scripts/lib-macos}"
+OUT_DIR="${OUT_DIR:-$ROOT_DIR/scripts/lib-macos}"
 PREFIX_ARM="$BUILD_DIR/prefix-arm64"
 PREFIX_X86="$BUILD_DIR/prefix-x86_64"
 
@@ -37,7 +38,7 @@ FILTERS="atempo,asetrate,aresample,anull"
 BSFS="aac_adtstoasc,mp3_header_decompress"
 
 # ---------- 依赖检查 ----------------------------------------------------------
-for bin in clang make pkg-config git lipo install_name_tool; do
+for bin in clang make pkg-config git curl lipo install_name_tool; do
   command -v "$bin" >/dev/null 2>&1 || { echo "缺少依赖: $bin"; exit 1; }
 done
 # arm64 交叉编译需要 clang 能出 arm64 目标（Xcode 的 SDK 是双架构，天然支持）
@@ -56,13 +57,24 @@ if [ ! -d "$SRC_DIR/FFmpeg" ]; then
 fi
 if [ ! -d "$SRC_DIR/lame" ]; then
   echo ">> 下载 LAME 源码 (v3.100) ..."
-  git clone --depth 1 --branch v3.100 \
-    https://github.com/lameproject/lame.git "$SRC_DIR/lame"
+  # lameproject/lame 仓库没有 v3.100 标签，改用官方发布包
+  curl -fL --retry 3 -o "$SRC_DIR/lame-3.100.tar.gz" \
+    "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz"
+  tar xf "$SRC_DIR/lame-3.100.tar.gz" -C "$SRC_DIR"
+  mv "$SRC_DIR/lame-3.100" "$SRC_DIR/lame"
+  rm -f "$SRC_DIR/lame-3.100.tar.gz"
 fi
 
 # configure 公共参数（除 --arch/--cc/--prefix 外一致）
 configure_ffmpeg() {
   local arch="$1" cc="$2" prefix="$3"
+  local EXTRA=""
+  # x86 架构的 FFmpeg 默认需要 nasm/yasm 汇编器，缺失时 configure 会直接报错退出；
+  # 这里退化成关闭 x86 手写汇编（功能不变，解码性能略降）。
+  if [ "$arch" = "x86_64" ] && ! command -v nasm >/dev/null 2>&1 && ! command -v yasm >/dev/null 2>&1; then
+    echo "WARN: 未找到 nasm/yasm，x86_64 将使用 --disable-x86asm 构建" >&2
+    EXTRA="--disable-x86asm"
+  fi
   echo ">> configure FFmpeg [$arch] ..."
   ./configure \
     --prefix="$prefix" \
@@ -81,7 +93,8 @@ configure_ffmpeg() {
     --enable-parser="$PARSERS" \
     --enable-filter="$FILTERS" \
     --enable-bsf="$BSFS" \
-    --enable-protocol=file
+    --enable-protocol=file \
+    $EXTRA
 }
 
 build_ffmpeg_arch() {
@@ -99,13 +112,16 @@ build_lame_arch() {
   local arch="$1" prefix="$2"
   cd "$SRC_DIR/lame"
   make distclean >/dev/null 2>&1 || true
+  # LAME 3.100 的导出符号表里残留了废弃的 lame_init_old（lame.h 已把它设为 static），
+  # macOS 的 ld 因 -exported_symbols_list 找不到该符号会直接报 undefined 链接失败。
+  sed -i '' '/^lame_init_old$/d' include/libmp3lame.sym
   echo ">> configure LAME [$arch] ..."
   CFLAGS="-arch $arch -Wno-incompatible-function-pointer-types" \
   LDFLAGS="-arch $arch" \
     ./configure --prefix="$prefix" \
       --host="$([ "$arch" = arm64 ] && echo aarch64-apple-darwin || echo x86_64-apple-darwin)" \
       --enable-shared --disable-static \
-      --disable-frontend --disable-decoder --disable-gtktest >/dev/null
+      --disable-frontend --disable-gtktest >/dev/null
   make -j"$JOBS" >/dev/null
   make install >/dev/null
   cd - >/dev/null

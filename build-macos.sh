@@ -63,7 +63,7 @@ chmod +x "$MACOS_DIR/orin"
 
 # ---------- 拷贝 universal dylib 到 Frameworks 并设 rpath --------------------
 echo ">> 拷贝 dylib 到 Frameworks ..."
-cp -f "$LIB_DIR"/libav*.dylib "$LIB_DIR"/libmp3lame*.dylib "$FRAMEWORKS/"
+cp -f "$LIB_DIR"/*.dylib "$FRAMEWORKS/"
 # 可执行通过 @rpath/../Frameworks 找到它们
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/orin" 2>/dev/null || true
 
@@ -94,19 +94,26 @@ PLIST
 if command -v iconutil >/dev/null 2>&1 && [ -f "orin.png" ]; then
   echo ">> 生成 icon.icns ..."
   tmp=$(mktemp -d)
-  sips -z 16 16   orin.png --out "$tmp/icon_16x16.png"   >/dev/null 2>&1
-  sips -z 32 32   orin.png --out "$tmp/icon_16x16@2x.png" >/dev/null 2>&1
-  sips -z 32 32   orin.png --out "$tmp/icon_32x32.png"   >/dev/null 2>&1
-  sips -z 64 64   orin.png --out "$tmp/icon_32x32@2x.png" >/dev/null 2>&1
-  sips -z 128 128 orin.png --out "$tmp/icon_128x128.png" >/dev/null 2>&1
-  sips -z 256 256 orin.png --out "$tmp/icon_128x128@2x.png" >/dev/null 2>&1
-  sips -z 256 256 orin.png --out "$tmp/icon_256x256.png" >/dev/null 2>&1
-  sips -z 512 512 orin.png --out "$tmp/icon_256x256@2x.png" >/dev/null 2>&1
-  sips -z 512 512 orin.png --out "$tmp/icon_512x512.png" >/dev/null 2>&1
-  sips -z 1024 1024 orin.png --out "$tmp/icon_512x512@2x.png" >/dev/null 2>&1
-  iconutil -c icns "$tmp" -o "$RESOURCES/icon.icns"
+  # iconutil 要求输入目录以 .iconset 结尾，且内部文件名必须严格匹配这些尺寸名
+  iconset="$tmp/icon.iconset"
+  mkdir -p "$iconset"
+  sips -z 16 16   orin.png --out "$iconset/icon_16x16.png"   >/dev/null 2>&1
+  sips -z 32 32   orin.png --out "$iconset/icon_16x16@2x.png" >/dev/null 2>&1
+  sips -z 32 32   orin.png --out "$iconset/icon_32x32.png"   >/dev/null 2>&1
+  sips -z 64 64   orin.png --out "$iconset/icon_32x32@2x.png" >/dev/null 2>&1
+  sips -z 128 128 orin.png --out "$iconset/icon_128x128.png" >/dev/null 2>&1
+  sips -z 256 256 orin.png --out "$iconset/icon_128x128@2x.png" >/dev/null 2>&1
+  sips -z 256 256 orin.png --out "$iconset/icon_256x256.png" >/dev/null 2>&1
+  sips -z 512 512 orin.png --out "$iconset/icon_256x256@2x.png" >/dev/null 2>&1
+  sips -z 512 512 orin.png --out "$iconset/icon_512x512.png" >/dev/null 2>&1
+  sips -z 1024 1024 orin.png --out "$iconset/icon_512x512@2x.png" >/dev/null 2>&1
+  # 图标属于可选产物，失败不应中断整个打包
+  if iconutil -c icns "$iconset" -o "$RESOURCES/icon.icns" 2>/dev/null; then
+    echo "   icon.icns 生成完毕"
+  else
+    echo "   WARN: icon.icns 生成失败，已跳过（不影响 .app 使用）"
+  fi
   rm -rf "$tmp"
-  echo "   icon.icns 生成完毕"
 else
   echo "   (跳过 icns：未找到 iconutil 或 orin.png)"
 fi
