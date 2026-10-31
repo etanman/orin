@@ -22,7 +22,7 @@ var macIconBytes []byte
 //go:embed orin-mini.png
 var miniIconBytes []byte
 
-// runtimeIcon 返回应用/窗口图标字节。Windows/Linux 沿用 orin.png（满幅）。macOS 使用
+// runtimeIcon 返回应用/窗口图标字节。Windows/Linux 沿用 orin.png（满幅）；macOS 使用
 // 标准留白母版图（内容约占 80%），使运行时覆盖的 Dock 图标与系统图标大小一致。
 func runtimeIcon() []byte {
 	if runtime.GOOS == "darwin" {
@@ -144,7 +144,7 @@ func main() {
 		Description: "A modern music player replacing foobar2000",
 		Icon:        runtimeIcon(),
 		Assets: application.AssetOptions{
-			Handler: application.BundledAssetFileServer(assets),
+			Handler: coverHTTPMiddleware(application.BundledAssetFileServer(assets)),
 		},
 		Services: []application.Service{
 			application.NewService(&LibraryService{}),
@@ -172,25 +172,43 @@ func main() {
 		},
 	})
 
+	// 创建窗口时就直接使用上次保存的尺寸档位和位置（而不是先按默认档居中显示、
+	// 再由 WindowShow 里的 SetSize/SetPosition 调整）。窗口一出现就是最终尺寸和
+	// 最终位置，避免启动瞬间"先在屏幕中间闪一下再跳回原位"，也避免放大过程中
+	// 新扩展出来、WebView 还没重绘的白色条（右/下边缘的白边）。
+	cfg := loadConfig()
+	winW, winH := 1062, 684 // 默认档 small
+	if size := cfg.WindowSize; size != "" {
+		if wh, ok := windowSizes[size]; ok {
+			winW, winH = wh[0], wh[1]
+		}
+	}
+
 	winOpts := application.WebviewWindowOptions{
-		Name:          "main",
-		Title:         "Orin",
-		Width:         1062,
-		Height:        684,
-		MinWidth:      1062,
-		MinHeight:     684,
-		Frameless:     true,
-		URL:           "/",
+		Name:           "main",
+		Title:          "Orin",
+		Width:          winW,
+		Height:         winH,
+		MinWidth:       winW,
+		MinHeight:      winH,
+		Frameless:      true,
+		URL:            "/",
 		EnableFileDrop: true,
 		Windows: application.WindowsWindow{
-			Theme:                  application.Dark,
+			Theme:                             application.Dark,
 			DisableFramelessWindowDecorations: true,
-			NonClientRegionSupport: true,
+			NonClientRegionSupport:            true,
 		},
 		// 窗口背景色跟随用户上次保存的主题：深色用接近黑的底色，浅色用白色，
 		// 避免 HTML 内容渲染前先闪现与最终主题相反的颜色（例如浅色主题下的黑窗）。
-		BackgroundColour: windowThemeBackground(loadConfig().Theme),
+		BackgroundColour: windowThemeBackground(cfg.Theme),
 		StartState:       application.WindowStateNormal,
+	}
+	// 上次退出时保存了坐标：直接以该坐标创建窗口（WindowXY），不要先居中再移动
+	if cfg.HasWindowPos {
+		winOpts.InitialPosition = application.WindowXY
+		winOpts.X = cfg.WindowX
+		winOpts.Y = cfg.WindowY
 	}
 	// macOS：改用原生标题栏（保留系统交通灯按钮），其余平台保持无边框自绘标题栏
 	applyPlatformWindowOptions(&winOpts)

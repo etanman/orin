@@ -882,25 +882,31 @@ function resetCoverGlow(card) {
 }
 
 // ===== 封面加载 =====
+// 封面统一走本地 /cover 接口（Go 侧 coverHTTPMiddleware 直出图片二进制），
+// 不再把整张图 base64 经 JS 桥传进来：WKWebView 上传大体积 base64 并解码
+// data-url 很慢，macOS 首开点专辑封面卡顿即源于此。
+function coverUrl(track) {
+  const q = new URLSearchParams();
+  q.set("p", track.path);
+  if (track.archive) {
+    q.set("a", track.archive);
+    q.set("e", track.entry || "");
+  }
+  return "/cover?" + q.toString();
+}
 async function loadCover(track) {
   const img = document.getElementById("coverImg");
   if (!track) { coverIsDefault = true; img.src = defaultCover(); return; }
-  try {
-    // 总是尝试取封面（内嵌或同目录 cover.jpg 均可），不再依赖 hasCover 标志，避免旧库漏显
-    const dataUrl = await Call.ByID(MID.cover, track.path, track.archive || "", track.entry || "");
-    if (dataUrl) {
-      img.onload = () => {
-        if (track === tracks[current]) extractColors(img);
-      };
-      coverIsDefault = false;
-      img.src = dataUrl;
-      return;
-    }
-  } catch (e) { /* 无封面 */ }
-  // 无封面：用 Orin 默认封面占位（随主题区分深浅图）
-  coverIsDefault = true;
-  img.src = defaultCover();
-  extractColors(null);
+  img.onload = () => {
+    if (track === tracks[current]) extractColors(img);
+  };
+  img.onerror = () => {
+    coverIsDefault = true;
+    img.src = defaultCover();
+    extractColors(null);
+  };
+  coverIsDefault = false;
+  img.src = coverUrl(track);
 }
 
 // ===== 音波动画（基于真实音频频谱的跳动柱形） =====
@@ -2144,14 +2150,12 @@ function renderQueue(opts) {
       grpCountEl = groupCoverEl.querySelector(".g-count");
       // 异步加载该组首曲封面（内嵌或同目录 cover.jpg 均可）
       (function (coverEl, tPath, tArch, tEntry) {
-        Call.ByID(MID.cover, tPath, tArch || "", tEntry || "").then(d => {
-          if (d && coverEl && coverEl.isConnected) {
-            const img = document.createElement("img");
-            img.onload = () => { img.style.display = "block"; };
-            img.src = d;
-            coverEl.appendChild(img);
-          }
-        }).catch(() => {});
+        if (!coverEl) return;
+        const img = document.createElement("img");
+        img.onload = () => { img.style.display = "block"; };
+        img.onerror = () => { img.remove(); };
+        img.src = coverUrl({ path: tPath, archive: tArch, entry: tEntry });
+        coverEl.appendChild(img);
       })(groupCoverEl.querySelector(".g-thumb"), t.path, t.archive || "", t.entry || "");
       // 双击分组头：仅收纳/展开本组（记住并恢复滚动位置，避免回到顶部）
       (function (key) {
@@ -2508,15 +2512,13 @@ function renderAlbums() {
     // 仅当确认无封面时才加 .no-cover 显示谱号（避免闪一下谱号再出封面）
     if (a.path) {
       const coverEl = card.querySelector(".album-cover");
-      Call.ByID(MID.cover, a.path, a.archive || "", a.entry || "").then(d => {
-        if (d && coverEl && coverEl.isConnected) {
-          const img = document.createElement("img");
-          img.src = d;
-          coverEl.appendChild(img);
-        } else if (coverEl && coverEl.isConnected) {
-          coverEl.classList.add("no-cover");
-        }
-      }).catch(() => { if (coverEl && coverEl.isConnected) coverEl.classList.add("no-cover"); });
+      const img = document.createElement("img");
+      img.onerror = () => {
+        img.remove();
+        if (coverEl && coverEl.isConnected) coverEl.classList.add("no-cover");
+      };
+      img.src = coverUrl(a);
+      coverEl.appendChild(img);
     } else if (card.querySelector(".album-cover")) {
       card.querySelector(".album-cover").classList.add("no-cover");
     }
@@ -3791,7 +3793,8 @@ function openProps() {
   document.getElementById("pPath").textContent = pathDisp + (t.cueOffset ? "  [CUE 偏移 +" + t.cueOffset + "s]" : "");
   const coverImg = document.getElementById("propsCover");
   coverImg.removeAttribute("src");
-  Call.ByID(MID.cover, t.path, t.archive || "", t.entry || "").then(d => { if (d) coverImg.src = d; }).catch(() => {});
+  coverImg.onerror = () => { coverImg.removeAttribute("src"); };
+  coverImg.src = coverUrl(t);
   Call.ByID(MID.fileInfo, t.path).then(info => {
     if (info) { setProp("pSize", fmtBytes(info.sizeBytes)); setProp("pModTime", info.modTime); }
   }).catch(() => {});

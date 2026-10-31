@@ -3,6 +3,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -24,6 +26,21 @@ func applyPlatformWindowOptions(o *application.WebviewWindowOptions) {
 // 这里用 RegisterHook 同步拦截并取消销毁，改为执行与自绘标题栏关闭按钮
 // 完全相同的逻辑：开启"最小化到系统托盘"时隐藏窗口，否则退出程序。
 func registerPlatformWindowHooks(w *application.WebviewWindow) {
+	// WKWebView 默认带一层不透明白底，网页首帧绘制前会白闪；Windows 上 Wails
+	// 会同时设置窗口与 WebView 的底色，所以只有 macOS 需要这一步。
+	// 窗口显示事件在窗口已经出现在屏幕上之后才触发，只靠它会残留几帧白闪，
+	// 因此在窗口创建时就立刻设置，并在 webview 尚未挂到视图树、或晚于窗口
+	// 显示才创建的情况下短暂重试（操作幂等）。
+	setWebviewBackgroundColour(w, windowThemeBackground(loadConfig().Theme))
+	go func() {
+		for i := 0; i < 20; i++ {
+			time.Sleep(50 * time.Millisecond)
+			setWebviewBackgroundColour(w, windowThemeBackground(loadConfig().Theme))
+		}
+	}()
+	w.OnWindowEvent(events.Common.WindowShow, func(e *application.WindowEvent) {
+		setWebviewBackgroundColour(w, windowThemeBackground(loadConfig().Theme))
+	})
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		// 放到独立 goroutine 执行，避免在事件分发线程里同步阻塞（退出/隐藏都会回主线程）

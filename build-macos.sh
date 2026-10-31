@@ -82,6 +82,15 @@ cat > "$CONTENTS/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>orin</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>icon.icns</string>
+  <!-- 声明应用支持简体中文：否则绿色交通灯按钮下拉里的系统菜单项
+       （进入全屏 / 移到屏幕左侧 / 移到屏幕右侧 等）会回落成英文 -->
+  <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>zh-Hans</string>
+    <string>zh-Hant</string>
+    <string>en</string>
+  </array>
   <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>Orin</string>
@@ -89,6 +98,11 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+# 建立中文本地化目录：AppKit 依据 bundle 内的 .lproj 目录决定系统菜单
+# （如绿色按钮下拉、全屏提示）使用哪套语言，缺少时统一回落为英文。
+mkdir -p "$RESOURCES/zh-Hans.lproj"
+: > "$RESOURCES/zh-Hans.lproj/Localizable.strings"
 
 # ---------- 生成 .icns 图标（可选，需 1024x1024 母版源图 + iconutil） ----------
 # 用 orin-macos-icon.png（内容约占 80%、四周留标准透明边距）作为母版，
