@@ -1447,3 +1447,26 @@ body.clock-cover .clock-cap {
 body.light.clock-cover .clock-gloss { background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 44%); }
 /* 格式信息：时钟表盘较大、顶缘更高，默认置于 wrap 上方会被表盘顶部遮挡，改到 wrap 下方 */
 body.clock-cover .np-formatinfo { top: auto; bottom: 3%; }
+
+/* ===== macOS 原生标题栏布局（仅 body.mac 生效，Windows/Linux 完全不受影响） =====
+   窗口在 macOS 上使用系统原生标题栏：左上角是系统红/黄/绿交通灯按钮，
+   因此隐藏自绘的三个窗口按钮，并把窗口名居中显示。 */
+body.mac .titlebar {
+  height: 44px;
+  padding: 0 12px 0 84px; /* 左侧留出交通灯按钮的位置 */
+}
+/* 隐藏自绘的最小化 / 最大化 / 关闭按钮 */
+body.mac .tb-controls { display: none; }
+/* 去掉左侧 orin 图标 */
+body.mac .tb-logo { display: none; }
+/* 窗口名 "Orin" 居中显示；不拦截鼠标事件，保证整条标题栏可拖动 */
+body.mac .tb-brand {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* 标题栏中间不再显示"未播放 / 正在播放"信息 */
+body.mac .tb-track { display: none; }
+/* 三层菜单按钮靠右 */
+body.mac .tb-menu { margin-left: auto; }

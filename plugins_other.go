@@ -9,16 +9,22 @@ import (
 	"orin-player/libav"
 )
 
-// setupPluginDir 在程序启动早期调用：把 exe 同目录的 plugins 目录记录到
-// libav.PluginDir，供 Linux 端 dlopen 按绝对路径加载其中的 FFmpeg / lame
-// 动态库（.so）。Windows 端改用 AddDllDirectory 注册到系统 DLL 搜索路径。
+// setupPluginDir 在程序启动早期调用：把动态库所在目录记录到 libav.PluginDir，
+// 供 dlopen 按绝对路径加载其中的 FFmpeg / lame 动态库。
+// Linux 下是 exe 同目录的 plugins/（.so）；macOS .app 内动态库在
+// Contents/Frameworks/（.dylib），与可执行文件（Contents/MacOS/orin）不同目录，
+// 因此这里两种候选都要探测。
 func setupPluginDir() {
 	exe, err := os.Executable()
 	if err != nil {
 		return
 	}
-	dir := filepath.Join(filepath.Dir(exe), "plugins")
-	if st, err := os.Stat(dir); err == nil && st.IsDir() {
-		libav.PluginDir = dir
+	base := filepath.Dir(exe)
+	for _, sub := range []string{"plugins", "../Frameworks"} {
+		dir := filepath.Clean(filepath.Join(base, sub))
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			libav.PluginDir = dir
+			return
+		}
 	}
 }

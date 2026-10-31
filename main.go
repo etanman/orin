@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"log"
+	"runtime"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -13,10 +14,22 @@ import (
 var assets embed.FS
 
 //go:embed orin.png
-var iconBytes []byte
+var winIconBytes []byte
+
+//go:embed orin-macos-icon.png
+var macIconBytes []byte
 
 //go:embed orin-mini.png
 var miniIconBytes []byte
+
+// runtimeIcon 返回应用/窗口图标字节。Windows/Linux 沿用 orin.png（满幅）。macOS 使用
+// 标准留白母版图（内容约占 80%），使运行时覆盖的 Dock 图标与系统图标大小一致。
+func runtimeIcon() []byte {
+	if runtime.GOOS == "darwin" {
+		return macIconBytes
+	}
+	return winIconBytes
+}
 
 // mainWin 保存主窗口引用，供"打开Orin"/第二实例唤起时使用
 var mainWin *application.WebviewWindow
@@ -129,7 +142,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "Orin",
 		Description: "A modern music player replacing foobar2000",
-		Icon:        iconBytes,
+		Icon:        runtimeIcon(),
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(assets),
 		},
@@ -159,7 +172,7 @@ func main() {
 		},
 	})
 
-	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	winOpts := application.WebviewWindowOptions{
 		Name:          "main",
 		Title:         "Orin",
 		Width:         1062,
@@ -178,8 +191,13 @@ func main() {
 		// 避免 HTML 内容渲染前先闪现与最终主题相反的颜色（例如浅色主题下的黑窗）。
 		BackgroundColour: windowThemeBackground(loadConfig().Theme),
 		StartState:       application.WindowStateNormal,
-	})
+	}
+	// macOS：改用原生标题栏（保留系统交通灯按钮），其余平台保持无边框自绘标题栏
+	applyPlatformWindowOptions(&winOpts)
+	win := app.Window.NewWithOptions(winOpts)
 	mainWin = win
+	// macOS：接管原生交通灯关闭按钮，避免窗口被销毁后托盘无法再唤起
+	registerPlatformWindowHooks(win)
 
 	// 接收系统级文件拖放，把文件路径转发给前端
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
@@ -228,6 +246,19 @@ func main() {
 	sysTray.SetIcon(miniIconBytes).SetTooltip("Orin")
 	sysTray.SetMenu(buildTrayMenu("zh"))
 	sysTray.AttachWindow(win) // 左键单击切换显示 / 隐藏
+	// macOS：AttachWindow 的左键单击会先把窗口挪到托盘图标下方（Windows 的托盘弹窗行为）
+	// 再显示，mac 上表现为"正式界面出现前先在托盘附近闪一下窗口影子"。这里改用自定义
+	// 点击处理，直接在原位置显示/隐藏；Windows/Linux 保持原有行为。
+	// 右键仍沿用 AttachWindow，菜单弹出前会先收起窗口。
+	if runtime.GOOS == "darwin" {
+		sysTray.OnClick(func() {
+			if win.IsVisible() {
+				win.Hide()
+				return
+			}
+			win.Show().Focus()
+		})
+	}
 	sysTray.OnDoubleClick(func() {
 		win.Show().Focus()
 	})

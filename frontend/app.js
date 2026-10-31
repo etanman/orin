@@ -1,5 +1,10 @@
 // ===== Orin — 前端主逻辑 =====
 
+// macOS 走系统原生标题栏（左上角原生交通灯按钮），样式与布局需按平台切换；
+// Windows / Linux 保持原有的无边框自绘标题栏（右上角最小化/最大化/关闭）。
+const IS_MAC = /Macintosh/.test(navigator.userAgent) && !/iPhone|iPad|iPod/.test(navigator.userAgent);
+if (IS_MAC) document.body.classList.add("mac");
+
 let Call, Events, Dialogs;
 let tracks = [];        // 完整播放列表（Go 返回顺序）
 let viewTracks = [];    // 当前显示的（搜索过滤后 + 拖动重排）

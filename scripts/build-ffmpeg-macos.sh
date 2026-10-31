@@ -26,7 +26,7 @@ OUT_DIR="${OUT_DIR:-$ROOT_DIR/scripts/lib-macos}"
 PREFIX_ARM="$BUILD_DIR/prefix-arm64"
 PREFIX_X86="$BUILD_DIR/prefix-x86_64"
 
-# ---------- 能力清单（与 Linux 版 build-ffmpeg-linux.sh 对齐，仅音频） --------------
+# ---------- 能力清单（与 Linux 版 build-ffmpeg.sh 对齐，仅音频） --------------
 DECODERS="mp3,mp3float,aac,aac_fixed,flac,pcm_alaw,pcm_ulaw,\
 pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_f64le,pcm_s16be,pcm_s24be,\
 pcm_s32be,pcm_f32be,pcm_u8,pcm_s8,opus,vorbis,wmav1,wmav2,wmapro,wmalossless,\

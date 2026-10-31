@@ -39,9 +39,14 @@ func resolvePluginDir() {
 	if err != nil {
 		return
 	}
-	dir := filepath.Join(filepath.Dir(exe), "plugins")
-	if st, err := os.Stat(dir); err == nil && st.IsDir() {
-		PluginDir = dir
+	base := filepath.Dir(exe)
+	// Linux：exe 同目录 plugins/；macOS .app：Contents/Frameworks/
+	for _, sub := range []string{"plugins", "../Frameworks"} {
+		dir := filepath.Clean(filepath.Join(base, sub))
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			PluginDir = dir
+			return
+		}
 	}
 }
 

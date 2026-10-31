@@ -90,23 +90,25 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# ---------- 生成 .icns 图标（可选，需 1024x1024 源图 + iconutil） -------------
-if command -v iconutil >/dev/null 2>&1 && [ -f "orin.png" ]; then
+# ---------- 生成 .icns 图标（可选，需 1024x1024 母版源图 + iconutil） ----------
+# 用 orin-macos-icon.png（内容约占 80%、四周留标准透明边距）作为母版，
+# 使 Dock/Finder 中图标大小与 macOS Big Sur+ 标准一致（内容 80%，而非 94% 满幅）。
+if command -v iconutil >/dev/null 2>&1 && [ -f "orin-macos-icon.png" ]; then
   echo ">> 生成 icon.icns ..."
   tmp=$(mktemp -d)
   # iconutil 要求输入目录以 .iconset 结尾，且内部文件名必须严格匹配这些尺寸名
   iconset="$tmp/icon.iconset"
   mkdir -p "$iconset"
-  sips -z 16 16   orin.png --out "$iconset/icon_16x16.png"   >/dev/null 2>&1
-  sips -z 32 32   orin.png --out "$iconset/icon_16x16@2x.png" >/dev/null 2>&1
-  sips -z 32 32   orin.png --out "$iconset/icon_32x32.png"   >/dev/null 2>&1
-  sips -z 64 64   orin.png --out "$iconset/icon_32x32@2x.png" >/dev/null 2>&1
-  sips -z 128 128 orin.png --out "$iconset/icon_128x128.png" >/dev/null 2>&1
-  sips -z 256 256 orin.png --out "$iconset/icon_128x128@2x.png" >/dev/null 2>&1
-  sips -z 256 256 orin.png --out "$iconset/icon_256x256.png" >/dev/null 2>&1
-  sips -z 512 512 orin.png --out "$iconset/icon_256x256@2x.png" >/dev/null 2>&1
-  sips -z 512 512 orin.png --out "$iconset/icon_512x512.png" >/dev/null 2>&1
-  sips -z 1024 1024 orin.png --out "$iconset/icon_512x512@2x.png" >/dev/null 2>&1
+  sips -z 16 16   orin-macos-icon.png --out "$iconset/icon_16x16.png"   >/dev/null 2>&1
+  sips -z 32 32   orin-macos-icon.png --out "$iconset/icon_16x16@2x.png" >/dev/null 2>&1
+  sips -z 32 32   orin-macos-icon.png --out "$iconset/icon_32x32.png"   >/dev/null 2>&1
+  sips -z 64 64   orin-macos-icon.png --out "$iconset/icon_32x32@2x.png" >/dev/null 2>&1
+  sips -z 128 128 orin-macos-icon.png --out "$iconset/icon_128x128.png" >/dev/null 2>&1
+  sips -z 256 256 orin-macos-icon.png --out "$iconset/icon_128x128@2x.png" >/dev/null 2>&1
+  sips -z 256 256 orin-macos-icon.png --out "$iconset/icon_256x256.png" >/dev/null 2>&1
+  sips -z 512 512 orin-macos-icon.png --out "$iconset/icon_256x256@2x.png" >/dev/null 2>&1
+  sips -z 512 512 orin-macos-icon.png --out "$iconset/icon_512x512.png" >/dev/null 2>&1
+  sips -z 1024 1024 orin-macos-icon.png --out "$iconset/icon_512x512@2x.png" >/dev/null 2>&1
   # 图标属于可选产物，失败不应中断整个打包
   if iconutil -c icns "$iconset" -o "$RESOURCES/icon.icns" 2>/dev/null; then
     echo "   icon.icns 生成完毕"
@@ -115,7 +117,7 @@ if command -v iconutil >/dev/null 2>&1 && [ -f "orin.png" ]; then
   fi
   rm -rf "$tmp"
 else
-  echo "   (跳过 icns：未找到 iconutil 或 orin.png)"
+  echo "   (跳过 icns：未找到 iconutil 或 orin-macos-icon.png)"
 fi
 
 # ---------- 验证 --------------------------------------------------------------
