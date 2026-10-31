@@ -13,7 +13,7 @@ Set-Location $PSScriptRoot
 # 预先生成 Windows 图标/清单资源（.syso），使 exe 自带 Orin 图标（任务栏/资源管理器/固定图标）
 Write-Host "Embedding icon resource (go-winres)..." -ForegroundColor Cyan
 & go-winres simply --icon orin-mini.png --manifest gui --out rsrc --arch amd64 `
-    --product-name "Orin Player" --file-description "Orin Player" `
+    --product-name "Orin" --file-description "Orin" `
     --product-version 1.5.3 --file-version 1.5.3
 if ($LASTEXITCODE -ne 0) {
     Write-Host "go-winres failed, exit code $LASTEXITCODE" -ForegroundColor Red

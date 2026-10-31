@@ -21,7 +21,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-APP_NAME="Orin Player"
+APP_NAME="Orin"
 BUNDLE_ID="com.orin.player"
 VERSION="${VERSION:-1.5.3}"
 MIN_MACOS="${MIN_MACOS:-11.0}"
@@ -84,7 +84,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>icon.icns</string>
   <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Orin Player</string>
+  <key>NSHumanReadableCopyright</key><string>Orin</string>
   <key>LSUIElement</key><true/>
 </dict>
 </plist>

@@ -21,7 +21,7 @@
 set -euo pipefail
 
 APP_NAME="orin"
-APP_DISP="Orin Player"
+APP_DISP="Orin"
 ARCH="${1:-amd64}"
 VERSION="${VERSION:-1.5.3}"
 INSTALL_DIR="/opt/orin"     # 二进制 + plugins 都装这里

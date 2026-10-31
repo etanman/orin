@@ -1,5 +1,5 @@
 ; =============================================================================
-; Orin Player — Inno Setup 安装定义（Windows 自包含版）
+; Orin — Inno Setup 安装定义（Windows 自包含版）
 ; -----------------------------------------------------------------------------
 ; 产物：orin.exe + plugins\*.dll 一并安装，用户无需单独放置 FFmpeg/LAME dll。
 ; 程序运行时从 exe 同目录的 plugins\ 动态库目录加载，与 Linux deb 行为一致。
@@ -12,7 +12,7 @@
   #define MyAppVersion "1.5.3"
 #endif
 #ifndef MyAppName
-  #define MyAppName "Orin Player"
+  #define MyAppName "Orin"
 #endif
 
 #define MyAppExe "orin.exe"

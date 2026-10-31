@@ -1,4 +1,4 @@
-// ===== Orin Player — 前端主逻辑 =====
+// ===== Orin — 前端主逻辑 =====
 
 let Call, Events, Dialogs;
 let tracks = [];        // 完整播放列表（Go 返回顺序）
@@ -144,7 +144,7 @@ function t(k, v) { let s = (i18n[uiLang] || i18n.zh)[k] ?? i18n.zh[k] ?? k; if (
 const translate = t; // 别名：避免在 renderQueue 等作用域内被名为 t 的曲目变量遮蔽
 const i18n = {
   zh: {
-    tbTag:'音乐播放器', tbTitle:'未播放', loading:'正在加载…',
+    tbTitle:'未播放', loading:'正在加载…',
     titleMenu:'菜单', titleMinimize:'最小化', titleMaximize:'最大化', titleClose:'关闭',
     titlePrev:'上一首', titleStop:'停止', titlePlay:'播放', titlePause:'暂停', titleNext:'下一首',
     titleVolume:'音量', titleVolMinus:'减小', titleVolPlus:'增大', titleLoop:'循环模式',
@@ -168,7 +168,7 @@ const i18n = {
     setLabelDevice:'输出设备', optDeviceDefault:'系统默认输出', setLabelVolume:'系统音量',
     tabList:'播放列表', tabLyrics:'歌词', tabAlbums:'专辑',
     placeholderSearch:'搜索歌曲、艺术家、专辑…', noLyrics:'暂无歌词',
-    modalAbout:'关于', aboutName:'Orin 播放器', aboutVer:'版本 {v}',
+    modalAbout:'关于', aboutName:'Orin', aboutVer:'版本 {v}',
     aboutDesc:'简洁、沉浸式的本地音乐播放器，支持 FLAC / APE / WAV / MP3 等格式解码，多种播放界面。',
     modalProps:'详细信息', propsTitle:'标题', propsArtist:'艺术家', propsAlbum:'专辑',
     propsAlbumArtist:'专辑艺术家', propsGenre:'流派', propsTrackNo:'音轨', propsYear:'年份',
@@ -203,7 +203,7 @@ const i18n = {
     saveFail:'保存失败',
   },
   'zh-TW': {
-    tbTag:'音樂播放器', tbTitle:'未播放', loading:'正在載入…',
+    tbTitle:'未播放', loading:'正在載入…',
     titleMenu:'功能表', titleMinimize:'最小化', titleMaximize:'最大化', titleClose:'關閉',
     titlePrev:'上一首', titleStop:'停止', titlePlay:'播放', titlePause:'暫停', titleNext:'下一首',
     titleVolume:'音量', titleVolMinus:'減小', titleVolPlus:'增大', titleLoop:'循環模式',
@@ -227,7 +227,7 @@ const i18n = {
     setLabelDevice:'輸出裝置', optDeviceDefault:'系統預設輸出', setLabelVolume:'系統音量',
     tabList:'播放清單', tabLyrics:'歌詞', tabAlbums:'專輯',
     placeholderSearch:'搜尋歌曲、藝人、專輯…', noLyrics:'暫無歌詞',
-    modalAbout:'關於', aboutName:'Orin 播放器', aboutVer:'版本 {v}',
+    modalAbout:'關於', aboutName:'Orin', aboutVer:'版本 {v}',
     aboutDesc:'簡潔、沉浸式的本機音樂播放器，支援 FLAC / APE / WAV / MP3 等格式解碼，多種播放介面。',
     modalProps:'詳細資訊', propsTitle:'標題', propsArtist:'藝人', propsAlbum:'專輯',
     propsAlbumArtist:'專輯藝人', propsGenre:'類型', propsTrackNo:'音軌', propsYear:'年份',
@@ -262,7 +262,7 @@ const i18n = {
     saveFail:'儲存失敗',
   },
   en: {
-    tbTag:'Music Player', tbTitle:'Not Playing', loading:'Loading…',
+    tbTitle:'Not Playing', loading:'Loading…',
     titleMenu:'Menu', titleMinimize:'Minimize', titleMaximize:'Maximize', titleClose:'Close',
     titlePrev:'Previous', titleStop:'Stop', titlePlay:'Play', titlePause:'Pause', titleNext:'Next',
     titleVolume:'Volume', titleVolMinus:'Decrease', titleVolPlus:'Increase', titleLoop:'Loop Mode',
@@ -286,7 +286,7 @@ const i18n = {
     setLabelDevice:'Output Device', optDeviceDefault:'System Default', setLabelVolume:'Volume',
     tabList:'Playlist', tabLyrics:'Lyrics', tabAlbums:'Albums',
     placeholderSearch:'Search songs, artists, albums…', noLyrics:'No lyrics',
-    modalAbout:'About', aboutName:'Orin Player', aboutVer:'Version {v}',
+    modalAbout:'About', aboutName:'Orin', aboutVer:'Version {v}',
     aboutDesc:'A clean, immersive local music player with FLAC / APE / WAV / MP3 support.',
     modalProps:'Details', propsTitle:'Title', propsArtist:'Artist', propsAlbum:'Album',
     propsAlbumArtist:'Album Artist', propsGenre:'Genre', propsTrackNo:'Track', propsYear:'Year',

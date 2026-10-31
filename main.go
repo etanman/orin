@@ -127,7 +127,7 @@ func main() {
 	setupPluginDir()
 
 	app := application.New(application.Options{
-		Name:        "Orin Player",
+		Name:        "Orin",
 		Description: "A modern music player replacing foobar2000",
 		Icon:        iconBytes,
 		Assets: application.AssetOptions{
@@ -161,7 +161,7 @@ func main() {
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:          "main",
-		Title:         "Orin Player",
+		Title:         "Orin",
 		Width:         1062,
 		Height:        684,
 		MinWidth:      1062,
@@ -225,7 +225,7 @@ func main() {
 	// 系统托盘：图标（orin-mini）、右键菜单（打开Orin / 设置 / 退出）、双击还原窗口
 	// 首次以中文构建，前端加载后按用户界面语言 SetLanguage 重建
 	sysTray = app.SystemTray.New()
-	sysTray.SetIcon(miniIconBytes).SetTooltip("Orin Player")
+	sysTray.SetIcon(miniIconBytes).SetTooltip("Orin")
 	sysTray.SetMenu(buildTrayMenu("zh"))
 	sysTray.AttachWindow(win) // 左键单击切换显示 / 隐藏
 	sysTray.OnDoubleClick(func() {

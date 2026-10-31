@@ -1,5 +1,5 @@
 # =============================================================================
-# Orin Player - Windows one-click installer build (Inno Setup)
+# Orin - Windows one-click installer build (Inno Setup)
 # -----------------------------------------------------------------------------
 # Usage:
 #   .\build-installer.ps1                      # package existing orin.exe + plugins\dll

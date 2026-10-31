@@ -141,8 +141,9 @@ const i18n = {
 按出现顺序（行号随版本可能变动，以 key 为准）：
 
 **标题栏 / 系统按钮**
-`tbTag`、`tbTitle`、`titleMenu`、`titleMinimize`、`titleMaximize`、`titleClose`
-> `tbTitle` 虽在 `#tbTitle`（index.html 第 21 行）出现，但该元素由 JS 动态赋值、**不应挂 `data-i18n`**（见坑 2）。`tbTitle` 仅作为词典 key，供 JS 用 `translate("tbTitle")` 调用。
+`tbTitle`、`titleMenu`、`titleMinimize`、`titleMaximize`、`titleClose`
+> `tbTitle` 虽在 `#tbTitle`（index.html 第 20 行）出现，但该元素由 JS 动态赋值、**不应挂 `data-i18n`**（见坑 2）。`tbTitle` 仅作为词典 key，供 JS 用 `translate("tbTitle")` 调用。
+> 标题栏品牌区现仅显示 `Orin`（`.tb-name`），原 "音乐播放器" 标签（`tbTag`）已移除，词典中不再包含 `tbTag`。
 
 **菜单**
 `miOpenFiles`、`miOpenFolder`、`miOpenCD`、`miClear`、`miSettings`、`miAbout`
@@ -158,6 +159,7 @@ const i18n = {
 
 **关于对话框**
 `modalAbout`（标题）、`titleClose`（关闭按钮 title）、`aboutName`、`aboutDesc`
+> `aboutName` 三语言统一显示产品名 `Orin`（原 "Orin 播放器" 已去掉 "播放器" 字样）。`aboutDesc` 描述文案保留 "播放器" 字句、不做改动。
 > `aboutVer`（版本号）不含 `data-i18n`，因为其文案带 `{v}` 占位符，`data-i18n` 只能整体替换不能做占位符替换。它由 app.js `openAbout()` 在打开弹窗时用 `t('aboutVer',{v:v})` 动态填充（元素 id 为 `aboutVersion`）。新增语言只需在词典补 `aboutVer` 值即可，无需改 HTML 或 openAbout。
 
 **设置弹窗**
