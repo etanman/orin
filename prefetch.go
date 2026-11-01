@@ -36,6 +36,7 @@ type prefetcher struct {
 
 	eof      atomic.Bool  // 源读完且缓冲已排空（消费侧）
 	produced atomic.Int64 // 消费侧已输出帧数（进度用）
+	doneCh   chan struct{} // 生产协程已退出（曲终或停止），pause/resume 不再等待
 }
 
 const (
@@ -52,19 +53,48 @@ func newPrefetcher(src *s16Reader, sp *Spectrum, stopCh <-chan struct{}, dsp *DS
 		stopCh:   stopCh,
 		pauseReq: make(chan chan struct{}),
 		resumeCh: make(chan struct{}),
+		doneCh:   make(chan struct{}),
 	}
 	if dsp != nil {
 		p.outF32 = make([]float32, prefetchBlockFrames*2*2)
 		p.outBytes = unsafe.Slice((*byte)(unsafe.Pointer(&p.outF32[0])), len(p.outF32)*4)
 	}
-	goSafe(p.run)
+	p.startProducer()
 	return p
 }
 
+// startProducer 以当前队列与退出信号启动生产协程。
+func (p *prefetcher) startProducer() {
+	ch, doneCh := p.ch, p.doneCh
+	goSafe(func() { p.run(ch, doneCh) })
+}
+
+// finished 报告生产协程是否已退出（整曲已读到底或已停止）。
+// 注意：预读领先播放约 3 秒，因此"已读到底"不代表声音已经放完。
+func (p *prefetcher) finished() bool {
+	select {
+	case <-p.doneCh:
+		return true
+	default:
+		return false
+	}
+}
+
+// restart 在以新位置重置源之后重建队列并重启生产（生产协程已退出时使用）。
+// 须在消费者停止（pause 之后、Play 之前）调用。
+func (p *prefetcher) restart() {
+	p.ch = make(chan []byte, prefetchBlocks)
+	p.doneCh = make(chan struct{})
+	p.startProducer()
+}
+
 // run 后台生产循环：持续把解码出的原始 f32 块推入缓冲队列。退出时关闭队列通知消费侧。
-func (p *prefetcher) run() {
+// 队列与退出信号按值传入：曲终后 seek 会重建队列并重启生产（见 restart），
+// 旧生产协程退出时只能关闭自己那一条队列。
+func (p *prefetcher) run(ch chan []byte, doneCh chan struct{}) {
 	block := prefetchBlockFrames * 2 * 4
-	defer close(p.ch)
+	defer close(doneCh)
+	defer close(ch)
 	for {
 		// 优先响应暂停请求（seek 时保证生产者不在解码器内）
 		select {
@@ -84,9 +114,9 @@ func (p *prefetcher) run() {
 		}
 
 		buf := make([]byte, block)
-		n, err := fillReader(p.src, buf)
+		n, err := p.readBlock(buf)
 		if n > 0 {
-			if !p.deliver(buf[:n]) {
+			if !p.deliver(ch, buf[:n]) {
 				return
 			}
 		}
@@ -97,10 +127,10 @@ func (p *prefetcher) run() {
 }
 
 // deliver 把一块数据送入队列；暂停请求到来时先 ack、等恢复后再送。false=收到停止。
-func (p *prefetcher) deliver(buf []byte) bool {
+func (p *prefetcher) deliver(ch chan []byte, buf []byte) bool {
 	for {
 		select {
-		case p.ch <- buf:
+		case ch <- buf:
 			return true
 		case ack := <-p.pauseReq:
 			close(ack)
@@ -115,11 +145,18 @@ func (p *prefetcher) deliver(buf []byte) bool {
 	}
 }
 
-// fillReader 循环读满 buf 或直到 EOF。
-func fillReader(r io.Reader, buf []byte) (int, error) {
+// readBlock 读满 buf 或直到 EOF。每读一小块之前都检查停止信号：
+// 停止后解码器会被 Close，继续调用它就会把已释放的原生上下文交给 FFmpeg，
+// 触发无法 recover 的段错误（进程静默退出）。
+func (p *prefetcher) readBlock(buf []byte) (int, error) {
 	total := 0
 	for total < len(buf) {
-		n, err := r.Read(buf[total:])
+		select {
+		case <-p.stopCh:
+			return total, io.EOF
+		default:
+		}
+		n, err := p.src.Read(buf[total:])
 		total += n
 		if err != nil {
 			return total, err
@@ -138,9 +175,16 @@ func (p *prefetcher) Read(b []byte) (int, error) {
 	for total < len(b) {
 		// 先交付 DSP 输出缓冲中的剩余数据
 		if p.outPos < p.outN {
-			n := copy(b[total:], p.outBytes[p.outPos:p.outN])
+			end := p.outN
+			if end > len(p.outBytes) {
+				end = len(p.outBytes)
+			}
+			n := copy(b[total:], p.outBytes[p.outPos:end])
 			p.outPos += n
 			total += n
+			if n == 0 {
+				p.outN, p.outPos = 0, 0
+			}
 			continue
 		}
 		if p.curPos >= len(p.cur) {
@@ -149,7 +193,7 @@ func (p *prefetcher) Read(b []byte) (int, error) {
 				// 源读完：先把变速链内部残余排空，再报 EOF（避免曲尾被截断）
 				if p.dsp != nil && !p.flushed {
 					p.flushed = true
-					if n := p.dsp.Flush(p.outF32); n > 0 {
+					if n := p.dsp.Flush(p.outF32); n > 0 && n*4 <= len(p.outBytes) {
 						p.outN, p.outPos = n*4, 0
 						continue
 					}
@@ -160,12 +204,18 @@ func (p *prefetcher) Read(b []byte) (int, error) {
 				}
 				return 0, io.EOF
 			}
+			if len(chunk) == 0 { // 空块（不该出现）：跳过，避免对空切片取址
+				continue
+			}
 			p.cur = chunk
 			p.curPos = 0
 		}
 		if p.dsp != nil {
 			in := unsafe.Slice((*float32)(unsafe.Pointer(&p.cur[0])), len(p.cur)/4)
 			n := p.dsp.Process(in, p.outF32)
+			if n > len(p.outF32) {
+				n = len(p.outF32)
+			}
 			p.curPos = len(p.cur) // 整块已交给 DSP
 			p.outN, p.outPos = n*4, 0
 			continue
@@ -184,28 +234,39 @@ func (p *prefetcher) Read(b []byte) (int, error) {
 }
 
 // pause 暂停生产并等待确认。返回时生产者保证不在解码器内，可安全 dec.Seek。
+// 生产协程已退出（曲终）时直接返回，避免永久阻塞。
 func (p *prefetcher) pause() {
 	ack := make(chan struct{})
 	select {
 	case p.pauseReq <- ack:
-		<-ack
+		select {
+		case <-ack:
+		case <-p.doneCh:
+		}
 	case <-p.stopCh:
+	case <-p.doneCh:
 	}
 }
 
-// resume 恢复生产。
+// resume 恢复生产。生产协程已退出时直接返回。
 func (p *prefetcher) resume() {
 	select {
 	case p.resumeCh <- struct{}{}:
 	case <-p.stopCh:
+	case <-p.doneCh:
 	}
 }
 
 // drain 清空缓冲队列（seek 后丢弃旧位置数据）。须在 pause 之后、消费者停止时调用。
+// 队列已关闭时（曲终后）必须立即返回：对已关闭的 channel 取值永远成立，
+// 否则这里会变成死循环（曾导致曲终后拖动进度条卡死整个界面）。
 func (p *prefetcher) drain() {
 	for {
 		select {
-		case <-p.ch:
+		case _, ok := <-p.ch:
+			if !ok {
+				return
+			}
 		default:
 			return
 		}

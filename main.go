@@ -133,6 +133,8 @@ func restoreWindowPosition(w *application.WebviewWindow) {
 }
 
 func main() {
+	// 任意 goroutine 的 panic/fatal 都落盘到 orin-crash.log（Finder 启动时没有 stderr）
+	installCrashOutput()
 	// 全局崩溃捕获：把 panic 堆栈写入 orin-crash.log，便于定位闪退根因
 	defer recoverPanic()
 

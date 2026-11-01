@@ -29,6 +29,12 @@ const OutSampleRate = 44100
 type Decoder struct {
 	mu sync.Mutex
 
+	// closed 表示 Close 已释放所有原生上下文。预读生产协程可能在
+	// Close 之后仍持有 Decoder 指针（它每读一次都要重新取 d.mu），
+	// 若不做检查就会把已释放的 avctx 传给 FFmpeg，触发 SIGSEGV
+	// （Go 无法 recover，表现为进程静默退出）。所有入口都必须先看它。
+	closed bool
+
 	fmtCtx   unsafe.Pointer
 	stream   unsafe.Pointer // AVStream* (audio)
 	codecpar unsafe.Pointer // AVCodecParameters*
@@ -49,6 +55,16 @@ type Decoder struct {
 	// output accumulation buffer
 	outBuf []byte // s16 interleaved stereo accumulator
 	readPos int   // read cursor into outBuf
+
+	// 交给原生代码的暂存区。它们必须位于堆对象（Decoder 自身）内：
+	// Go 栈增长时会复制整个栈，而转成 uintptr 的栈地址不会被运行时修正，
+	// 原生代码随后就写到失效地址上。曾因此出现 avformat_open_input 返回成功
+	// 但 fmtCtx 仍为 NULL，紧接着 avformat_find_stream_info 段错误、进程静默退出。
+	pathBuf   []byte     // NUL 结尾的文件路径
+	srcLayout [24]byte   // AVChannelLayout（输入）
+	dstLayout [24]byte   // AVChannelLayout（输出）
+	swrIn     [8]uintptr // swr_convert 输入平面指针数组
+	swrOut    [1]uintptr // swr_convert 输出平面指针数组
 }
 
 // Probe opens the file and returns its audio parameters, closing afterwards.
@@ -81,27 +97,28 @@ func Open(path string) (*Decoder, error) {
 
 func (d *Decoder) open(path string) error {
 	// avformat_open_input(&fmtCtx, url, nil, nil)
-	url := make([]byte, len(path)+1)
-	copy(url, path)
-	var slot uintptr
+	// 输出参数直接落在 d 的字段上：d 在堆上不会移动。
+	d.pathBuf = append(d.pathBuf[:0], path...)
+	d.pathBuf = append(d.pathBuf, 0)
 	r0, _, _ := api.avformatOpenInput.Call(
-		uintptr(unsafe.Pointer(&slot)),
-		uintptr(unsafe.Pointer(&url[0])),
+		uintptr(unsafe.Pointer(&d.fmtCtx)),
+		uintptr(unsafe.Pointer(&d.pathBuf[0])),
 		0, 0,
 	)
 	if iret(r0) != 0 {
 		return fmt.Errorf("avformat_open_input failed (%d)", iret(r0))
 	}
-	d.fmtCtx = unsafe.Pointer(slot)
+	if d.fmtCtx == nil {
+		return errors.New("avformat_open_input returned NULL context")
+	}
 
 	if r1, _, _ := api.avformatFindStreamInfo.Call(uintptr(d.fmtCtx), 0); iret(r1) < 0 {
 		return fmt.Errorf("avformat_find_stream_info failed (%d)", iret(r1))
 	}
 
 	// av_find_best_stream(fmtCtx, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0)
-	var codecSlot uintptr
 	r1, _, _ := api.avFindBestStream.Call(uintptr(d.fmtCtx), uintptr(AVMediaTypeAudio),
-		^uintptr(0), ^uintptr(0), uintptr(unsafe.Pointer(&codecSlot)), 0)
+		^uintptr(0), ^uintptr(0), 0, 0)
 	if iret(r1) < 0 {
 		return fmt.Errorf("no audio stream (%d)", iret(r1))
 	}
@@ -160,11 +177,17 @@ func (d *Decoder) open(path string) error {
 	return nil
 }
 
+// ErrClosed 表示解码器已关闭，不能再读取或定位。
+var ErrClosed = errors.New("decoder is closed")
+
 // Info returns the audio parameters of the open decoder.
 func (d *Decoder) Info() *AudioInfo {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	info := &AudioInfo{}
+	if d.closed {
+		return info
+	}
 	info.SampleRate = int(readInt32(d.codecpar, offParSampleRate))
 	info.Channels = int(readInt32(d.codecpar, offParChLayout+offChNbChannels))
 	info.BitsPerSample = int(readInt32(d.codecpar, offParBitsPerSample))
@@ -186,32 +209,30 @@ func (d *Decoder) ensureSWR(inFmt int32, rate int, channels int) error {
 		d.swr = nil
 	}
 
-	// Input layout from codecpar.
-	srcLayout := make([]byte, 24)
+	// 布局与分配结果都放在 d 的字段里：原生调用期间 Go 栈可能被复制，
+	// 以 uintptr 形式传入的栈地址不会被修正，原生代码会写到失效地址上。
 	order := readInt32(d.codecpar, offParChLayout+offChOrder)
-	writeInt32(unsafe.Pointer(&srcLayout[0]), offChOrder, order)
-	writeInt32(unsafe.Pointer(&srcLayout[0]), offChNbChannels, int32(channels))
+	writeInt32(unsafe.Pointer(&d.srcLayout[0]), offChOrder, order)
+	writeInt32(unsafe.Pointer(&d.srcLayout[0]), offChNbChannels, int32(channels))
 	if order == AVChannelOrderNative {
-		writeUint64(unsafe.Pointer(&srcLayout[0]), offChUMask, readUint64(d.codecpar, offParChLayout+offChUMask))
+		writeUint64(unsafe.Pointer(&d.srcLayout[0]), offChUMask, readUint64(d.codecpar, offParChLayout+offChUMask))
 	}
 
 	// Output layout: stereo native.
-	dstLayout := make([]byte, 24)
-	writeInt32(unsafe.Pointer(&dstLayout[0]), offChOrder, AVChannelOrderNative)
-	writeInt32(unsafe.Pointer(&dstLayout[0]), offChNbChannels, 2)
-	writeUint64(unsafe.Pointer(&dstLayout[0]), offChUMask, avChLayoutStereo)
+	writeInt32(unsafe.Pointer(&d.dstLayout[0]), offChOrder, AVChannelOrderNative)
+	writeInt32(unsafe.Pointer(&d.dstLayout[0]), offChNbChannels, 2)
+	writeUint64(unsafe.Pointer(&d.dstLayout[0]), offChUMask, avChLayoutStereo)
 
-	var swrSlot uintptr
 	r0, _, _ := api.swrAllocSetOpts.Call(
-		uintptr(unsafe.Pointer(&swrSlot)),
-		uintptr(unsafe.Pointer(&dstLayout[0])), uintptr(AVSampleFmtS16), uintptr(OutSampleRate),
-		uintptr(unsafe.Pointer(&srcLayout[0])), uintptr(inFmt), uintptr(rate),
+		uintptr(unsafe.Pointer(&d.swr)),
+		uintptr(unsafe.Pointer(&d.dstLayout[0])), uintptr(AVSampleFmtS16), uintptr(OutSampleRate),
+		uintptr(unsafe.Pointer(&d.srcLayout[0])), uintptr(inFmt), uintptr(rate),
 		0, 0,
 	)
 	if iret(r0) != 0 {
+		d.swr = nil
 		return fmt.Errorf("swr_alloc_set_opts2 failed (%d)", iret(r0))
 	}
-	d.swr = unsafe.Pointer(swrSlot)
 	if ri, _, _ := api.swrInit.Call(uintptr(d.swr)); iret(ri) != 0 {
 		return fmt.Errorf("swr_init failed (%d)", iret(ri))
 	}
@@ -241,46 +262,44 @@ func (d *Decoder) resampleFrame() bool {
 	// 只有所需一半，写入越过缓冲造成堆溢出，长歌播放到约 55s 处触发
 	// 原生访问冲突(0xc0000005)导致崩溃。
 	outCount := int(int64(nbSamples)*int64(OutSampleRate)/int64(rate)) + 16 // 每声道样本数 + margin
-	outData := make([]byte, outCount*2*2)                                  // 2ch × s16(2B)
+	need := outCount * 2 * 2                                               // 2ch × s16(2B)
+
+	// 直接把 outBuf 尾部当作转换输出区：这块内存位于堆上，地址在原生调用
+	// 期间保持不变（栈局部变量取址会因栈复制而失效）。
+	start := len(d.outBuf)
+	d.outBuf = append(d.outBuf, make([]byte, need)...)
+	d.swrOut[0] = uintptr(unsafe.Pointer(&d.outBuf[start]))
 
 	isPlanar := format == AVSampleFmtU8P || format == AVSampleFmtS16P ||
 		format == AVSampleFmtS32P || format == AVSampleFmtFLTP
 
 	ptrSize := int(unsafe.Sizeof(uintptr(0)))
-	var inArr []uintptr
 	if isPlanar {
 		n := channels
-		if n > 8 {
-			n = 8
+		if n > len(d.swrIn) {
+			n = len(d.swrIn)
 		}
-		inArr = make([]uintptr, n)
 		for i := 0; i < n; i++ {
-			inArr[i] = uintptr(readPtr(d.frame, offFrameData+i*ptrSize))
+			d.swrIn[i] = uintptr(readPtr(d.frame, offFrameData+i*ptrSize))
 		}
 	} else {
-		inArr = []uintptr{uintptr(readPtr(d.frame, offFrameData))}
+		d.swrIn[0] = uintptr(readPtr(d.frame, offFrameData))
 	}
-	outArr := []uintptr{uintptr(unsafe.Pointer(&outData[0]))}
 
 	r, _, _ := api.swrConvert.Call(
 		uintptr(d.swr),
-		uintptr(unsafe.Pointer(&outArr[0])),
+		uintptr(unsafe.Pointer(&d.swrOut[0])),
 		uintptr(outCount),
-		uintptr(unsafe.Pointer(&inArr[0])),
+		uintptr(unsafe.Pointer(&d.swrIn[0])),
 		uintptr(nbSamples),
 	)
-	if iret(r) < 0 {
-		return false
-	}
 	converted := int(iret(r))
-	if converted <= 0 || converted > outCount {
+	if iret(r) < 0 || converted <= 0 || converted > outCount {
+		d.outBuf = d.outBuf[:start]
 		return false
 	}
-	if converted > 0 {
-		d.outBuf = append(d.outBuf, outData[:converted*2*2]...)
-		return true
-	}
-	return false
+	d.outBuf = d.outBuf[:start+converted*2*2]
+	return true
 }
 
 // Read fills buf with decoded s16 interleaved stereo PCM. Returns io.EOF when
@@ -288,7 +307,14 @@ func (d *Decoder) resampleFrame() bool {
 func (d *Decoder) ReadInto(base unsafe.Pointer, n int) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.closed {
+		return 0, io.EOF
+	}
 	dst := unsafe.Slice((*byte)(base), n)
+	if d.readPos >= len(d.outBuf) {
+		d.outBuf = d.outBuf[:0]
+		d.readPos = 0
+	}
 	total := 0
 	for len(dst) > 0 {
 		if d.readPos < len(d.outBuf) {
@@ -342,6 +368,9 @@ func (d *Decoder) readChunk() error {
 func (d *Decoder) Seek(seconds float64) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.closed {
+		return ErrClosed
+	}
 	if seconds < 0 {
 		seconds = 0
 	}
@@ -367,10 +396,15 @@ func (d *Decoder) Seek(seconds float64) error {
 	return nil
 }
 
-// Close frees all resources held by the decoder.
+// Close frees all resources held by the decoder. It is safe to call more than
+// once; later calls are no-ops.
 func (d *Decoder) Close() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.closed {
+		return
+	}
+	d.closed = true
 	if d.pkt != nil {
 		api.avPacketFree.Call(uintptr(unsafe.Pointer(&d.pkt)))
 		d.pkt = nil

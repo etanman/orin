@@ -93,6 +93,12 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 // AudioEngine 采用 foobar 式架构：libav 解码任意格式 -> s16 -> float32，经 oto 直送声卡。
 // 完全不依赖浏览器 <audio> 与 ffmpeg.exe，实现无损播放。
 type AudioEngine struct {
+	// opMu 串行化 Load/Stop/Seek 这类会重建解码器与播放器的操作。
+	// 前端存在"Play 后立刻 Seek"（恢复上次播放）以及连点/双击造成的并发调用，
+	// 若两个 Load 交错执行，会出现两条预读链同时读写同一 DSP/滤镜图、旧播放器
+	// 未被真正停读等状态，属于闪退的高危路径。
+	opMu sync.Mutex
+
 	mu sync.Mutex
 
 	ctx *oto.Context // 全局单例上下文（进程级）
@@ -180,7 +186,9 @@ func (e *AudioEngine) SetTempFile(path string) {
 // Load 打开文件为当前轨道并开始播放。cueOffset/cueEnd 为片段在文件内的起始/结束秒
 // （未用 CUE 时均为 0），Limit 即片段时长。
 func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
-	e.Stop()
+	e.opMu.Lock()
+	defer e.opMu.Unlock()
+	e.stopLocked()
 
 	if !libav.Enabled() {
 		err := errors.New("libav 不可用：缺少 FFmpeg 动态库")
@@ -225,8 +233,9 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	e.cueOffset = cueOffset
 	e.limitSec = limit
 	e.stopped.Store(false)
-	e.stopCh = make(chan struct{})
-	pf := newPrefetcher(src, e.sp, e.stopCh, e.dsp)
+	stopCh := make(chan struct{})
+	e.stopCh = stopCh
+	pf := newPrefetcher(src, e.sp, stopCh, e.dsp)
 	e.pf = pf
 	e.mu.Unlock()
 
@@ -244,24 +253,27 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	ply.Play()
 	UpdateThumbbarPlayState(true)
 
-	goSafe(e.watch)
+	// 每个播放器只监视自己这一条轨道：stopCh/ply/pf 全部按值捕获。
+	// 否则换轨后旧 watch 会读到引擎里新轨道的字段，导致同一曲终触发两次 onEnd
+	// （前端于是连发两个 Load，两条预读链同时操作同一 DSP/滤镜图）。
+	goSafe(func() { e.watch(stopCh, pf, ply) })
 	return nil
 }
 
 // watch 监测播放结束：源读完（含 CUE 片段）且声卡缓冲排空后触发一次 onEnd。
-func (e *AudioEngine) watch() {
+func (e *AudioEngine) watch(stopCh <-chan struct{}, pf *prefetcher, ply *oto.Player) {
 	t := time.NewTicker(50 * time.Millisecond)
 	defer t.Stop()
 	for {
 		select {
-		case <-e.stopCh:
+		case <-stopCh:
 			return
 		case <-t.C:
+			// 引擎已经换到别的轨道：本 watch 使命结束，避免误判与重复触发。
 			e.mu.Lock()
-			ply := e.ply
-			pf := e.pf
+			same := e.pf == pf && e.ply == ply
 			e.mu.Unlock()
-			if ply == nil || pf == nil {
+			if !same {
 				return
 			}
 			// 源读完（整曲 EOF 或 CUE 片段结束）且声卡缓冲排空后触发一次 onEnd。
@@ -346,6 +358,8 @@ func (e *AudioEngine) TogglePlay() bool {
 
 // Seek 跳转到片段内相对秒。
 func (e *AudioEngine) Seek(seconds float64) {
+	e.opMu.Lock()
+	defer e.opMu.Unlock()
 	e.mu.Lock()
 	dec := e.dec
 	src := e.src
@@ -378,7 +392,13 @@ func (e *AudioEngine) Seek(seconds float64) {
 	if limit >= 0 {
 		src.remainingFrames.Store(int64((limit - seconds) * engineSampleRate))
 	}
-	pf.resume()
+	if pf.finished() {
+		// 预读协程已经读到底（曲终，或预读已越过末尾）：它的队列已关闭、不再产出，
+		// 必须重建队列并从这个新位置重新开始生产，否则跳回去会变成静音。
+		pf.restart()
+	} else {
+		pf.resume()
+	}
 	ply.Reset()
 	ply.Play()
 }
@@ -458,6 +478,13 @@ func (e *AudioEngine) Volume() float64 {
 
 // Stop 停止并释放当前解码器（同时清理物化的临时文件，若有）。
 func (e *AudioEngine) Stop() {
+	e.opMu.Lock()
+	defer e.opMu.Unlock()
+	e.stopLocked()
+}
+
+// stopLocked 与 Stop 相同，但要求调用方已持有 opMu（Load 内部复用）。
+func (e *AudioEngine) stopLocked() {
 	e.mu.Lock()
 	stopCh := e.stopCh
 	e.stopCh = nil

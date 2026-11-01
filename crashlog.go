@@ -8,6 +8,23 @@ import (
 	"time"
 )
 
+// installCrashOutput 把 Go 运行时的崩溃输出（任意 goroutine 的未捕获 panic、
+// fatal error、非法内存访问等）追加写入崩溃日志。Finder 启动的 App 没有终端，
+// stderr 会被系统丢弃，此前"闪退"因此完全不留痕迹；goSafe 只覆盖自己启动的
+// 协程，oto 声卡线程、Wails 调用线程里的 panic 都会直接终止进程。
+func installCrashOutput() {
+	f, err := os.OpenFile(crashLogPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	if err != nil {
+		return
+	}
+	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+		_ = f.Close()
+		return
+	}
+	// SetCrashOutput 内部已复制文件描述符，此处可安全关闭。
+	_ = f.Close()
+}
+
 // crashLogPath 返回崩溃日志文件路径（与 exe 同目录）。
 func crashLogPath() string {
 	exe, err := os.Executable()
