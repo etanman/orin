@@ -14,7 +14,7 @@ Set-Location $PSScriptRoot
 Write-Host "Embedding icon resource (go-winres)..." -ForegroundColor Cyan
 & go-winres simply --icon orin-mini.png --manifest gui --out rsrc --arch amd64 `
     --product-name "Orin" --file-description "Orin" `
-    --product-version 1.5.3 --file-version 1.5.3
+    --product-version 1.5.4 --file-version 1.5.4
 if ($LASTEXITCODE -ne 0) {
     Write-Host "go-winres failed, exit code $LASTEXITCODE" -ForegroundColor Red
     exit $LASTEXITCODE

@@ -83,6 +83,7 @@ const MID = {
   appMax: fnv32a("main.AppService.Maximize"),
   appClose: fnv32a("main.AppService.Close"),
   appVer: fnv32a("main.AppService.GetAppVersion"),
+  openURL: fnv32a("main.AppService.OpenURL"),
   getWinSize: fnv32a("main.AppService.GetWindowSize"),
   setWinSize: fnv32a("main.AppService.SetWindowSize"),
   open: fnv32a("main.LibraryService.OpenPaths"),
@@ -4034,6 +4035,17 @@ function openAbout() { aboutMask.classList.add("open"); Call.ByID(MID.appVer).th
 function closeAbout() { aboutMask.classList.remove("open"); }
 document.getElementById("btnAboutClose").addEventListener("click", closeAbout);
 aboutMask.addEventListener("mousedown", (e) => { if (e.target === aboutMask) closeAbout(); });
+
+// 关于对话框右下角图标：GitHub 问题反馈 / 支持作者（咖啡）。
+// data-url 为空表示占位（爱发电链接尚未接入），点击不动作、仅悬浮提示。
+document.getElementById("aboutMask").addEventListener("click", (e) => {
+  const link = e.target.closest(".about-link");
+  if (!link) return;
+  const url = link.getAttribute("data-url") || "";
+  if (!url) return;
+  e.preventDefault();
+  if (Call && MID.openURL) Call.ByID(MID.openURL, url).catch(() => {});
+});
 
 // 布局：左侧宽度
 let currentLeftW = parseInt(localStorage.getItem("orin.leftW") || "40", 10);

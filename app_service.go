@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os/exec"
+	"runtime"
+
 	"github.com/ebitengine/oto/v3"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -85,7 +88,20 @@ func (s *AppService) Quit() {
 }
 
 func (s *AppService) GetAppVersion() string {
-	return "1.5.3"
+	return "1.5.4"
+}
+
+// OpenURL 用系统默认浏览器打开外部链接（跨平台）。
+// 供"关于"对话框里的 GitHub 反馈 / 支持作者 图标使用。
+func (s *AppService) OpenURL(url string) error {
+	switch runtime.GOOS {
+	case "windows":
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+	case "darwin":
+		return exec.Command("open", url).Start()
+	default: // linux
+		return exec.Command("xdg-open", url).Start()
+	}
 }
 
 // SetLanguage 接收前端解析的界面语言（zh/zh-TW/en），用于动态重建系统托盘右键菜单文案。
