@@ -1692,7 +1692,7 @@ function refreshKnob(band) {
   const v = TONE[band];
   setKnobAngle(band, v);
   if (band === "speed") {
-    document.getElementById(KNOB_LABEL[band]).textContent = v.toFixed(1) + "×";
+    document.getElementById(KNOB_LABEL[band]).textContent = v.toFixed(2) + "×";
   } else {
     document.getElementById(KNOB_LABEL[band]).textContent = (v > 0 ? "+" : "") + v;
   }
