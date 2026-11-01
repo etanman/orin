@@ -10,11 +10,15 @@
 # =============================================================================
 set -euo pipefail
 
+# ---------- 锚定项目根（不依赖调用时的 cwd）----------------------------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
 LAME_VERSION="${LAME_VERSION:-v3.100}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
-BUILD_DIR="${BUILD_DIR:-$PWD/scripts/.ffbuild}"
+BUILD_DIR="${BUILD_DIR:-$ROOT_DIR/scripts/.ffbuild}"
 SRC_DIR="$BUILD_DIR/lame-src"
-OUT_DIR="${OUT_DIR:-$PWD/scripts/lib}"
+OUT_DIR="${OUT_DIR:-$ROOT_DIR/scripts/lib}"
 
 # ---------- 依赖检查 ---------------------------------------------------------
 for bin in gcc make git nasm; do

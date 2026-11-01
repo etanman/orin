@@ -14,11 +14,17 @@
 # =============================================================================
 set -euo pipefail
 
+# ---------- 锚定项目根（不依赖调用时的 cwd）----------------------------------
+# 脚本位于 scripts/build-ffmpeg-linux.sh，向上取一级即项目根。解析 $0 真实路径，
+# 兼容从任意目录执行（如 cd scripts 后 bash build-ffmpeg-linux.sh）。
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
 FFMPEG_VERSION="${FFMPEG_VERSION:-n9.0.2}"   # 与 Windows 版一致(9.0.2)，勿改
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
-BUILD_DIR="${BUILD_DIR:-$PWD/scripts/.ffbuild}"
+BUILD_DIR="${BUILD_DIR:-$ROOT_DIR/scripts/.ffbuild}"
 SRC_DIR="$BUILD_DIR/ffmpeg-src"
-OUT_DIR="${OUT_DIR:-$PWD/scripts/lib}"
+OUT_DIR="${OUT_DIR:-$ROOT_DIR/scripts/lib}"
 
 # ---------- 能力清单（按需增删） -------------------------------------------
 # 全部使用 FFmpeg 内置原生解码器，不依赖外部库，保证自包含。
