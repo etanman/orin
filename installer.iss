@@ -35,7 +35,7 @@ PrivilegesRequiredOverridesAllowed=dialog commandline
 ; 目录页设为 auto：per-user 模式自动落到 {localappdata}\Programs，per-machine 模式用 {autopf}
 DisableDirPage=auto
 OutputDir=dist
-OutputBaseFilename=OrinPlayer-Setup-{#MyAppVersion}
+OutputBaseFilename=Orin-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
