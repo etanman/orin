@@ -1,6 +1,5 @@
-<img width="1475" height="950" alt="image" src="https://github.com/user-attachments/assets/85b22459-1d62-41b9-9ccf-23bd8a91a664" />
-<img width="1475" height="950" alt="image" src="https://github.com/user-attachments/assets/9361c572-7354-4479-b9b0-fc088a24d464" />
-
+![输入图片说明](691462213-85b22459-1d62-41b9-9ccf-23bd8a91a664.png)
+![输入图片说明](691463645-9361c572-7354-4479-b9b0-fc088a24d464.png)
 # Orin
 
 一个简洁、沉浸式的跨平台本地音乐播放器。
