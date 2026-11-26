@@ -226,7 +226,11 @@
       <!-- 歌词面板 -->
       <div class="panel hidden" id="panel-lyrics">
         <div class="lyrics-src" id="lyricsMeta">暂无歌词</div>
-        <div class="lyrics" id="lyrics"></div>
+        <!-- 歌词滚动区与居中指示线放在同一层：线用 top:50% 天然居中，与滚动参照严格一致 -->
+        <div class="lyrics-wrap">
+          <div class="lyrics" id="lyrics"></div>
+          <div class="lyrics-seek-line" id="lyricsSeekLine"></div>
+        </div>
       </div>
 
       <!-- 专辑面板 -->

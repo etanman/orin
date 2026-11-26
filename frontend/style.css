@@ -937,15 +937,50 @@ body.light .album-card.selected .album-cover {
 
 /* ---------- 歌词 ---------- */
 .lyrics-src { text-align: center; font-size: 12px; color: var(--muted); padding: 6px 0 12px; }
-.lyrics { flex: 1; overflow-y: auto; padding: 10px 8px; }
+/* 歌词区外层：给居中指示线提供不随歌词滚动的定位参照 */
+.lyrics-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.lyrics {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 10px 8px;
+  /* 歌词区禁用文本选择：避免按住拖动时触发浏览器选择拖拽及其边缘自动滚动 */
+  user-select: none; -webkit-user-select: none;
+}
 .lyrics::-webkit-scrollbar { width: 8px; }
 .lyrics::-webkit-scrollbar-thumb { background: #33333f; border-radius: 4px; }
 .lyric-line {
-  padding: 7px 14px; font-size: 16px; color: var(--muted); text-align: center;
-  transition: all .4s; border-radius: 10px; line-height: 1.5;
+  /* 固定行盒高度 + flex 垂直居中：无论字号 16 还是 20，文字视觉中心都落在行盒正中，
+     与居中滚动后的横线严格对齐；同时字号变化不会改变行盒高度，不会顶动上下歌词 */
+  min-height: 38px; display: flex; align-items: center; justify-content: center;
+  padding: 0 14px; box-sizing: border-box;
+  font-size: 16px; color: var(--muted); text-align: center;
+  transition: all .4s; border-radius: 10px; line-height: 1.2;
 }
 .lyric-line.active { color: #fff; font-size: 20px; font-weight: 600; text-shadow: 0 0 20px var(--glow); }
 .lyric-empty { text-align: center; color: var(--muted); margin-top: 40px; font-size: 14px; }
+
+/* 拖动歌词定位进度：封面色指示线 + 目标歌词行高亮 */
+#panel-lyrics { position: relative; }
+/* 与播放列表重排的插入指示线（.drag-line）保持同一视觉：半透明封面色 + 柔和光晕 */
+.lyrics-seek-line {
+  position: absolute; top: 50%; left: 0; right: 0; height: 1px; border-radius: 1px; opacity: 0;
+  background: var(--line-accent);
+  box-shadow: 0 0 8px 1.5px var(--line-glow);
+  pointer-events: none; z-index: 5;
+  transform: translateY(-.5px); transition: opacity .12s;
+}
+#panel-lyrics.seeking .lyrics-seek-line { opacity: 1; }
+#panel-lyrics.seeking .lyrics { cursor: ns-resize; user-select: none; -webkit-user-select: none; }
+/* 拖动期间关闭过渡：行高已固定，字号切换不会改变行盒高度，也就不会顶动上下歌词 */
+#panel-lyrics.seeking .lyric-line { transition: none; }
+/* 拖动期间：所有行（含当前播放行、目标行）统一不放大，仅靠颜色区分，
+   避免拖动时任何行出现放大字号变化 */
+#panel-lyrics.seeking .lyric-line.active {
+  color: var(--muted); font-size: 16px; font-weight: 400; text-shadow: none;
+}
+/* 目标行：只变色、不放大 */
+#panel-lyrics.seeking .lyric-line.seek-target {
+  color: rgba(var(--accent), 1); font-size: 16px; font-weight: 400;
+  text-shadow: none;
+}
 
 /* 拖拽提示 */
 .drop-hint {

@@ -2414,7 +2414,10 @@ async function loadLyricsFor(t) {
     });
     meta.textContent = (lyricsSource === "library" ? "© 本地歌词库" : lyricsSource === "embedded" ? "© 音频内嵌歌词" : lyricsSource === "file" ? "© 本地歌词文件" : lyricsSource === "online" ? "© 在线歌词 · LRCLIB" : "") + " — " + (t.title || "") + " / " + (t.artist || "");
     lyricFollow = !!playing; // 新曲目恢复跟随（若正在播放）
+    lastLyricIdx = -1; // 新曲目歌词已重建，强制重新对齐
+    applyLyricCentering(); // 歌词已重建，重算首尾居中的上下留白
     updateLyrics(Number(document.getElementById("seek").value) * 1000 || 0);
+    if (lyrBox.clientHeight > 0) alignLyricsToCurrent(false); // 面板可见时立即定位
   } catch (e) {
     box.innerHTML = '<div class="lyric-empty">歌词获取失败</div>';
   }
@@ -2429,12 +2432,25 @@ function showPanel(name) {
 // 播放时跟随；暂停/停止后解除跟随，允许用户自由上下翻看任意段落，恢复播放后再跟随。
 let lyricFollow = true;
 
+// 拖动歌词定位进度的状态（声明提前，供 updateLyrics/setLyricFollow 判断是否正在拖动）
+const lyrBox = document.getElementById("lyrics");
+const lyrPanelEl = document.getElementById("panel-lyrics");
+const lyrSeekLine = document.getElementById("lyricsSeekLine");
+let lyrDrag = null; // { startY, lastY, active, prevFollow, idx }
+let lyrUiRaf = 0;   // 拖动 UI 统一在下一帧刷新，保证滚动位置与高亮判定同帧
+let lyrCenterRaf = 0; // 平滑居中滚动的动画句柄
+let lyrNoAutoScroll = false; // 松手那一次抑制自动居中，让画面停在原位置
+let lastLyricIdx = -1;       // 上一次自动跟随滚动所处的歌词行；只有该行变化时才滚动
+function lyricDragging() { return !!(lyrDrag && lyrDrag.active); }
+
 function setLyricFollow(follow) {
+  if (lyricDragging()) return; // 拖动歌词定位时，播放进度推进不得改变跟随/滚动状态
   follow = !!follow;
   if (follow === lyricFollow) return; // 状态未变（如播放中的每次进度推送）不重复处理
   lyricFollow = follow;
   if (follow) {
     // 恢复跟随：立即滚到当前句
+    lastLyricIdx = -1; // 强制重新对齐一次
     const cur = Number(document.getElementById("seek").value) * 1000 || 0;
     updateLyrics(cur);
   }
@@ -2449,11 +2465,180 @@ function updateLyrics(ms) {
   if (idx < 0) return;
   const lines = document.querySelectorAll(".lyric-line");
   lines.forEach((d, i) => d.classList.toggle("active", i === idx));
-  if (idx >= 0 && lyricFollow) {
-    const active = lines[idx];
-    if (active && lines.length > 4) active.scrollIntoView({ block: "center", behavior: "smooth" });
+  // 只在歌词行真正切换时滚动：同一句播放期间不重复居中，避免画面被反复微调
+  if (idx >= 0 && lyricFollow && !lyricDragging() && !lyrNoAutoScroll && idx !== lastLyricIdx) {
+    if (lines.length > 4) centerLyricLine(idx, "smooth");
+  }
+  lastLyricIdx = idx;
+}
+
+// 把第 idx 行滚动到歌词容器正中。
+// 指示线由 CSS top:50% 固定在同一容器的正中，两者参照完全相同。
+// 这里用自实现的缓动并在结束时精确赋值，避免浏览器平滑滚动的取整误差。
+function centerLyricLine(idx, behavior) {
+  const row = lyrBox.querySelectorAll(".lyric-line")[idx];
+  if (!row) return;
+  const boxRect = lyrBox.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  const max = lyrBox.scrollHeight - lyrBox.clientHeight;
+  const target = Math.max(0, Math.min(
+    lyrBox.scrollTop + (r.top + r.height / 2 - (boxRect.top + boxRect.height / 2)), max));
+  if (lyrCenterRaf) { cancelAnimationFrame(lyrCenterRaf); lyrCenterRaf = 0; }
+  if (behavior !== "smooth") { lyrBox.scrollTop = target; return; }
+  const start = lyrBox.scrollTop;
+  const delta = target - start;
+  if (Math.abs(delta) < 1) { lyrBox.scrollTop = target; return; }
+  const dur = 240, t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3); // easeOutCubic
+    lyrBox.scrollTop = start + delta * e;
+    if (k < 1) {
+      lyrCenterRaf = requestAnimationFrame(step);
+    } else {
+      lyrCenterRaf = 0;
+      lyrBox.scrollTop = target; // 收尾精确对齐
+    }
+  };
+  lyrCenterRaf = requestAnimationFrame(step);
+}
+
+// 立即把歌词定位到当前播放句（切回歌词页、切歌时调用）。
+// 否则要等到播放推进到下一句（可能好几秒）才会触发一次居中。
+function alignLyricsToCurrent(smooth) {
+  if (!lyrics.length) return;
+  if (lyrBox.querySelectorAll(".lyric-line").length === 0) return;
+  const ms = Number(document.getElementById("seek").value) * 1000 || 0;
+  let idx = 0;
+  for (let i = 0; i < lyrics.length; i++) { if (lyrics[i].time <= ms) idx = i; else break; }
+  lastLyricIdx = idx;
+  centerLyricLine(idx, smooth ? "smooth" : "auto");
+}
+
+// ===== 拖动歌词定位进度 =====
+// 歌词区正中固定一条封面色指示线；上下拖动歌词内容（像滚动列表），
+// 中心线指向哪句就高亮哪句；松开后播放进度跳到该句对应时间点。
+
+// 上下各留约半屏空白，让第一句和最后一句也能滚到歌词区正中。
+function applyLyricCentering() {
+  const box = document.getElementById("lyrics");
+  if (!box) return;
+  const lines = box.querySelectorAll(".lyric-line");
+  const h = box.clientHeight;
+  if (!h || !lines.length) {
+    box.style.paddingTop = "";
+    box.style.paddingBottom = "";
+    return;
+  }
+  const padTop = Math.max(10, Math.round((h - lines[0].offsetHeight) / 2));
+  const padBottom = Math.max(10, Math.round((h - lines[lines.length - 1].offsetHeight) / 2));
+  box.style.paddingTop = padTop + "px";
+  box.style.paddingBottom = padBottom + "px";
+}
+
+// 指示线的位置由 CSS top:50% 固定（与歌词容器同一层），无需按坐标换算。
+function positionLyricSeekLine() { lyrSeekLine.style.top = "50%"; }
+
+// 找到位于 clientY 处的歌词行；落在行间空白时取垂直距离最近的一行。
+function lyricLineAt(clientY) {
+  const lines = lyrBox.querySelectorAll(".lyric-line");
+  if (!lines.length) return null;
+  let best = -1, bestDist = Infinity;
+  for (let i = 0; i < lines.length; i++) {
+    const r = lines[i].getBoundingClientRect();
+    if (clientY >= r.top && clientY <= r.bottom) return { lines, idx: i };
+    const d = clientY < r.top ? r.top - clientY : clientY - r.bottom;
+    if (d < bestDist) { bestDist = d; best = i; }
+  }
+  return best >= 0 ? { lines, idx: best } : null;
+}
+
+// 刷新中心线所指的歌词行高亮（线本身不动）。
+// 判定点直接取指示线的实际渲染位置（含 transform），确保"线压在哪行，哪行就变色"。
+function updateLyricDragUI() {
+  const lr = lyrSeekLine.getBoundingClientRect();
+  const hit = lyricLineAt(lr.top + lr.height / 2);
+  lyrBox.querySelectorAll(".lyric-line.seek-target").forEach(el => el.classList.remove("seek-target"));
+  if (hit) hit.lines[hit.idx].classList.add("seek-target");
+  lyrDrag.idx = hit ? hit.idx : -1;
+}
+
+// 拖动中的滚动与高亮放到同一帧刷新：避免滚动位置尚未更新时按旧位置算高亮，导致错开一行。
+function scheduleLyricDragUI() {
+  if (lyrUiRaf) return;
+  lyrUiRaf = requestAnimationFrame(() => {
+    lyrUiRaf = 0;
+    if (!lyricDragging()) return;
+    positionLyricSeekLine();
+    updateLyricDragUI();
+  });
+}
+
+function endLyricDrag(commit) {
+  if (!lyrDrag) return;
+  const d = lyrDrag;
+  lyrDrag = null;
+  if (lyrUiRaf) { cancelAnimationFrame(lyrUiRaf); lyrUiRaf = 0; }
+  lyrPanelEl.classList.remove("seeking");
+  lyrBox.querySelectorAll(".lyric-line.seek-target").forEach(el => el.classList.remove("seek-target"));
+  if (!d.active) return; // 只是单击歌词，不改变进度
+  if (commit && d.idx >= 0 && lyrics[d.idx]) {
+    const sec = Math.max(0, lyrics[d.idx].time / 1000);
+    const seekEl = document.getElementById("seek");
+    seekEl.value = sec;
+    setSeekFill(sec, parseFloat(seekEl.max) || 1);
+    document.getElementById("curTime").textContent = fmtTime(sec);
+    if (cdMode && tracks[current] && tracks[current].isCD) Call.ByID(MID.cdSeek, sec);
+    else Call.ByID(MID.seek, sec);
+  }
+  // 松手后把目标行平滑滚到容器正中（与横线同一参照），让放大的歌词正好压在线上。
+  // 此前的"下移"是浏览器选择拖拽的自动滚动造成的，已由 pointerdown preventDefault 解决，
+  // 这里只做一次单向的平滑居中。
+  lyricFollow = d.prevFollow;
+  lyrNoAutoScroll = true;
+  updateLyrics(Number(document.getElementById("seek").value) * 1000 || 0);
+  lyrNoAutoScroll = false;
+  if (d.idx >= 0) {
+    lastLyricIdx = d.idx; // 已按目标行居中，避免后续重复居中
+    centerLyricLine(d.idx, "smooth");
   }
 }
+
+lyrBox.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || !lyrics.length) return;
+  // 关键：阻止浏览器把这次按住拖动当成"文本选择拖拽"。
+  // 否则会额外触发选择区的边缘自动滚动（autoscroll），与手动滚动叠加，造成画面位移/跳动。
+  e.preventDefault();
+  if (lyrCenterRaf) { cancelAnimationFrame(lyrCenterRaf); lyrCenterRaf = 0; }
+  lyrNoAutoScroll = false;
+  lyrDrag = { startY: e.clientY, lastY: e.clientY, active: false, prevFollow: lyricFollow, idx: -1 };
+});
+document.addEventListener("pointermove", (e) => {
+  if (!lyrDrag) return;
+  if (!lyrDrag.active) {
+    if (Math.abs(e.clientY - lyrDrag.startY) < 5) return; // 未超过阈值，仍视为单击
+    lyrDrag.active = true;
+    // 进入拖动会统一行高（当前播放行 20px→16px），先记录中心锚点行，加类后补偿滚动，避免内容瞬间跳动
+    const boxRect0 = lyrBox.getBoundingClientRect();
+    const hit0 = lyricLineAt(boxRect0.top + boxRect0.height / 2);
+    const anchorTop = hit0 ? hit0.lines[hit0.idx].getBoundingClientRect().top : 0;
+    lyrPanelEl.classList.add("seeking");
+    if (hit0) lyrBox.scrollTop += hit0.lines[hit0.idx].getBoundingClientRect().top - anchorTop;
+    positionLyricSeekLine();
+    lyricFollow = false; // 静默关闭跟随，避免自动滚动与拖动打架
+    const sel = window.getSelection && window.getSelection();
+    if (sel) sel.removeAllRanges();
+  }
+  e.preventDefault();
+  const dy = e.clientY - lyrDrag.lastY;
+  lyrDrag.lastY = e.clientY;
+  lyrBox.scrollTop -= dy; // 歌词内容随指针上下滚动，中心线保持不动
+  scheduleLyricDragUI();
+});
+document.addEventListener("pointerup", () => endLyricDrag(true));
+document.addEventListener("pointercancel", () => endLyricDrag(false));
+window.addEventListener("resize", positionLyricSeekLine);
+window.addEventListener("resize", applyLyricCentering);
 
 // ===== 标签页 =====
 // 专辑墙：汇总所有列表的专辑，按文件路径去重，网格自适应换行
@@ -2545,6 +2730,11 @@ document.querySelectorAll(".tab").forEach(tab => {
     if (tab.dataset.panel === "albums") {
       const fp = albumsFingerprint();
       if (fp !== albumsFpCache) { albumsFpCache = fp; renderAlbums(); }
+    }
+    // 歌词面板从隐藏变为可见后才能拿到真实高度，此时重算首尾居中留白并立即定位到当前句
+    if (tab.dataset.panel === "lyrics") {
+      applyLyricCentering();
+      alignLyricsToCurrent(false);
     }
   });
 });
