@@ -217,7 +217,12 @@
           <div class="pl-right"></div>
         </div>
         <div class="list-toolbar">
-          <input type="text" id="searchBox" class="search" placeholder="搜索歌曲、艺术家、专辑…" data-i18n-placeholder="placeholderSearch" />
+          <div class="search-wrap">
+            <input type="text" id="searchBox" class="search" placeholder="搜索歌曲、艺术家、专辑…" data-i18n-placeholder="placeholderSearch" />
+            <button type="button" class="search-clear" id="searchClear" title="清除" aria-label="清除">
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+            </button>
+          </div>
           <div class="list-info" id="listInfo">0 首</div>
         </div>
         <div class="queue" id="queue"></div>

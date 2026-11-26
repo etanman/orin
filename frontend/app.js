@@ -2740,7 +2740,19 @@ document.querySelectorAll(".tab").forEach(tab => {
 });
 
 // ===== 搜索 =====
-document.getElementById("searchBox").addEventListener("input", renderQueue);
+const searchBox = document.getElementById("searchBox");
+const searchWrap = searchBox.closest(".search-wrap");
+function updateSearchClear() {
+  searchWrap.classList.toggle("has-value", searchBox.value.length > 0);
+}
+searchBox.addEventListener("input", () => { renderQueue(); updateSearchClear(); });
+document.getElementById("searchClear").addEventListener("click", () => {
+  searchBox.value = "";
+  updateSearchClear();
+  renderQueue();
+  searchBox.focus();
+});
+updateSearchClear(); // 初始化（如 rememberPlay 恢复的曲目触发过搜索）
 
 // ===== 播放模式（循环 + 随机合并，随机也是循环的一种）=====
 // 依次切换：顺序播放 → 列表循环 → 单曲循环 → 随机播放 → 回到顺序播放
