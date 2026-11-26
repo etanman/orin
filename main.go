@@ -146,7 +146,7 @@ func main() {
 		Description: "A modern music player replacing foobar2000",
 		Icon:        runtimeIcon(),
 		Assets: application.AssetOptions{
-			Handler: coverHTTPMiddleware(application.BundledAssetFileServer(assets)),
+			Handler: uiScaleMiddleware(coverHTTPMiddleware(application.BundledAssetFileServer(assets))),
 		},
 		Services: []application.Service{
 			application.NewService(&LibraryService{}),
