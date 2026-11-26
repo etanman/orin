@@ -76,11 +76,16 @@ func uiScaleMiddleware(next http.Handler) http.Handler {
 			rec.flushTo(w)
 			return
 		}
+		cfg := loadConfig()
 		scale := 1.0
-		if s, ok := windowScales[loadConfig().WindowSize]; ok {
+		if s, ok := windowScales[cfg.WindowSize]; ok {
 			scale = s
 		}
-		scaleStyle := `<style>:root{--ui-scale:` + strconv.FormatFloat(scale, 'g', -1, 64) + `}</style>`
+		leftW := cfg.LeftWidth
+		if leftW <= 0 {
+			leftW = 40
+		}
+		scaleStyle := `<style>:root{--ui-scale:` + strconv.FormatFloat(scale, 'g', -1, 64) + `;--left-w:` + strconv.Itoa(leftW) + `%}</style>`
 		html := strings.Replace(string(rec.body.Bytes()), "</head>", scaleStyle+"</head>", 1)
 
 		h := w.Header()
