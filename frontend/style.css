@@ -673,7 +673,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   border-radius: var(--radius); overflow: hidden;
   box-shadow: 0 20px 60px rgba(0,0,0,.4);
 }
-.panel-tabs { display: flex; gap: 4px; padding: 10px 14px 0; }
+.panel-tabs { display: flex; gap: 4px; padding: 4px 14px 0; }
 .tab {
   flex: 1; padding: 10px; border: none; background: transparent; color: var(--muted);
   font-size: 14px; cursor: pointer; border-radius: 10px 10px 0 0; transition: all .2s; position: relative;
