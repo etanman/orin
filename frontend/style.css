@@ -997,6 +997,41 @@ body.light .album-card.selected .album-cover {
   text-shadow: none;
 }
 
+/* 彩蛋：雨特效层（歌词/歌名含"雨"时启用） */
+#rainBox {
+  position: absolute; inset: 0; z-index: 1; overflow: hidden;
+  pointer-events: none; opacity: 0; transition: opacity .6s ease;
+}
+#panel-lyrics.rain-on #rainBox { opacity: 1; }
+.rain-drop {
+  position: absolute; top: 0; width: 1px;
+  background: linear-gradient(rgba(200,220,255,.0), rgba(220,235,255,.55));
+  pointer-events: none;
+}
+/* 浅色主题：雨滴改用淡蓝色，白色在白底上太不明显 */
+body.light .rain-drop {
+  background: linear-gradient(rgba(120,150,210,.0), rgba(140,175,230,.45));
+}
+
+/* 彩蛋：雪特效层（歌词/歌名含"雪"时启用） */
+#snowBox {
+  position: absolute; inset: 0; z-index: 1; overflow: hidden;
+  pointer-events: none; opacity: 0; transition: opacity .6s ease;
+}
+#panel-lyrics.snow-on #snowBox { opacity: 1; }
+/* 雪花：形状由 JS 每片随机生成（多个随机位置的光斑叠加），这里只定基础。
+   --sf 为颜色三元组，深色主题白色、浅色主题淡蓝灰 */
+.snow-flake {
+  position: absolute; top: 0; left: 0;
+  pointer-events: none; will-change: transform, opacity;
+  --sf: 255, 255, 255;
+  /* 极轻模糊：抹平渐变叠加处的细微圆边，保留清晰的团块感 */
+  filter: blur(.3px);
+}
+body.light .snow-flake { --sf: 172, 196, 226; }
+/* 近景稍大的雪花：轻微失焦，形成景深 */
+.snow-flake.near { filter: blur(.8px); }
+
 /* 拖拽提示 */
 .drop-hint {
   position: fixed; inset: 0; z-index: 99; display: none;

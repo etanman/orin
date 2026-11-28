@@ -2388,6 +2388,253 @@ function handleGroupDrop(e) {
   dragGroup = null;
 }
 
+// ===== 彩蛋：雨特效（歌词/歌名含多语言"雨"关键词时在歌词面板启用） =====
+// 中日韩等不以空格分词的语言：直接按子串判断
+const rainKeywords = [
+  // 中文
+  "雨", "下雨", "雨天", "大雨", "小雨", "阵雨", "暴雨", "烟雨", "夜雨", "听雨", "梅雨", "春雨", "夏雨", "秋雨", "冬雨", "风雨",
+  // 日文
+  "レイン",
+  // 韩文
+  "비",
+  // 俄文（西里尔字母无 \b 概念，用子串）
+  "дождь"
+];
+// 拉丁字母语言：按整词匹配，避免 rainbow / drain / regenerate 之类误判
+const rainLatinRe = /\b(?:rain(?:y|ing|ed|s|drop|drops|fall|falls|storm|storms)?|showers?|drizzle|downpour|thunderstorm|pluie|pleuvoir|lluvia|regen)\b/i;
+// 借喻/惯用语：语境里的「雨/雪」只是比兴，不指天气本身，检测前先整词剔除
+const rainIdioms = [
+  "风雨之后", "风雨过后", "风雨同舟", "风雨无阻", "风雨兼程", "风风雨雨",
+  "经历风雨", "历经风雨", "呼风唤雨", "春风化雨", "腥风血雨", "枪林弹雨",
+  "未雨绸缪", "风吹雨打", "满城风雨", "沐雨栉风"
+];
+// 明确的降水描写（强信号）
+const rainStrongRe = /下雨|大雨|小雨|暴雨|阵雨|雷雨|烟雨|夜雨|听雨|春雨|夏雨|秋雨|冬雨|雨滴|雨点|雨声|雨水|雨季|雨夜|雨幕|雨丝|雨帘|落雨|雨落|飘雨/;
+// 正文里的日/韩/俄关键词（这些语言不以空格分词）
+const rainBodyKeywords = ["レイン", "비", "дождь"];
+function stripIdioms(text, list) {
+  let s = text;
+  for (const p of list) s = s.split(p).join("");
+  return s;
+}
+function detectRain(track, lyricsArr) {
+  const title = (track && track.title) || "";
+  const body = (lyricsArr || []).map(l => (l && l.text) || "").join("\n");
+  const cleanTitle = stripIdioms(title, rainIdioms);
+  const cleanBody = stripIdioms(body, rainIdioms);
+  // 1) 标题命中即触发（歌名就是主题）
+  if (rainLatinRe.test(cleanTitle)) return true;
+  if (rainKeywords.some(kw => cleanTitle.includes(kw))) return true;
+  // 2) 正文里明确的降水描写
+  if (rainLatinRe.test(cleanBody)) return true;
+  if (rainStrongRe.test(cleanBody)) return true;
+  if (rainBodyKeywords.some(kw => cleanBody.includes(kw))) return true;
+  // 3) 只剩零散单字「雨」时，至少要出现两次才认为在写雨
+  const n = (cleanBody.match(/雨/g) || []).length;
+  return n >= 2;
+}
+let rainActive = false, rainSpawnTimer = null, rainUpdateTimer = null;
+function stopRain() {
+  if (!rainActive) return;
+  rainActive = false;
+  if (rainSpawnTimer) clearInterval(rainSpawnTimer);
+  if (rainUpdateTimer) clearInterval(rainUpdateTimer);
+  rainSpawnTimer = null; rainUpdateTimer = null;
+  const panel = document.getElementById("panel-lyrics");
+  if (panel) panel.classList.remove("rain-on");
+  const box = document.getElementById("rainBox");
+  if (box) box.innerHTML = "";
+}
+function startRain() {
+  if (rainActive) return;
+  const box = document.getElementById("rainBox");
+  const panel = document.getElementById("panel-lyrics");
+  if (!box || !panel) return;
+  rainActive = true;
+  panel.classList.add("rain-on");
+  // spawn：每 40ms 新增一个雨滴（与参考代码一致）
+  rainSpawnTimer = setInterval(() => {
+    const drop = document.createElement("div");
+    drop.className = "rain-drop";
+    drop.style.height = "20px";          // 固定 20px（参考代码）
+    drop.style.left = (Math.random() * box.clientWidth) + "px";
+    drop.style.top = "0";
+    drop.style.opacity = Math.random();
+    drop.dataset.race = "0";
+    box.appendChild(drop);
+  }, 40);
+  // update：每 20ms 所有雨滴下落，race++ 累加模拟重力加速（参考代码的 race++）
+  rainUpdateTimer = setInterval(() => {
+    if (!rainActive) return;
+    const h = box.clientHeight;
+    const drops = box.children;
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      let race = parseInt(d.dataset.race, 10);
+      race++;
+      const y = parseInt(d.style.top, 10) + race;
+      if (y > h) { box.removeChild(d); }
+      else { d.dataset.race = race; d.style.top = y + "px"; }
+    }
+  }, 20);
+}
+// 检查当前曲目+歌词是否命中雨关键词，且歌词面板可见时 → 启动/停止
+function checkRain() {
+  const panel = document.getElementById("panel-lyrics");
+  if (!panel || panel.classList.contains("hidden")) { stopRain(); return; }
+  const hit = detectRain(playingTrack, lyrics);
+  if (hit && !rainActive) startRain();
+  else if (!hit && rainActive) stopRain();
+}
+
+// ===== 彩蛋：雪特效（歌词/歌名含多语言"雪"关键词时在歌词面板启用） =====
+const snowKeywords = [
+  // 中文
+  "雪", "下雪", "雪花", "雪景", "风雪", "冰雪", "初雪", "大雪", "小雪", "白雪",
+  // 日文
+  "スノー",
+  // 韩文
+  "눈",
+  // 俄文（西里尔字母无 \b 概念，用子串）
+  "снег"
+];
+// 拉丁字母语言：整词匹配，避免 snowboard / snowman 之类误判
+const snowLatinRe = /\b(?:snow(?:y|ing|s|flake|flakes|fall|falls|storm|storms|stormy)?|blizzard|neige|nieve|schnee)\b/i;
+// 借喻/惯用语：其中的「雪」只是比兴或形容，不指下雪
+const snowIdioms = [
+  "雪上加霜", "雪中送炭", "雪白", "雪亮", "雪藏", "雪耻", "昭雪", "洗雪",
+  "报仇雪恨", "沉冤得雪", "阳春白雪", "冰雪聪明"
+];
+// 明确的下雪描写（强信号）
+const snowStrongRe = /下雪|大雪|小雪|暴雪|雪花|雪片|雪景|风雪|冰雪|初雪|白雪|雪夜|雪地|雪原|飘雪|落雪|雪落|雪纷飞|飞雪/;
+const snowBodyKeywords = ["スノー", "눈", "снег"];
+function detectSnow(track, lyricsArr) {
+  const title = (track && track.title) || "";
+  const body = (lyricsArr || []).map(l => (l && l.text) || "").join("\n");
+  const cleanTitle = stripIdioms(title, snowIdioms);
+  const cleanBody = stripIdioms(body, snowIdioms);
+  // 1) 标题命中即触发
+  if (snowLatinRe.test(cleanTitle)) return true;
+  if (snowKeywords.some(kw => cleanTitle.includes(kw))) return true;
+  // 2) 正文里明确的下雪描写
+  if (snowLatinRe.test(cleanBody)) return true;
+  if (snowStrongRe.test(cleanBody)) return true;
+  if (snowBodyKeywords.some(kw => cleanBody.includes(kw))) return true;
+  // 3) 只剩零散单字「雪」时，至少出现两次才算在写雪
+  const n = (cleanBody.match(/雪/g) || []).length;
+  return n >= 2;
+}
+let snowActive = false, snowSpawnTimer = null, snowUpdateTimer = null;
+function stopSnow() {
+  if (!snowActive) return;
+  snowActive = false;
+  if (snowSpawnTimer) clearInterval(snowSpawnTimer);
+  if (snowUpdateTimer) clearInterval(snowUpdateTimer);
+  snowSpawnTimer = null; snowUpdateTimer = null;
+  const panel = document.getElementById("panel-lyrics");
+  if (panel) panel.classList.remove("snow-on");
+  const box = document.getElementById("snowBox");
+  if (box) box.innerHTML = "";
+}
+function startSnow() {
+  if (snowActive) return;
+  const box = document.getElementById("snowBox");
+  const panel = document.getElementById("panel-lyrics");
+  if (!box || !panel) return;
+  snowActive = true;
+  panel.classList.add("snow-on");
+  // spawn：每 90ms 一片雪花
+  snowSpawnTimer = setInterval(() => {
+    // 大小分布：小雪花多、大雪花少；上限压到 7px，避免大到看出轮廓边界
+    const size = 2 + Math.pow(Math.random(), 1.9) * 5; // 2~7px
+    const flake = document.createElement("div");
+    // 近景稍大的雪花轻微失焦（景深），形状下面随机生成
+    flake.className = "snow-flake" + (size >= 5.5 ? " near" : "");
+    flake.style.width = size + "px";
+    flake.style.height = size + "px";
+    // 毛绒质感：一个柔和主团 + 紧贴核心的极淡小绒毛（不飞出去，避免看出并列的圆）
+    const layers = [];
+    const mx = 50 + (Math.random() * 10 - 5);   // 主团中心轻微偏移，形状不对称
+    const my = 50 + (Math.random() * 10 - 5);
+    const mainR = 46 + Math.random() * 14;      // 主团衰减半径
+    layers.push(
+      "radial-gradient(circle at " + mx.toFixed(0) + "% " + my.toFixed(0) + "%, " +
+      "rgba(var(--sf),.95) 0%, rgba(var(--sf),.86) 34%, rgba(var(--sf),.48) 56%, rgba(var(--sf),0) " + mainR.toFixed(0) + "%)"
+    );
+    const fuzz = 1 + (Math.random() * 3 | 0);   // 1~3 簇绒毛
+    for (let k = 0; k < fuzz; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 18 + Math.random() * 14;     // 只在主团边缘附近，不外扩
+      const fx = 50 + Math.cos(ang) * dist;
+      const fy = 50 + Math.sin(ang) * dist;
+      const fr = 16 + Math.random() * 14;       // 绒毛很小
+      const fa = 0.16 + Math.random() * 0.2;    // 很淡，只做边缘细碎感
+      layers.push(
+        "radial-gradient(circle at " + fx.toFixed(0) + "% " + fy.toFixed(0) + "%, " +
+        "rgba(var(--sf)," + fa.toFixed(2) + ") 0%, rgba(var(--sf),0) " + fr.toFixed(0) + "%)"
+      );
+    }
+    flake.style.backgroundImage = layers.join(", ");
+    const baseX = Math.random() * box.clientWidth;
+    flake.dataset.size = size.toFixed(2);
+    flake.dataset.y = (-size).toFixed(2);
+    flake.dataset.baseX = baseX;
+    flake.dataset.speed = (0.35 + Math.random() * 1.0).toFixed(2);   // 0.35~1.35 px/帧
+    flake.dataset.amp = (7 + Math.random() * 16).toFixed(1);         // 摇摆振幅 7~23px（更轻）
+    flake.dataset.freq = (0.0022 + Math.random() * 0.005).toFixed(4); // 摇摆频率（更缓）
+    flake.dataset.phase = (Math.random() * Math.PI * 2).toFixed(3);
+    flake.dataset.op = (0.35 + Math.random() * 0.5).toFixed(2);
+    flake.dataset.rot = (Math.random() * 360).toFixed(1);
+    flake.dataset.rotSpd = (-0.6 + Math.random() * 1.2).toFixed(2);  // 自转速度
+    // 翻转：絮状团块只是缓慢地轻微收缩/舒张 + 亮度起伏，周期 5~15 秒
+    flake.dataset.flip = (Math.random() * Math.PI * 2).toFixed(3);
+    flake.dataset.flipSpd = (0.014 + Math.random() * 0.04).toFixed(4);
+    flake.style.transform = "translate3d(" + baseX + "px," + (-size) + "px,0) rotate(" + flake.dataset.rot + "deg)";
+    box.appendChild(flake);
+  }, 90);
+  // update：每 30ms 下落 + sin 摇摆 + 全局风漂移 + 自转 + 明暗闪烁
+  snowUpdateTimer = setInterval(() => {
+    if (!snowActive) return;
+    const h = box.clientHeight;
+    const flakes = box.children;
+    for (let i = flakes.length - 1; i >= 0; i--) {
+      const f = flakes[i];
+      const size = parseFloat(f.dataset.size);
+      const y = parseFloat(f.dataset.y) + parseFloat(f.dataset.speed);
+      if (y > h + size) { box.removeChild(f); continue; }
+      const baseX = parseFloat(f.dataset.baseX);
+      const amp = parseFloat(f.dataset.amp);
+      const freq = parseFloat(f.dataset.freq);
+      const phase = parseFloat(f.dataset.phase);
+      // 每片独立摆动：主频 + 一个弱二级频，轨迹不规则但各自为政（相位随机错开）
+      const sway = Math.sin(y * freq + phase) * amp
+                 + Math.sin(y * freq * 2.3 + phase * 1.6) * amp * 0.3;
+      const x = baseX + sway;
+      const rot = parseFloat(f.dataset.rot) + parseFloat(f.dataset.rotSpd);
+      // 翻转：|cos| 1→0→1，片状正面→侧面→正面；侧面压扁且变暗，正面最亮
+      const flipA = parseFloat(f.dataset.flip) + parseFloat(f.dataset.flipSpd);
+      const face = Math.abs(Math.cos(flipA));        // 0~1，1=正对观察者
+      // 絮状团块翻转：横向只轻微收缩（0.72~1），纵向配合一点，亮度随之起伏
+      const sx = (0.72 + face * 0.28).toFixed(2);
+      const sy = (0.9 + face * 0.1).toFixed(2);
+      const light = 0.62 + face * 0.38;
+      f.dataset.y = y.toFixed(2);
+      f.dataset.rot = rot.toFixed(1);
+      f.dataset.flip = flipA.toFixed(3);
+      f.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0) rotate(" + rot.toFixed(0) + "deg) scale(" + sx + "," + sy + ")";
+      f.style.opacity = (parseFloat(f.dataset.op) * light).toFixed(3);
+    }
+  }, 30);
+}
+// 检查当前曲目+歌词是否命中雪关键词，且歌词面板可见时 → 启动/停止
+function checkSnow() {
+  const panel = document.getElementById("panel-lyrics");
+  if (!panel || panel.classList.contains("hidden")) { stopSnow(); return; }
+  const hit = detectSnow(playingTrack, lyrics);
+  if (hit && !snowActive) startSnow();
+  else if (!hit && snowActive) stopSnow();
+}
+
 // ===== 歌词 =====
 async function loadLyricsFor(t) {
   const meta = document.getElementById("lyricsMeta");
@@ -2402,6 +2649,8 @@ async function loadLyricsFor(t) {
     if (lyrics.length === 0) {
       box.innerHTML = '<div class="lyric-empty">暂无歌词</div>';
       meta.textContent = "未找到歌词（" + (t.title || "") + "）";
+      checkRain(); // 就算没歌词，歌名命中雨关键词也该下雨
+      checkSnow();
       return;
     }
     box.innerHTML = "";
@@ -2418,8 +2667,12 @@ async function loadLyricsFor(t) {
     applyLyricCentering(); // 歌词已重建，重算首尾居中的上下留白
     updateLyrics(Number(document.getElementById("seek").value) * 1000 || 0);
     if (lyrBox.clientHeight > 0) alignLyricsToCurrent(false); // 面板可见时立即定位
+    checkRain(); // 新曲目歌词加载完成，检查是否需要启动雨特效
+    checkSnow();
   } catch (e) {
     box.innerHTML = '<div class="lyric-empty">歌词获取失败</div>';
+    checkRain();
+    checkSnow();
   }
 }
 
@@ -2727,6 +2980,8 @@ document.querySelectorAll(".tab").forEach(tab => {
     document.querySelectorAll(".panel").forEach(x => x.classList.add("hidden"));
     tab.classList.add("active");
     document.getElementById("panel-" + tab.dataset.panel).classList.remove("hidden");
+    stopRain(); // 每次切面板先停雨（切走 lyrics 时省资源；切到 lyrics 时由 checkRain 决定是否重启）
+    stopSnow();
     if (tab.dataset.panel === "albums") {
       const fp = albumsFingerprint();
       if (fp !== albumsFpCache) { albumsFpCache = fp; renderAlbums(); }
@@ -2735,6 +2990,8 @@ document.querySelectorAll(".tab").forEach(tab => {
     if (tab.dataset.panel === "lyrics") {
       applyLyricCentering();
       alignLyricsToCurrent(false);
+      checkRain();
+      checkSnow();
     }
   });
 });
