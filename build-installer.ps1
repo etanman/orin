@@ -56,7 +56,7 @@ Write-Host "Input OK: orin.exe + $dllCount plugin dll(s)" -ForegroundColor Green
 
 # ---------- 4) compile installer ---------------------------------------------
 if (-not (Test-Path "dist")) { New-Item -ItemType Directory -Path "dist" | Out-Null }
-$out = Join-Path $Root ("dist\Orin-Setup-" + $Version + ".exe")
+$out = Join-Path $Root ("dist\orin_" + $Version + "_windows_x64.exe")
 if (Test-Path $out) { Remove-Item $out -Force }
 
 Write-Host ">> Compiling installer (version=$Version) ..." -ForegroundColor Cyan

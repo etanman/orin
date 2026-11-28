@@ -105,7 +105,7 @@ chmod 0755 "$PKG_ROOT/DEBIAN/postinst"
 cd "$(dirname "$PKG_ROOT")"
 echo ">> 打包 deb ..."
 dpkg-deb --build --root-owner-group "$(basename "$PKG_ROOT")" \
-  "$ROOT/${APP_NAME}_${VERSION}_${ARCH}.deb"
+  "$ROOT/${APP_NAME}_${VERSION}_linux_${ARCH}.deb"
 
-echo "完成：$ROOT/${APP_NAME}_${VERSION}_${ARCH}.deb"
-echo "安装测试：sudo dpkg -i $ROOT/${APP_NAME}_${VERSION}_${ARCH}.deb"
+echo "完成：$ROOT/${APP_NAME}_${VERSION}_linux_${ARCH}.deb"
+echo "安装测试：sudo dpkg -i $ROOT/${APP_NAME}_${VERSION}_linux_${ARCH}.deb"
