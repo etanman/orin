@@ -88,7 +88,7 @@ func (s *AppService) Quit() {
 }
 
 func (s *AppService) GetAppVersion() string {
-	return "1.5.4"
+	return "1.6.0"
 }
 
 // OpenURL 用系统默认浏览器打开外部链接（跨平台）。
