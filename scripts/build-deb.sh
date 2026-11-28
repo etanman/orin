@@ -28,7 +28,7 @@ INSTALL_DIR="/opt/orin"     # 二进制 + plugins 都装这里
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LIB_DIR="$ROOT/scripts/lib"
-PKG_ROOT="$ROOT/scripts/.deb/$APP_NAME-$VERSION-$ARCH"
+PKG_ROOT="${PKG_ROOT:-$ROOT/scripts/.deb/$APP_NAME-$VERSION-$ARCH}"
 
 # ---------- 前置产物检查 -----------------------------------------------------
 [ -f "$ROOT/orin" ] || { echo "未找到 $ROOT/orin 二进制，先跑 go build（或 build.sh）"; exit 1; }
@@ -48,6 +48,17 @@ install -Dm755 "$ROOT/orin" "$PKG_ROOT$INSTALL_DIR/$APP_NAME"
 cp -a "$LIB_DIR"/libav*.so.* "$PKG_ROOT$INSTALL_DIR/plugins/" 2>/dev/null || true
 cp -a "$LIB_DIR"/libswresample.so.* "$PKG_ROOT$INSTALL_DIR/plugins/" 2>/dev/null || true
 cp -a "$LIB_DIR"/libmp3lame.so.*  "$PKG_ROOT$INSTALL_DIR/plugins/" 2>/dev/null || true
+# 由完整版本名生成 SONAME 短名链接（程序 dlopen 用 libavcodec.so.63 这类名字）
+(
+  cd "$PKG_ROOT$INSTALL_DIR/plugins" || exit 0
+  for f in lib*.so.*.*; do
+    [ -e "$f" ] || continue
+    short=$(echo "$f" | sed -E 's/^(.*\.so\.[0-9]+)\..*$/\1/')
+    [ "$short" != "$f" ] && [ ! -e "$short" ] && ln -sf "$f" "$short"
+  done
+)
+# 源文件可能来自 Windows 挂载盘（权限 777），统一收紧为 755
+chmod 0755 "$PKG_ROOT$INSTALL_DIR/plugins/"* 2>/dev/null || true
 
 # 2) Desktop 入口
 cat > "$PKG_ROOT/usr/share/applications/$APP_NAME.desktop" <<EOF
