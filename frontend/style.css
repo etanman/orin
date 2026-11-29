@@ -226,10 +226,35 @@ body.dynamic-cover .cover-hole {
   overflow: hidden;
   box-shadow: 0 4px 16px rgba(0,0,0,.5), 0 0 24px var(--disc-glow, var(--glow)), 0 0 0 2px rgba(0,0,0,.9);
 }
-/* 中心挖孔：只遮封面图片本身，不影响容器的 box-shadow（光晕/投影/边框） */
+/* 中心挖孔：只遮封面图片本身，不影响容器的 box-shadow（光晕/投影/边框）。
+   孔径缩小，配合 cover-hole::after 的金属转轴，让中心不再是单纯黑点。 */
 body.dynamic-cover #coverImg {
-  -webkit-mask-image: radial-gradient(circle at center, transparent 5px, black 6px);
-          mask-image: radial-gradient(circle at center, transparent 5px, black 6px);
+  -webkit-mask-image: radial-gradient(circle at center, transparent 3px, black 4px);
+          mask-image: radial-gradient(circle at center, transparent 3px, black 4px);
+}
+/* 唱机模式中心金属转轴（spindle）：整体鼓起的金属圆钮，垂直打光——
+   中心最亮、向四周均匀渐暗（球体感），底部留一圈暗边，贴合真实唱机凸轴质感。 */
+body.dynamic-cover .cover-hole::after {
+  content: "";
+  position: absolute; z-index: 6;
+  left: 50%; top: 50%;
+  width: 4.5%; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at center, #ffffff 0%, #ececf0 30%, #c2c2ca 62%, #757581 100%);
+  box-shadow:
+    inset 0 -1px 1px rgba(0,0,0,.28),
+    0 1px 2px rgba(0,0,0,.5);
+}
+/* 浅色主题：中心更亮、暗边更柔，保证在明亮唱盘上仍保留中间亮四周略暗的凸起层次 */
+body.light.dynamic-cover .cover-hole::after {
+  background:
+    radial-gradient(circle at center, #ffffff 0%, #f1f1f5 30%, #cfcfd6 62%, #8f8f9a 100%);
+  box-shadow:
+    inset 0 -1px 1px rgba(0,0,0,.15),
+    0 1px 2px rgba(0,0,0,.3);
 }
 /* 动态模式格式信息：放在 cover-wrap 外部顶部，与静态模式同一位置 */
 body.dynamic-cover .np-formatinfo { top: -24px; }
