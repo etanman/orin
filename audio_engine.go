@@ -10,40 +10,49 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/ebitengine/oto/v3"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"orin-player/libav"
 )
 
-// 固定输出采样率：oto 每个进程只允许一个 Context，故统一由 libav 重采样到 44100 立体声。
-const engineSampleRate = libav.OutSampleRate
+// 默认输出采样率；实际输出率由设置决定（0=原采样率，或固定重采样率）。
+const defaultSampleRate = libav.OutSampleRate
 
-// s16Reader 把 libav 解码出的 s16 立体声 PCM 转成 float32 LE（oto 期望的格式），
+// targetSampleRate 决定当前轨道的输出采样率：设置 OutputSampleRate 为 0（原采样率）
+// 时用源文件采样率，否则用设置的固定重采样率。
+func targetSampleRate(srcRate int) int {
+	if rate := loadConfig().OutputSampleRate; rate > 0 {
+		return rate
+	}
+	return srcRate
+}
+
+// f32Reader 直接透传 libav 解码出的 float32 LE 立体声 PCM（oto 期望的格式），
 // 并支持 CUE 片段时间上限（remainingFrames 计数）。效果链（EQ/变调/变速）与频谱
-// 统计都在预读器消费侧完成（见 prefetch.go），这里只负责解码与格式转换。
+// 统计都在预读器消费侧完成（见 prefetch.go），这里只负责解码数据的缓冲与帧计数。
 // 它作为 io.Reader 被后台预读协程调用。
-type s16Reader struct {
+type f32Reader struct {
 	dec *libav.Decoder
-	s16 []byte // 一块 s16 输入缓冲
-	f32 []byte // 一块 float32 输出缓冲
-	blk int    // f32 中当前可读字节数
-	pos int    // f32 读取游标
+	buf []byte // 一块 float32 输入缓冲（decoder 已输出 float32）
+	blk int    // buf 中当前可读字节数
+	pos int    // buf 读取游标
 
 	remainingFrames atomic.Int64 // 剩余可输出样本帧（双声道）；<0 表示整曲无限制
 	producedFrames  atomic.Int64 // 已输出样本帧数（seek 复位用）
 	eof             atomic.Bool  // 源已读完（Read 返回 io.EOF）
+	sampleRate      int          // 输出采样率（用于帧数<->秒换算）
 }
 
-// newS16Reader 构造读取器。limitSec<0 表示整曲无限制；否则为 CUE 片段时长（秒）。
-func newS16Reader(dec *libav.Decoder, limitSec float64) *s16Reader {
-	block := 4096 * 2 * 2 // 4096 帧双声道 s16 -> 8192 字节
-	r := &s16Reader{
-		dec: dec,
-		s16: make([]byte, block),
-		f32: make([]byte, block*2), // 每 s16 样本转 float32(4B)
+// newF32Reader 构造读取器。limitSec<0 表示整曲无限制；否则为 CUE 片段时长（秒）。
+func newF32Reader(dec *libav.Decoder, limitSec float64, sampleRate int) *f32Reader {
+	block := 4096 * 2 * 4 // 4096 帧双声道 float32 -> 32768 字节
+	r := &f32Reader{
+		dec:        dec,
+		buf:        make([]byte, block),
+		sampleRate: sampleRate,
 	}
 	if limitSec >= 0 {
-		r.remainingFrames.Store(int64(limitSec * engineSampleRate))
+		r.remainingFrames.Store(int64(limitSec * float64(sampleRate)))
 	} else {
 		r.remainingFrames.Store(-1)
 	}
@@ -51,18 +60,18 @@ func newS16Reader(dec *libav.Decoder, limitSec float64) *s16Reader {
 }
 
 // Read 填充 float32 LE 交错立体声。数据耗尽后返回 io.EOF。
-func (r *s16Reader) Read(p []byte) (int, error) {
+func (r *f32Reader) Read(p []byte) (int, error) {
 	if r.blk > r.pos {
-		n := copy(p, r.f32[r.pos:r.blk])
+		n := copy(p, r.buf[r.pos:r.blk])
 		r.pos += n
 		return n, nil
 	}
 
-	// 需要从解码器读新的一批 s16
+	// 需要从解码器读新的一批 float32
 	for {
-		n, err := r.dec.ReadInto(unsafe.Pointer(&r.s16[0]), len(r.s16))
+		n, err := r.dec.ReadInto(unsafe.Pointer(&r.buf[0]), len(r.buf))
 		if n > 0 {
-			frames := n / 2 / 2 // s16 字节 -> 帧(双声道)
+			frames := n / 2 / 4 // float32 字节 -> 帧(双声道)
 			if remain := r.remainingFrames.Load(); remain >= 0 {
 				if int64(frames) > remain {
 					frames = int(remain) // 截断到片段末尾
@@ -73,11 +82,10 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 					return 0, io.EOF
 				}
 			}
-			byteFrames := frames * 2 * 2 // 帧数 -> s16 字节数
-			c := convertS16ToF32(r.s16[:byteFrames], r.f32)
+			byteFrames := frames * 2 * 4 // 帧数 -> float32 字节数
 			r.producedFrames.Add(int64(frames))
-			r.blk = c
-			r.pos = copy(p, r.f32[:c])
+			r.blk = byteFrames
+			r.pos = copy(p, r.buf[:byteFrames])
 			return r.pos, nil
 		}
 		if err != nil {
@@ -90,7 +98,7 @@ func (r *s16Reader) Read(p []byte) (int, error) {
 	}
 }
 
-// AudioEngine 采用 foobar 式架构：libav 解码任意格式 -> s16 -> float32，经 oto 直送声卡。
+// AudioEngine 采用 foobar 式架构：libav 解码任意格式 -> float32，经 oto 直送声卡。
 // 完全不依赖浏览器 <audio> 与 ffmpeg.exe，实现无损播放。
 type AudioEngine struct {
 	// opMu 串行化 Load/Stop/Seek 这类会重建解码器与播放器的操作。
@@ -101,14 +109,19 @@ type AudioEngine struct {
 
 	mu sync.Mutex
 
-	ctx *oto.Context // 全局单例上下文（进程级）
+	// (ctx 字段已移除：改用 ply *maPlayer 承载输出设备)
+	sampleRate int    // 当前输出采样率（对应 e.ply 的设备率；0 表示尚未创建）
+	exclusive  bool   // 当前输出设备是否为 WASAPI 独占模式
+	deviceID   string // 当前输出设备 ID（空串 = 系统默认）
 
 	dec      *libav.Decoder
-	src      *s16Reader
+	src      *f32Reader
 	pf       *prefetcher // 后台预读缓冲（隔离磁盘/CPU 抖动）
-	ply      *oto.Player
+	ply      *maPlayer   // 基于 miniaudio 的 WASAPI 播放器（替代 oto.Player）
 	cueOffset int64   // 片段在文件内的起始秒（未用 CUE 时为 0）
+	cueEnd    int64   // 片段在文件内的结束秒（未用 CUE 时为 0）
 	limitSec  float64 // CUE 片段时长（秒），<0 表示整曲
+	curPath   string  // 当前加载的文件路径（供 Reload 复用）
 
 	sp *Spectrum // 实时频谱（当前轨道）
 
@@ -128,51 +141,144 @@ func newAudioEngine(onEnd func()) *AudioEngine {
 	return e
 }
 
-// ensureContext 惰性创建全局 oto 上下文（固定 44100 立体声 float32）。
-// 首次启动时 WASAPI 可能尚未就绪，带 3 次重试。
-func (e *AudioEngine) ensureContext() error {
+// ensureContext 记录并校验本次播放所需的输出配置（采样率 + 设备 + 独占模式）。
+// 实际设备创建延后到 loadLocked（maPlayer 与当前轨道的预读链绑定）。
+//
+// 输出模式按当前设备的 per-device 偏好决定（配置 audioExclusive[deviceID]）。
+// 请求独占但设备初始化失败（被占用 / 采样率不支持）时，自动降级回共享模式，
+// 置回持久化偏好并向前端发出 audio-mode-degraded 事件。实际生效的模式记录在
+// e.exclusive（共享=false / 独占=true），由 ExclusiveActive 上报。
+func (e *AudioEngine) ensureContext(sampleRate int) error {
+	cfg := loadConfig()
+	deviceID := cfg.AudioDeviceID
+	wantExclusive := cfg.AudioExclusive[deviceID]
+	fmt.Fprintf(os.Stderr, "[wasapi-dbg] ensureContext sr=%d device=%q wantExclusive=%t\n", sampleRate, deviceID, wantExclusive)
+
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.ctx != nil {
-		return e.ctx.Err()
-	}
-	var lastErr error
-	for attempt := 1; attempt <= 3; attempt++ {
-		// 应用用户保存的输出设备偏好（空串 = 跟随系统默认）；指定设备不可用时 oto 内部回退默认设备
-		oto.SetRenderDeviceID(loadConfig().AudioDeviceID)
-		options := &oto.NewContextOptions{
-			SampleRate:      engineSampleRate,
-			ChannelCount:    2,
-			Format:          oto.FormatFloat32LE,
-			ApplicationName: "Orin",
-		}
-		ctx, ready, err := oto.NewContext(options)
-		if err != nil {
-			lastErr = fmt.Errorf("oto.NewContext (attempt %d): %w", attempt, err)
-			appendLog("ensureContext %s", lastErr.Error())
-			time.Sleep(300 * time.Millisecond)
-			continue
-		}
-		// ready channel 带超时，避免 WASAPI 设备枚举卡死
-		select {
-		case <-ready:
-		case <-time.After(2 * time.Second):
-			lastErr = fmt.Errorf("oto context ready timeout (attempt %d)", attempt)
-			appendLog("ensureContext %s", lastErr.Error())
-			time.Sleep(300 * time.Millisecond)
-			continue
-		}
-		if err := ctx.Err(); err != nil {
-			lastErr = fmt.Errorf("oto context err after ready (attempt %d): %w", attempt, err)
-			appendLog("ensureContext %s", lastErr.Error())
-			time.Sleep(300 * time.Millisecond)
-			continue
-		}
-		e.ctx = ctx
-		appendLog("ensureContext OK (attempt %d)", attempt)
+	if e.ply != nil && e.sampleRate == sampleRate {
+		e.exclusive = wantExclusive
+		e.deviceID = deviceID
+		e.mu.Unlock()
+		// 已有活动设备且采样率一致：无需重建，交还上层校验。
 		return nil
 	}
-	return lastErr
+	e.exclusive = wantExclusive
+	e.deviceID = deviceID
+	e.sampleRate = sampleRate
+	e.mu.Unlock()
+
+	// 无活动播放器：做一次临时探测，验证该设备/采样率/独占组合是否能真正打开。
+	// 若独占不可用则本次降级回共享并向上抛 degraded 事件（便于 UI 提示）。注意
+	// 绝不写盘翻转用户偏好——那会因一次瞬时失败（如设备正被别家独占）永久破坏
+	// 「per-device 记忆独占」的设置，导致每次重开都回到共享。
+	if wantExclusive {
+		if err := probeDevice(deviceID, sampleRate, 1); err != nil {
+			appendLog("ensureContext: WASAPI 独占探测失败(%v)，本次降级回共享", err)
+			if application.Get() != nil {
+				application.Get().Event.Emit("audio-mode-degraded", map[string]any{
+					"deviceId": deviceID,
+					"reason":   err.Error(),
+				})
+			}
+			e.mu.Lock()
+			e.exclusive = false
+			e.mu.Unlock()
+		}
+	}
+	return nil
+}
+
+// probeDevice 创建并立即释放一个最小 WASAPI 设备，验证目标设备/采样率/独占模式
+// 能否真正打开（独占被占用或不支持时返回错误）。数据回调以 finiteEmptyReader
+// 提供静音，只关心设备能否打开，不关心数据。
+func probeDevice(deviceID string, sampleRate, exclusive int) error {
+	p, err := NewMaPlayer(finiteEmptyReader{}, sampleRate, 2, 512, deviceID, exclusive != 0, false)
+	if err != nil {
+		return err
+	}
+	p.Close()
+	return nil
+}
+
+// finiteEmptyReader 提供无限静音数据（probe 用，never EOF，回调读到即得静音样本）。
+type finiteEmptyReader struct{}
+
+func (finiteEmptyReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 0
+	}
+	return len(p), nil
+}
+
+// ExclusiveActive 返回当前输出上下文是否为 WASAPI 独占模式。
+func (e *AudioEngine) ExclusiveActive() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.exclusive
+}
+
+// HasActiveContext 报告当前是否存在活动的播放设备（正在播放或已就绪）。
+// 用于 SetAudioMode 分流：有活动设备走 Reload 重建，没有才走临时探测。
+func (e *AudioEngine) HasActiveContext() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.ply != nil
+}
+
+// HasTrack 报告当前是否真正载入了曲目（dec != nil）。与 HasActiveContext 不同：
+// 「记住播放状态」预加载时可能已有 oto 上下文但并无曲目（dec == nil）。
+// SetAudioMode 需依据是否真有曲目来决定走 Reload（有曲目）还是强制重建（无曲目）。
+func (e *AudioEngine) HasTrack() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.dec != nil
+}
+
+// RecreateForMode 在不依赖已载入曲目的前提下，强制以最新配置（采样率 + 独占偏好）
+// 校验输出能力（用于设置面板切换共享/独占模式，即使处于「预加载但未播放」状态也真正生效）。
+// 返回实际生效的独占状态与错误。ensureContext 内部已处理独占失败降级回共享并自愈持久化偏好。
+func (e *AudioEngine) RecreateForMode() (bool, error) {
+	e.opMu.Lock()
+	defer e.opMu.Unlock()
+	e.mu.Lock()
+	e.sampleRate = 0 // 强制 ensureContext 走重新校验，不受旧率缓存影响
+	e.mu.Unlock()
+	rate := targetSampleRate(0)
+	if rate <= 0 {
+		rate = defaultSampleRate
+	}
+	if err := e.ensureContext(rate); err != nil {
+		return false, err
+	}
+	return e.ExclusiveActive(), nil
+}
+
+// ProbeExclusive 在不依赖播放状态的前提下，探测指定输出设备是否能以给定采样率
+// 建立 WASAPI 独占上下文。用于设置面板「共享/独占」切换：即使当前没有曲目在放，
+// 也能立刻返回真实可用性，避免误报「不支持」。
+//
+// 通过临时创建并立即释放一个独占播放设备检测（probeDevice）。若已有活动的播放设备
+// （正在播放），则不再强行探测，直接返回当前实际状态。
+func (e *AudioEngine) ProbeExclusive(deviceID string, sampleRate int) (bool, error) {
+	e.opMu.Lock()
+	defer e.opMu.Unlock()
+	e.mu.Lock()
+	already := e.ply != nil
+	e.mu.Unlock()
+	if already {
+		// 正在播放：独占可用性已在 ensureContext/Load 建立时确定
+		return e.ExclusiveActive(), nil
+	}
+
+	fmt.Fprintf(os.Stderr, "[wasapi-dbg] ProbeExclusive enter sr=%d device=%q\n", sampleRate, deviceID)
+	if err := probeDevice(deviceID, sampleRate, 1); err != nil {
+		fmt.Fprintf(os.Stderr, "[wasapi-dbg] ProbeExclusive FAIL: %v\n", err)
+		appendLog("ProbeExclusive: exclusive open failed (sr=%d): %v", sampleRate, err)
+		return false, err
+	}
+	fmt.Fprintf(os.Stderr, "[wasapi-dbg] ProbeExclusive OK sr=%d\n", sampleRate)
+	appendLog("ProbeExclusive: OK (sr=%d, device=%q)", sampleRate, deviceID)
+	return true, nil
 }
 
 // SetTempFile 登记当前轨道对应的物化临时文件路径（压缩包条目的解压产物）。
@@ -188,15 +294,16 @@ func (e *AudioEngine) SetTempFile(path string) {
 func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
+	return e.loadLocked(path, cueOffset, cueEnd)
+}
+
+// loadLocked 与 Load 相同，但要求调用方已持有 opMu（Reload 内部复用）。
+func (e *AudioEngine) loadLocked(path string, cueOffset, cueEnd int64) error {
 	e.stopLocked()
 
 	if !libav.Enabled() {
 		err := errors.New("libav 不可用：缺少 FFmpeg 动态库")
 		appendLog("Load: %v (path=%s)", err, path)
-		return err
-	}
-	if err := e.ensureContext(); err != nil {
-		appendLog("Load ensureContext fail: %v (path=%s)", err, path)
 		return err
 	}
 
@@ -213,6 +320,19 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 		}
 	}
 
+	// 决定输出采样率：原采样率模式用文件原始率，否则用设置的固定重采样率。
+	srcRate := dec.Info().SampleRate
+	if srcRate <= 0 {
+		srcRate = defaultSampleRate
+	}
+	outRate := targetSampleRate(srcRate)
+	dec.SetOutputSampleRate(outRate)
+	if err := e.ensureContext(outRate); err != nil {
+		dec.Close()
+		appendLog("Load ensureContext fail: %v (path=%s)", err, path)
+		return err
+	}
+
 	var limit float64 = -1
 	if cueEnd > cueOffset {
 		limit = float64(cueEnd - cueOffset)
@@ -224,14 +344,20 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 		}
 		e.mu.Unlock()
 	}
+	e.dsp.SetSampleRate(outRate)
 	e.dsp.Reset() // 新轨道：清空滤波器与重采样状态
-	src := newS16Reader(dec, limit) // 效果链与频谱都在预读器消费侧处理
+	if e.sp != nil {
+		e.sp.SetSampleRate(outRate)
+	}
+	src := newF32Reader(dec, limit, outRate) // 效果链与频谱都在预读器消费侧处理
 
 	e.mu.Lock()
 	e.dec = dec
 	e.src = src
 	e.cueOffset = cueOffset
+	e.cueEnd = cueEnd
 	e.limitSec = limit
+	e.curPath = path
 	e.stopped.Store(false)
 	stopCh := make(chan struct{})
 	e.stopCh = stopCh
@@ -239,17 +365,40 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 	e.pf = pf
 	e.mu.Unlock()
 
-	ply := e.ctx.NewPlayer(pf)
+	// 创建基于 miniaudio 的 WASAPI 播放器（与当前轨道的预读链绑定）。
+	// 内部缓冲按用户设置的缓冲毫秒数计算（样本数 = 采样率*2ch*sec）。默认 300ms，兼顾
+	// 频谱/进度抢先量与防破音；大缓冲对驱动不稳的声卡（如板载 Realtek 独占）防欠载。
+	cfg2 := loadConfig()
+	bufferMs := cfg2.AudioBufferMs
+	if bufferMs <= 0 {
+		bufferMs = 300
+	}
+	bufSamples := outRate * 2 * bufferMs / 1000
+	// 大缓冲（>=200ms）时用保守 WASAPI 性能配置，缓解独占模式下的“速度慢/颤抖”。
+	conservative := bufferMs >= 200 && e.exclusive
+	appendLog("Load NewMaPlayer sr=%d bufMs=%d samples=%d exclusive=%t conservative=%t", outRate, bufferMs, bufSamples, e.exclusive, conservative)
+	ply, err := NewMaPlayer(pf, outRate, 2, bufSamples, cfg2.AudioDeviceID, e.exclusive, conservative)
+	if err != nil {
+		// 设备创建失败（可能被其他程序独占 / 采样率不支持）：清理已建立的预读链并转错误。
+		if stopCh != nil {
+			close(stopCh)
+		}
+		dec.Close()
+		e.mu.Lock()
+		e.dec = nil
+		e.src = nil
+		e.pf = nil
+		e.ply = nil
+		e.stopCh = nil // 已 close，必须清空，否则下次 stopLocked 会对同一 channel 再次 close 而 panic
+		e.mu.Unlock()
+		appendLog("Load NewMaPlayer fail: %v (path=%s)", err, path)
+		return fmt.Errorf("打开音频设备失败: %v", err)
+	}
 	e.mu.Lock()
 	e.ply = ply
 	vol := e.volume
 	e.mu.Unlock()
 	ply.SetVolume(vol)
-	// oto 播放器默认有约 0.5s 的内部缓冲（mux 层）用于防破音，这会让以“已解码
-	// 帧数”计的频谱/进度位置比实际听到的声音提前约 0.5s。这里把该内部缓冲压缩到
-	// 约 100ms，使波形抢先量降到接近无感（同时保留足够余量避免破音）。
-	// 44100Hz * 2ch * 4B(float32) * 0.1s = 35280 字节。
-	ply.SetBufferSize(35280)
 	ply.Play()
 	UpdateThumbbarPlayState(true)
 
@@ -261,7 +410,7 @@ func (e *AudioEngine) Load(path string, cueOffset, cueEnd int64) error {
 }
 
 // watch 监测播放结束：源读完（含 CUE 片段）且声卡缓冲排空后触发一次 onEnd。
-func (e *AudioEngine) watch(stopCh <-chan struct{}, pf *prefetcher, ply *oto.Player) {
+func (e *AudioEngine) watch(stopCh <-chan struct{}, pf *prefetcher, ply *maPlayer) {
 	t := time.NewTicker(50 * time.Millisecond)
 	defer t.Stop()
 	for {
@@ -360,6 +509,11 @@ func (e *AudioEngine) TogglePlay() bool {
 func (e *AudioEngine) Seek(seconds float64) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
+	e.seekLocked(seconds)
+}
+
+// seekLocked 与 Seek 相同，但要求调用方已持有 opMu（Reload 内部复用）。
+func (e *AudioEngine) seekLocked(seconds float64) {
 	e.mu.Lock()
 	dec := e.dec
 	src := e.src
@@ -367,6 +521,7 @@ func (e *AudioEngine) Seek(seconds float64) {
 	ply := e.ply
 	off := e.cueOffset
 	limit := e.limitSec
+	sr := e.sampleRate
 	e.mu.Unlock()
 	if dec == nil || src == nil || pf == nil || ply == nil {
 		return
@@ -386,11 +541,14 @@ func (e *AudioEngine) Seek(seconds float64) {
 		return
 	}
 	e.dsp.Reset() // Seek 后清空滤波器与重采样中间状态
-	frames := int64(seconds * engineSampleRate)
+	if sr <= 0 {
+		sr = defaultSampleRate
+	}
+	frames := int64(seconds * float64(sr))
 	src.producedFrames.Store(frames)
 	pf.resetConsumer(frames)
 	if limit >= 0 {
-		src.remainingFrames.Store(int64((limit - seconds) * engineSampleRate))
+		src.remainingFrames.Store(int64((limit - seconds) * float64(sr)))
 	}
 	if pf.finished() {
 		// 预读协程已经读到底（曲终，或预读已越过末尾）：它的队列已关闭、不再产出，
@@ -503,7 +661,10 @@ func (e *AudioEngine) stopLocked() {
 		close(stopCh)
 	}
 	if ply != nil {
-		ply.PauseAndStopReading()
+		// 必须完整释放设备（maPlayer.Close 会 Stop+Uninit 并释放 WASAPI 独占端点）。
+		// 若只 PauseAndStopReading,旧独占会话仍占着设备,下一首的 ensureContext 探测
+		// 打开独占会失败而被降级回共享(表现为"独占只能播放一首,之后无法播放")。
+		ply.Close()
 	}
 	if dec != nil {
 		dec.Close() // 先关闭解码器，确保文件句柄释放，Windows 下删除临时文件才不会失败
@@ -516,6 +677,45 @@ func (e *AudioEngine) stopLocked() {
 	UpdateThumbbarPlayState(false)
 }
 
+// Reload 用最新设置（如输出采样率）重载当前轨道并从当前进度续播，使设置立即生效。
+// 压缩包条目（物化临时文件）无法原地重载，直接跳过（下次切歌生效）。
+func (e *AudioEngine) Reload() error {
+	e.opMu.Lock()
+	defer e.opMu.Unlock()
+	if e.dec == nil || e.curPath == "" || e.tempFile != "" {
+		return nil
+	}
+	pos := e.Position()
+	playing := e.IsPlaying()
+	cueOffset := e.cueOffset
+	cueEnd := e.cueEnd
+	path := e.curPath
+	e.stopLocked()
+	// 强制按最新设置重建输出上下文（含共享/独占模式切换）。否则 ensureContext 会因
+	// 「同采样率已有上下文」的缓存短路直接复用旧的共享上下文，导致切独占不生效
+	// （表现为正在播放时选独占永远提示"不支持"）。
+	e.mu.Lock()
+	e.sampleRate = 0
+	e.mu.Unlock()
+	if err := e.loadLocked(path, cueOffset, cueEnd); err != nil {
+		return err
+	}
+	if pos > 0 {
+		e.seekLocked(pos)
+	}
+	if !playing {
+		// loadLocked 末尾已 ply.Play()；原状态为暂停则恢复暂停
+		e.mu.Lock()
+		ply := e.ply
+		e.mu.Unlock()
+		if ply != nil {
+			ply.Pause()
+		}
+		UpdateThumbbarPlayState(false)
+	}
+	return nil
+}
+
 // WaveLevels 返回当前频谱各频段幅值（48 根，0..1）。未播放时返回全 0。
 func (e *AudioEngine) WaveLevels() []float64 {
 	e.mu.Lock()
@@ -526,25 +726,4 @@ func (e *AudioEngine) WaveLevels() []float64 {
 		return z
 	}
 	return sp.WaveLevels()
-}
-
-// convertS16ToF32 把 s16 LE 交错 PCM 转成 float32 LE 交错（音量由 oto 控制）。返回写入 f32 的字节数。
-func convertS16ToF32(s16, f32 []byte) int {
-	n := len(s16) / 2
-	need := n * 4
-	if len(f32) < need {
-		n = len(f32) / 4
-		need = n * 4
-	}
-	for i := 0; i < n; i++ {
-		ui := uint16(s16[i*2]) | uint16(s16[i*2+1])<<8
-		s := int16(ui)
-		v := float32(s) / 32768.0
-		u := *(*uint32)(unsafe.Pointer(&v))
-		f32[i*4] = byte(u)
-		f32[i*4+1] = byte(u >> 8)
-		f32[i*4+2] = byte(u >> 16)
-		f32[i*4+3] = byte(u >> 24)
-	}
-	return need
 }

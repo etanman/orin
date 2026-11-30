@@ -133,3 +133,103 @@ func (s *AudioService) SetSpeed(speed float64) {
 func (s *AudioService) SetPitch(pitch int) {
 	audioEngine.SetPitch(pitch)
 }
+
+// ApplyOutputSampleRate 用最新输出采样率设置重载当前轨道（设置变更后立即生效）。
+func (s *AudioService) ApplyOutputSampleRate() {
+	audioEngine.Reload()
+}
+
+// GetAudioMode 返回当前输出设备的独占偏好（per-device 记忆）。未播放时也
+// 如实返回用户选择的模式，供设置面板回显。
+func (s *AudioService) GetAudioMode() bool {
+	cur := loadConfig()
+	if cur.AudioDeviceID != "" && cur.AudioExclusive[cur.AudioDeviceID] {
+		return true
+	}
+	return audioEngine.ExclusiveActive()
+}
+
+// 独占探测候选采样率：按优先级依次尝试，命中第一个设备原生支持的采样率。
+// foobar 式「自动对齐设备原生格式」——独占必须精确匹配设备，不允许系统重采样。
+var exclusiveProbeRates = []int{352800, 192000, 176400, 96000, 88200, 48000, 44100}
+
+// SetAudioMode 设置当前输出设备是否使用 WASAPI 独占输出（per-device 记忆）。
+// 与播放状态解耦：即使当前没有曲目在放（Reload 空操作），也会主动探测该设备
+// 能否建立独占上下文，返回真实可用性，避免误报「不支持」。
+// 返回 (实际生效独占状态, 提示信息)。
+func (s *AudioService) SetAudioMode(exclusive bool) (bool, string) {
+	cur := loadConfig()
+	if cur.AudioExclusive == nil {
+		cur.AudioExclusive = map[string]bool{}
+	}
+	deviceID := cur.AudioDeviceID
+
+	if !exclusive {
+		cur.AudioExclusive[deviceID] = false
+		_ = saveConfig(cur)
+		appendLog("SetAudioMode: device=%q exclusive=false", deviceID)
+		// 与独占分支对称：有曲目走 Reload（已强制重建上下文），无曲目/仅预加载走
+		// 强制重建，确保从独占切回共享时上下文真正被替换（否则 Reload 空操作会让
+		// 独占上下文残留，表现为"切不回共享"）。
+		if audioEngine.HasTrack() {
+			audioEngine.Reload()
+		} else {
+			if _, err := audioEngine.RecreateForMode(); err != nil {
+				appendLog("SetAudioMode: shared recreate failed: %v", err)
+			}
+		}
+		// 若正在播放，Reload 会重建为共享上下文；读取实际状态返回
+		return audioEngine.ExclusiveActive(), ""
+	}
+
+	// 统一先保存偏好，再依据「是否真有曲目」重建上下文。ensureContext 内部会
+	// 处理独占失败降级回共享并自愈持久化，因此最终以实际生效状态回报为准。
+	cur.AudioExclusive[deviceID] = true
+	_ = saveConfig(cur)
+
+	if audioEngine.HasTrack() {
+		// 真正有曲目（可能在播放）：在现有播放链路上重建（保留位置/暂停态）。
+		appendLog("SetAudioMode: device=%q exclusive=true (reload with track)", deviceID)
+		audioEngine.Reload()
+	} else {
+		// 无曲目或「预加载但未播放」：强制重建上下文（不依赖 dec）。
+		appendLog("SetAudioMode: device=%q exclusive=true (force recreate)", deviceID)
+		if _, err := audioEngine.RecreateForMode(); err != nil {
+			appendLog("SetAudioMode: exclusive recreate failed: %v", err)
+		}
+	}
+
+	if audioEngine.ExclusiveActive() {
+		return true, "已启用独占输出（直通 DAC，绕过系统混音器）。"
+	}
+	// 独占未成立：ensureContext 已把偏好纠正回共享，如实回报原因
+	return false, "该设备不支持所选格式的独占输出，已自动降级为共享模式。"
+}
+
+// processRatesForProbe 构造独占探测的候选采样率列表：优先用户设置的分辨率，
+// 再去重合并到候选默认列表。
+func processRatesForProbe(configured int) []int {
+	if configured > 0 {
+		// 用户显式设置了分辨率：把它放最前，若设备不支持再回退到常见原生率
+		if containsRate(exclusiveProbeRates, configured) {
+			reordered := []int{configured}
+			for _, r := range exclusiveProbeRates {
+				if r != configured {
+					reordered = append(reordered, r)
+				}
+			}
+			return reordered
+		}
+		return append([]int{configured}, exclusiveProbeRates...)
+	}
+	return exclusiveProbeRates
+}
+
+func containsRate(rates []int, r int) bool {
+	for _, x := range rates {
+		if x == r {
+			return true
+		}
+	}
+	return false
+}

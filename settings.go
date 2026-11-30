@@ -155,10 +155,13 @@ type appSettings struct {
 	CoverStyle    string     `json:"coverStyle"` // 唱片封面样式：static（静态，当前效果）|dynamic（动态，黑胶+圆形封面共同旋转）
 	LastPlay      *playState `json:"lastPlay,omitempty"`
 	AudioDeviceID string     `json:"audioDeviceId"` // 用户选定的声卡输出设备 ID，空串表示跟随系统默认
+	AudioExclusive map[string]bool `json:"audioExclusive,omitempty"` // 设备 ID -> 是否 WASAPI 独占输出（foobar 式 per-device 记忆）
 	Volume        float64    `json:"volume"`        // 用户音量 0..1，0 表示未初始化（前端回退默认 0.8）
 	WindowX       int        `json:"windowX"`       // 窗口位置 X（逻辑坐标），HasWindowPos 为 true 时启用
 	WindowY       int        `json:"windowY"`       // 窗口位置 Y（逻辑坐标）
 	HasWindowPos  bool       `json:"hasWindowPos"`  // 是否已保存过窗口位置（分辨 0,0 合法位与未保存）
+	OutputSampleRate int     `json:"outputSampleRate"` // 输出采样率：0=原采样率（不重采样）；44100/48000/96000/192000=固定重采样
+	AudioBufferMs    int     `json:"audioBufferMs"`    // 音频输出缓冲（毫秒）：100 低延迟 / 300 标准 / 600 高容错（驱动不稳的声卡用大缓冲防欠载）
 }
 
 // playState 记录上次播放的曲目与进度（仅 RememberPlay 开启时维护）。
@@ -181,11 +184,13 @@ type toneSet struct {
 
 func defaultSettings() appSettings {
 	return appSettings{
-		WindowSize: defaultWindowSize,
-		LeftWidth:  40,
-		FxEQ:       []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		FxTone:     toneSet{Speed: 1.0},
-		CoverStyle: "static",
+		WindowSize:     defaultWindowSize,
+		LeftWidth:      40,
+		FxEQ:           []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		FxTone:         toneSet{Speed: 1.0},
+		CoverStyle:     "static",
+		AudioExclusive: map[string]bool{},
+		AudioBufferMs:  300,
 	}
 }
 
@@ -215,6 +220,19 @@ func loadConfig() appSettings {
 	}
 	if s.FxTone.Speed == 0 {
 		s.FxTone.Speed = 1.0
+	}
+	if s.AudioExclusive == nil {
+		s.AudioExclusive = map[string]bool{}
+	}
+	switch s.AudioBufferMs {
+	case 0, 100, 300, 600:
+	default:
+		s.AudioBufferMs = 300
+	}
+	switch s.OutputSampleRate {
+	case 0, 44100, 48000, 96000, 192000:
+	default:
+		s.OutputSampleRate = 0
 	}
 	return s
 }

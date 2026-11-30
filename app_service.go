@@ -4,7 +4,6 @@ import (
 	"os/exec"
 	"runtime"
 
-	"github.com/ebitengine/oto/v3"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -134,6 +133,8 @@ func (s *AppService) SetAppSettings(in appSettings) {
 	cur.Theme = in.Theme
 	cur.CoverStyle = in.CoverStyle
 	cur.Volume = in.Volume // 音量持久化（0..1），重启恢复
+	cur.OutputSampleRate = in.OutputSampleRate
+	cur.AudioBufferMs = in.AudioBufferMs
 	_ = saveConfig(cur)
 }
 
@@ -190,11 +191,20 @@ func (s *AppService) GetAudioDevice() string {
 }
 
 // SetAudioDevice 保存用户选定的输出设备并立即生效（播放不中断，约 500ms 内无缝切换）。
-// id 为空串时恢复跟随系统默认输出设备。
+// id 为空串时恢复跟随系统默认输出设备。设备由 miniaudio 播放器在创建时按 ID 精确打开，
+// 因此这里保存配置后需触发引擎重建（有曲目走 Reload，无曲目走 RecreateForMode）。
 func (s *AppService) SetAudioDevice(id string) {
 	cur := loadConfig()
 	cur.AudioDeviceID = id
 	_ = saveConfig(cur)
-	oto.SetRenderDeviceID(id)
+	if audioEngine != nil {
+		if audioEngine.HasTrack() {
+			audioEngine.Reload()
+		} else {
+			if _, err := audioEngine.RecreateForMode(); err != nil {
+				appendLog("SetAudioDevice recreate: %v", err)
+			}
+		}
+	}
 	appendLog("SetAudioDevice: %s", id)
 }
