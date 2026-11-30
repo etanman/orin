@@ -34,9 +34,9 @@ type biquad struct {
 }
 
 // setPeaking 配置 peaking（钟形）滤波器。
-func (q *biquad) setPeaking(f, gainDB, qfactor float64) {
+func (q *biquad) setPeaking(f, gainDB, qfactor, sr float64) {
 	A := math.Pow(10, gainDB/40)
-	omega := 2 * math.Pi * f / dspSR
+	omega := 2 * math.Pi * f / sr
 	alpha := math.Sin(omega) / (2 * qfactor)
 	cosw := math.Cos(omega)
 	a0 := 1 + alpha/A
@@ -48,9 +48,9 @@ func (q *biquad) setPeaking(f, gainDB, qfactor float64) {
 }
 
 // setLoShelf 配置低音 shelving 滤波器（固定 Q≈0.707）。
-func (q *biquad) setLoShelf(f, gainDB float64) {
+func (q *biquad) setLoShelf(f, gainDB, sr float64) {
 	A := math.Pow(10, gainDB/40)
-	omega := 2 * math.Pi * f / dspSR
+	omega := 2 * math.Pi * f / sr
 	alpha := math.Sin(omega) / 2 * math.Sqrt2
 	cosw := math.Cos(omega)
 	sm := 2 * math.Sqrt2 * alpha
@@ -63,9 +63,9 @@ func (q *biquad) setLoShelf(f, gainDB float64) {
 }
 
 // setHiShelf 配置高音 shelving 滤波器（固定 Q≈0.707）。
-func (q *biquad) setHiShelf(f, gainDB float64) {
+func (q *biquad) setHiShelf(f, gainDB, sr float64) {
 	A := math.Pow(10, gainDB/40)
-	omega := 2 * math.Pi * f / dspSR
+	omega := 2 * math.Pi * f / sr
 	alpha := math.Sin(omega) / 2 * math.Sqrt2
 	cosw := math.Cos(omega)
 	sm := 2 * math.Sqrt2 * alpha
@@ -106,29 +106,33 @@ func (q *biquad) reset() {
 type GraphEQ struct {
 	q    [dspBandCount]biquad
 	gain [dspBandCount]float64 // 缓存当前各段增益（dB）
+	sr   float64               // 缓存当前采样率（变化时强制重算）
 }
 
 func newGraphEQ() *GraphEQ {
 	e := &GraphEQ{}
 	var g [dspBandCount]float64
-	e.setGains(g)
+	e.setGains(g, dspSR)
 	return e
 }
 
-// setGains 更新各频段增益（dB），仅在变化时重算系数。
-func (e *GraphEQ) setGains(g [dspBandCount]float64) {
-	changed := false
-	for i := 0; i < dspBandCount; i++ {
-		if g[i] != e.gain[i] {
-			changed = true
-			break
+// setGains 更新各频段增益（dB），仅在增益或采样率变化时重算系数。
+func (e *GraphEQ) setGains(g [dspBandCount]float64, sr float64) {
+	changed := sr != e.sr
+	if !changed {
+		for i := 0; i < dspBandCount; i++ {
+			if g[i] != e.gain[i] {
+				changed = true
+				break
+			}
 		}
 	}
 	if !changed {
 		return
 	}
+	e.sr = sr
 	for i := 0; i < dspBandCount; i++ {
-		e.q[i].setPeaking(dspBandFreqs[i], g[i], 1.0)
+		e.q[i].setPeaking(dspBandFreqs[i], g[i], 1.0, sr)
 		e.gain[i] = g[i]
 	}
 }
@@ -144,23 +148,24 @@ func (e *GraphEQ) apply(data []float32) {
 type ToneEQ struct {
 	low, mid, high biquad
 	lo, mo, hi     float64 // 缓存当前增益（dB）
+	sr             float64 // 缓存当前采样率（变化时强制重算）
 }
 
 func newToneEQ() *ToneEQ {
 	e := &ToneEQ{}
-	e.setGains(0, 0, 0)
+	e.setGains(0, 0, 0, dspSR)
 	return e
 }
 
-// setGains 更新三频增益（dB），仅在变化时重算系数。
-func (e *ToneEQ) setGains(low, mid, high float64) {
-	if low == e.lo && mid == e.mo && high == e.hi {
+// setGains 更新三频增益（dB），仅在增益或采样率变化时重算系数。
+func (e *ToneEQ) setGains(low, mid, high, sr float64) {
+	if low == e.lo && mid == e.mo && high == e.hi && sr == e.sr {
 		return
 	}
-	e.low.setLoShelf(dspToneLowFreq, low)
-	e.mid.setPeaking(dspToneMidFreq, mid, 0.9)
-	e.high.setHiShelf(dspToneHiFreq, high)
-	e.lo, e.mo, e.hi = low, mid, high
+	e.low.setLoShelf(dspToneLowFreq, low, sr)
+	e.mid.setPeaking(dspToneMidFreq, mid, 0.9, sr)
+	e.high.setHiShelf(dspToneHiFreq, high, sr)
+	e.lo, e.mo, e.hi, e.sr = low, mid, high, sr
 }
 
 // apply 就地处理。
@@ -484,8 +489,9 @@ func (t *TimeStretcher) read(out []float32) int {
 //   - tempo（速度倍率）只经 WSOLA 时间拉伸 → 变速不变调。
 // 处理顺序：图形 EQ -> tone EQ -> 重采样(音调) -> WSOLA(变速/还原时长)。
 type DSP struct {
-	mu     sync.RWMutex
-	geq    GraphEQ
+	mu         sync.RWMutex
+	sampleRate float64 // 当前处理采样率（影响 EQ/tone 滤波器系数）
+	geq        GraphEQ
 	tone   ToneEQ
 	eqMode bool      // 图形 EQ 生效开关
 	geqOn  bool      // 是否存在非零图形 EQ 增益
@@ -506,7 +512,7 @@ type DSP struct {
 }
 
 func newDSP() *DSP {
-	d := &DSP{tempo: 1.0, rate: SpeedResampler{speed: 1.0},
+	d := &DSP{sampleRate: dspSR, tempo: 1.0, rate: SpeedResampler{speed: 1.0},
 		geq: *newGraphEQ(), tone: *newToneEQ(), eqMode: true,
 		st: *newTimeStretcher(),
 		rateBuf: make([]float32, 16384)}
@@ -525,6 +531,25 @@ func (d *DSP) resetStretch() {
 // pitchRatio 半音 → 重采样倍率 R=2^(pitch/12)。
 func pitchRatio(pitch int) float64 {
 	return math.Pow(2, float64(pitch)/12.0)
+}
+
+// SetSampleRate 更新处理采样率，并重算 EQ/tone 滤波器系数（系数依赖采样率）。
+func (d *DSP) SetSampleRate(rate int) {
+	if rate <= 0 {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	sr := float64(rate)
+	if sr == d.sampleRate {
+		return
+	}
+	d.sampleRate = sr
+	d.geq.setGains(d.g, sr)
+	d.tone.setGains(d.lo, d.mo, d.hi, sr)
+	if d.fx != nil {
+		d.fx.SetSampleRate(rate)
+	}
 }
 
 // SetEQMode 设置图形 EQ 是否生效：true=图形EQ生效（tone 失效），false=tone 生效（图形EQ失效）。
@@ -548,7 +573,7 @@ func (d *DSP) SetEQMode(on bool) {
 func (d *DSP) SetEQ(g [dspBandCount]float64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.geq.setGains(g)
+	d.geq.setGains(g, d.sampleRate)
 	d.g = g
 	d.geqOn = false
 	for i := 0; i < dspBandCount; i++ {
@@ -563,7 +588,7 @@ func (d *DSP) SetEQ(g [dspBandCount]float64) {
 func (d *DSP) SetTone(low, mid, high float64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.tone.setGains(low, mid, high)
+	d.tone.setGains(low, mid, high, d.sampleRate)
 	d.lo, d.mo, d.hi = low, mid, high
 	d.toneOn = low != 0 || mid != 0 || high != 0
 }

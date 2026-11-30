@@ -60,6 +60,9 @@ func ExportTrackToMP3Prog(t Track, dest string, prog func(float64)) error {
 		return fmt.Errorf("打开源文件失败: %w", err)
 	}
 	defer dec.Close()
+	// MP3 导出需要 s16 输入（LAME lame_encode_buffer_interleaved）。解码器默认
+	// 改输出 float32 后，这里显式切回 s16，保证 LAME 接收 16bit 交错数据。
+	dec.SetOutputInt16()
 
 	// CUE 子轨：seek 到分段起点，并限定读取总长
 	total := -1 // -1 = 读到文件末尾

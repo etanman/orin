@@ -25,7 +25,9 @@ var ErrDisabled = errors.New("libav DLLs are not available")
 const OutSampleRate = 44100
 
 // Decoder decodes an arbitrary audio file through the embedded FFmpeg
-// libraries and outputs interleaved 16-bit little-endian PCM (stereo).
+// libraries and outputs interleaved little-endian PCM (stereo). The default
+// output sample format is 32-bit float (AVSampleFmtFLT); SetOutputInt16 can
+// switch a decoder instance back to 16-bit (used by MP3 export).
 type Decoder struct {
 	mu sync.Mutex
 
@@ -52,8 +54,11 @@ type Decoder struct {
 	inFmt      int32          // input sample format in use
 	eofSent    bool
 
+	outSampleRate int  // target output sample rate; defaults to OutSampleRate
+	outFormat     int32 // output sample format; defaults to AVSampleFmtFLT (float32)
+
 	// output accumulation buffer
-	outBuf []byte // s16 interleaved stereo accumulator
+	outBuf []byte // interleaved stereo PCM accumulator (float32 by default, s16 when set to int16)
 	readPos int   // read cursor into outBuf
 
 	// 交给原生代码的暂存区。它们必须位于堆对象（Decoder 自身）内：
@@ -85,7 +90,7 @@ func Open(path string) (*Decoder, error) {
 	if !Enabled() {
 		return nil, ErrDisabled
 	}
-	d := &Decoder{audioIndex: -1}
+	d := &Decoder{audioIndex: -1, outSampleRate: OutSampleRate, outFormat: AVSampleFmtFLT}
 	if err := d.open(path); err != nil {
 		if d.fmtCtx != nil {
 			api.avformatCloseInput.Call(uintptr(unsafe.Pointer(&d.fmtCtx)))
@@ -198,8 +203,45 @@ func (d *Decoder) Info() *AudioInfo {
 	return info
 }
 
-// ensureSWR (re)creates the resampler to s16 interleaved stereo matching the
-// given input sample format / rate / channel layout.
+// SetOutputSampleRate sets the target sample rate of the decoded PCM. Every
+// source is resampled to this rate. Pass the source's own sample rate (from
+// Info().SampleRate) to avoid resampling. The change takes effect on the next
+// decoded frame (the resampler is rebuilt lazily).
+func (d *Decoder) SetOutputSampleRate(rate int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed || rate <= 0 || rate == d.outSampleRate {
+		return
+	}
+	d.outSampleRate = rate
+	// Force the resampler to rebuild with the new rate on next use.
+	if d.swr != nil {
+		api.swrFree.Call(uintptr(unsafe.Pointer(&d.swr)))
+		d.swr = nil
+	}
+	d.inFmt = 0
+}
+
+// SetOutputInt16 switches this decoder to 16-bit signed-int output. Used by
+// consumers that require s16 (e.g. MP3 export via LAME). The resampler is
+// rebuilt lazily on next use.
+func (d *Decoder) SetOutputInt16() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed || d.outFormat == AVSampleFmtS16 {
+		return
+	}
+	d.outFormat = AVSampleFmtS16
+	if d.swr != nil {
+		api.swrFree.Call(uintptr(unsafe.Pointer(&d.swr)))
+		d.swr = nil
+	}
+	d.inFmt = 0
+}
+
+// ensureSWR (re)creates the resampler to interleaved stereo matching the
+// given input sample format / rate / channel layout, outputting in d.outFormat
+// (float32 by default, s16 if SetOutputInt16 was called).
 func (d *Decoder) ensureSWR(inFmt int32, rate int, channels int) error {
 	if d.swr != nil && d.inFmt == inFmt {
 		return nil
@@ -225,7 +267,7 @@ func (d *Decoder) ensureSWR(inFmt int32, rate int, channels int) error {
 
 	r0, _, _ := api.swrAllocSetOpts.Call(
 		uintptr(unsafe.Pointer(&d.swr)),
-		uintptr(unsafe.Pointer(&d.dstLayout[0])), uintptr(AVSampleFmtS16), uintptr(OutSampleRate),
+		uintptr(unsafe.Pointer(&d.dstLayout[0])), uintptr(d.outFormat), uintptr(d.outSampleRate),
 		uintptr(unsafe.Pointer(&d.srcLayout[0])), uintptr(inFmt), uintptr(rate),
 		0, 0,
 	)
@@ -258,11 +300,15 @@ func (d *Decoder) resampleFrame() bool {
 	}
 
 	// swr_convert 的 out_count 是“每声道样本数”。缓冲必须能容纳
-	// outCount 样本 × 声道数(2) × 样本字节(2)。此前按 outCount*2 分配，
+	// outCount 样本 × 声道数(2) × 样本字节(2 或 4)。此前按 outCount*2 分配，
 	// 只有所需一半，写入越过缓冲造成堆溢出，长歌播放到约 55s 处触发
 	// 原生访问冲突(0xc0000005)导致崩溃。
-	outCount := int(int64(nbSamples)*int64(OutSampleRate)/int64(rate)) + 16 // 每声道样本数 + margin
-	need := outCount * 2 * 2                                               // 2ch × s16(2B)
+	outCount := int(int64(nbSamples)*int64(d.outSampleRate)/int64(rate)) + 16  // 每声道样本数 + margin
+	sampleBytes := 4                                                          // 默认 float32(4B)
+	if d.outFormat == AVSampleFmtS16 {
+		sampleBytes = 2
+	}
+	need := outCount * 2 * sampleBytes // 2ch × 每样本字节
 
 	// 直接把 outBuf 尾部当作转换输出区：这块内存位于堆上，地址在原生调用
 	// 期间保持不变（栈局部变量取址会因栈复制而失效）。
@@ -298,12 +344,13 @@ func (d *Decoder) resampleFrame() bool {
 		d.outBuf = d.outBuf[:start]
 		return false
 	}
-	d.outBuf = d.outBuf[:start+converted*2*2]
+	d.outBuf = d.outBuf[:start+converted*2*sampleBytes]
 	return true
 }
 
-// Read fills buf with decoded s16 interleaved stereo PCM. Returns io.EOF when
-// the stream is exhausted.
+// Read fills buf with decoded interleaved stereo PCM (float32 by default,
+// s16 when SetOutputInt16 was called). Returns io.EOF when the stream is
+// exhausted.
 func (d *Decoder) ReadInto(base unsafe.Pointer, n int) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

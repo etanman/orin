@@ -214,7 +214,11 @@ type FX struct {
 
 	outFrame unsafe.Pointer // 复用的接收帧
 	pending  []float32      // 已拉取未消费的输出样本队列
-	pts      int64          // 输入帧递增 pts（time_base=1/44100）
+	pts      int64          // 输入帧递增 pts（time_base=1/sampleRate）
+
+	sampleRate int     // 输入/输出采样率，影响 asetrate/aresample/abuffer/帧元数据，默认 OutSampleRate
+	cfgTempo   float64 // 缓存最后配置的速度，供采样率变化时重建图
+	cfgPitch   int     // 缓存最后配置的变调
 }
 
 // atempoChain 把倍率 x 拆成若干段 [0.5,2] 内的 atempo 串联。
@@ -251,27 +255,45 @@ func avstrdup(s string) unsafe.Pointer {
 // 没有 aformat——此时必须省略，否则整条链解析失败（FILTER_NOT_FOUND），
 // 会退回手写 WSOLA 并在块边界产生爆音。本链路的输入输出本来都是 flt 交错立体声 44100，
 // 省略后格式仍一致，不需要额外归一化。
-func formatSuffix() string {
+func (f *FX) formatSuffix() string {
 	r, _, _ := fxAPI.getByName.Call(uintptr(unsafe.Pointer(cstr("aformat"))))
 	if r == 0 {
 		return ""
 	}
-	return ",aformat=sample_fmts=flt:channel_layouts=stereo:sample_rates=44100"
+	return fmt.Sprintf(",aformat=sample_fmts=flt:channel_layouts=stereo:sample_rates=%d", f.sampleRate)
+}
+
+// SetSampleRate 设置输入/输出采样率。若滤镜图已配置则用缓存的 tempo/pitch 重建；
+// 否则仅记录，下次 Configure 时生效。
+func (f *FX) SetSampleRate(rate int) {
+	if rate <= 0 || rate == f.sampleRate {
+		return
+	}
+	f.sampleRate = rate
+	if f.graph != nil {
+		f.Configure(f.cfgTempo, f.cfgPitch)
+	}
 }
 
 // Configure 以给定速度/变调重建滤镜图（重建即清状态，与旧 Go 实现的 reset 语义一致）。
 func (f *FX) Configure(tempo float64, pitch int) error {
+	f.cfgTempo, f.cfgPitch = tempo, pitch
 	f.Close()
 	if !FXAvailable() {
 		return fmt.Errorf("avfilter 不可用")
 	}
+	sr := f.sampleRate
+	if sr <= 0 {
+		sr = OutSampleRate
+		f.sampleRate = sr
+	}
 	R := math.Pow(2, float64(pitch)/12.0)
 	chain := atempoChain(tempo)
 	if pitch != 0 {
-		// asetrate 变调（时长随之变化）→ aresample 回 44100 → atempo 还原时长并变速
-		chain = fmt.Sprintf("asetrate=44100*%.8f,aresample=44100,", R) + atempoChain(tempo/R)
+		// asetrate 变调（时长随之变化）→ aresample 回原采样率 → atempo 还原时长并变速
+		chain = fmt.Sprintf("asetrate=%d*%.8f,aresample=%d,", sr, R, sr) + atempoChain(tempo/R)
 	}
-	chain += formatSuffix()
+	chain += f.formatSuffix()
 
 	g, _, _ := fxAPI.graphAlloc.Call()
 	if g == 0 {
@@ -281,7 +303,7 @@ func (f *FX) Configure(tempo float64, pitch int) error {
 
 	// abuffer 源
 	srcFilt, _, _ := fxAPI.getByName.Call(uintptr(unsafe.Pointer(cstr("abuffer"))))
-	srcArgs := cstr("time_base=1/44100:sample_rate=44100:sample_fmt=flt:channel_layout=stereo")
+	srcArgs := cstr(fmt.Sprintf("time_base=1/%d:sample_rate=%d:sample_fmt=flt:channel_layout=stereo", sr, sr))
 	var srcCtx uintptr
 	r, _, _ := fxAPI.graphCreateFilter.Call(
 		uintptr(unsafe.Pointer(&srcCtx)), srcFilt,
@@ -359,7 +381,7 @@ func (f *FX) push(in []float32) error {
 	offCL := frameOff.chLayout
 	writeInt32(fr, offFrameNbSamples, int32(nb))
 	writeInt32(fr, offFrameFormat, AVSampleFmtFLT)
-	writeInt32(fr, frameOff.sampleRate, int32(OutSampleRate))
+	writeInt32(fr, frameOff.sampleRate, int32(f.sampleRate))
 	writeInt32(fr, offCL+offChOrder, AVChannelOrderNative)
 	writeInt32(fr, offCL+offChNbChannels, 2)
 	writeUint64(fr, offCL+offChUMask, avChLayoutStereo)
@@ -479,7 +501,7 @@ func NewFX() *FX {
 		fxLastErr = fmt.Errorf("avfilter 不可用")
 		return nil
 	}
-	f := &FX{}
+	f := &FX{sampleRate: OutSampleRate}
 	if err := f.Configure(1.0, 0); err != nil {
 		fxLastErr = err
 		return nil

@@ -16,19 +16,31 @@ type Spectrum struct {
 	ring      []float64     // 环形缓冲（混音为单声道后写入）
 	ringIdx   int
 	fillCount int
-	levels    []float64    // 当前幅值（0..1）
+	levels     []float64 // 当前幅值（0..1）
+	sampleRate float64   // 采样率（用于 FFT bin↔频率映射），默认 44100
 }
 
 // NewSpectrum 构造 numBars 根的频谱分析器。
 func NewSpectrum(numBars int) *Spectrum {
 	fft := 4096
 	s := &Spectrum{
-		numBars: numBars,
-		fftSize: fft,
-		ring:    make([]float64, fft),
-		levels:  make([]float64, numBars),
+		numBars:    numBars,
+		fftSize:    fft,
+		ring:       make([]float64, fft),
+		levels:     make([]float64, numBars),
+		sampleRate: 44100,
 	}
 	return s
+}
+
+// SetSampleRate 设置采样率（影响 FFT bin 到频率的映射）。
+func (s *Spectrum) SetSampleRate(rate int) {
+	if rate <= 0 {
+		return
+	}
+	s.mu.Lock()
+	s.sampleRate = float64(rate)
+	s.mu.Unlock()
 }
 
 // PushS16Frame 输入一帧（左右声道 s16 LE 各一个样本）进行混音并滚动写入环形缓冲。
@@ -103,8 +115,12 @@ func (s *Spectrum) compute() {
 	if fmaxLog < fminLog {
 		fmaxLog = fminLog + 1
 	}
-	binPerHz := float64(s.fftSize) / 44100.0
-	hzPerBin := 44100.0 / float64(s.fftSize)
+	sr := s.sampleRate
+	if sr <= 0 {
+		sr = 44100
+	}
+	binPerHz := float64(s.fftSize) / sr
+	hzPerBin := sr / float64(s.fftSize)
 	for b := 0; b < s.numBars; b++ {
 		f0 := math.Exp(fminLog + (fmaxLog-fminLog)*float64(b)/float64(s.numBars))
 		f1 := math.Exp(fminLog + (fmaxLog-fminLog)*float64(b+1)/float64(s.numBars))

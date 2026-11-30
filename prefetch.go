@@ -14,7 +14,7 @@ import (
 // 消费侧（oto 实际拉取处）。这样调整变调/变速立即作用于随后播放的音频，
 // 不会被约 3 秒的预读缓冲拖延；进度与频谱也与听到的声音保持同步。
 type prefetcher struct {
-	src *s16Reader
+	src *f32Reader
 	sp  *Spectrum
 	dsp *DSP // 消费侧效果链（可为 nil）
 
@@ -44,7 +44,7 @@ const (
 	prefetchBlocks      = 32   // 缓冲深度（≈3s，加大以抗外部磁盘 I/O 波动导致的短暂下溢）
 )
 
-func newPrefetcher(src *s16Reader, sp *Spectrum, stopCh <-chan struct{}, dsp *DSP) *prefetcher {
+func newPrefetcher(src *f32Reader, sp *Spectrum, stopCh <-chan struct{}, dsp *DSP) *prefetcher {
 	p := &prefetcher{
 		src:      src,
 		sp:       sp,
@@ -285,5 +285,9 @@ func (p *prefetcher) resetConsumer(producedFrames int64) {
 
 // producedSeconds 返回消费侧已输出时长（秒，相对片段起点）。
 func (p *prefetcher) producedSeconds() float64 {
-	return float64(p.produced.Load()) / engineSampleRate
+	sr := defaultSampleRate
+	if p.src != nil && p.src.sampleRate > 0 {
+		sr = p.src.sampleRate
+	}
+	return float64(p.produced.Load()) / float64(sr)
 }
