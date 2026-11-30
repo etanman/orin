@@ -208,6 +208,7 @@
         <button class="tab active" data-panel="list" data-i18n="tabList"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>播放列表</button>
         <button class="tab" data-panel="lyrics" data-i18n="tabLyrics"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h8z"/></svg>歌词</button>
         <button class="tab" data-panel="albums" data-i18n="tabAlbums"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><circle cx="12" cy="12" r="3"/></svg>专辑</button>
+        <button class="tab" data-panel="stats" data-i18n="tabStats"><svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V9"/><path d="M9.5 21V5"/><path d="M14 21v-8"/><path d="M18.5 21V3"/></svg>播放统计</button>
       </div>
 
       <!-- 播放列表面板 -->
@@ -245,6 +246,33 @@
       <!-- 专辑面板 -->
       <div class="panel hidden" id="panel-albums">
         <div class="albums-grid" id="albumsGrid"></div>
+      </div>
+
+      <!-- 播放统计面板 -->
+      <div class="panel hidden" id="panel-stats">
+        <div class="stats-head">
+          <!-- 霓虹光谱拨杆：节点在上、光带轴在下，互不重叠 -->
+          <div class="stats-neon" id="statsNeon">
+            <div class="neon-nodes">
+              <button class="neon-node active" data-scope="song" data-i18n="statsSong">歌曲</button>
+              <button class="neon-node" data-scope="artist" data-i18n="statsArtist">艺术家</button>
+              <button class="neon-node" data-scope="album" data-i18n="statsAlbum">专辑</button>
+            </div>
+            <div class="neon-line"><div class="neon-glow" id="neonGlow"></div></div>
+          </div>
+        </div>
+        <div class="stats-list" id="statsList"></div>
+        <div class="stats-chart-wrap">
+          <div class="stats-chart-head">
+            <span class="sch-top">TOP 10<span class="sch-tri up"></span></span>
+            <span class="sch-chart"><span data-i18n="statsChart">播放趋势</span><span class="sch-tri down"></span></span>
+            <span class="sch-sub" data-i18n="statsSub">近 12 个月</span>
+          </div>
+          <div class="stats-chart-box">
+            <canvas id="statsChart"></canvas>
+            <div class="chart-tip hidden" id="chartTip"></div>
+          </div>
+        </div>
       </div>
     </section>
   </main>

@@ -1604,3 +1604,121 @@ body.mac .tb-menu { margin-left: auto; }
    合成时会把 webview 阻塞 1 秒以上，导致启动明显变慢。改由 app.js 生成更长的
    渐变衰减来保持同样的弥漫光斑观感（仅 macOS；Windows/Linux 保持原样）。 */
 body.mac .ambient-bg { filter: none; }
+
+/* ===== 播放统计面板 ===== */
+#panel-stats { gap: 10px; }
+.stats-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 0; flex-shrink: 0; }
+
+/* 霓虹光谱拨杆：节点文字在上，光带轴在下，互不重叠 */
+.stats-neon {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 14px 0;
+  user-select: none;
+}
+.neon-nodes { display: flex; height: 18px; }
+.neon-line {
+  position: relative;
+  height: 2px; margin: 0;
+  background: var(--border);
+  border-radius: 2px;
+}
+.neon-glow {
+  position: absolute; top: 50%; left: 16.6667%;
+  width: 26px; height: 2px;
+  transform: translate(-50%, -50%);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 10px 1px rgba(255, 255, 255, .38), 0 0 18px rgba(255, 255, 255, .22);
+  transition: left .22s cubic-bezier(.4,0,.2,1);
+  pointer-events: none;
+}
+.neon-node {
+  flex: 1; border: none; background: transparent; cursor: pointer;
+  font-size: 13px; color: var(--muted);
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  transition: color .2s;
+}
+.neon-node:hover { color: var(--text); }
+.neon-node.active { color: #fff; font-weight: 600; }
+.neon-node .neon-ic { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* Top10 排行列表 */
+.stats-list { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 3px; margin: 2px -4px 0; }
+/* 统计列表滚动条：与播放列表 .queue 一致 */
+.stats-list::-webkit-scrollbar { width: 8px; }
+.stats-list::-webkit-scrollbar-thumb { background: #33333f; border-radius: 4px; }
+.stats-list::-webkit-scrollbar-thumb:hover { background: #4a4a58; }
+body.light .stats-list::-webkit-scrollbar-thumb { background: #2f2f34; }
+body.light .stats-list::-webkit-scrollbar-thumb:hover { background: #444; }
+.stats-row {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 5px 10px; border-radius: 10px; cursor: default;
+  transition: background .15s;
+}
+.stats-row .stats-top { display: flex; align-items: center; gap: 10px; width: 100%; }
+.stats-row:hover { background: var(--panel2); }
+.stats-rank {
+  width: 22px; height: 22px; flex-shrink: 0; font-size: 12px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 8px; color: var(--muted); background: var(--panel2); border: 1px solid var(--border);
+}
+.stats-row.top3 .stats-rank {
+  background: rgb(var(--accent));
+  color: rgb(var(--on-accent));
+  border-color: transparent;
+  box-shadow: 0 0 10px var(--glow);
+}
+.stats-nowrap { display: flex; align-items: center; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+.stats-nowrap .s-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats-nowrap .s-sep { margin: 0 6px; color: var(--muted); font-size: 12px; }
+.stats-nowrap .s-meta { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 45%; }
+.stats-bar { width: 100%; flex: none; height: 4px; border-radius: 2px; background: var(--panel2); overflow: hidden; }
+.stats-bar-fill { height: 100%; border-radius: 2px; background: rgba(140, 140, 150, 0.55); transition: width .3s; }
+.stats-row.top3 .stats-bar-fill { background: rgb(var(--accent)); box-shadow: 0 0 8px var(--glow); }
+.stats-count { font-size: 13.5px; font-weight: 700; flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 32px; text-align: right; }
+.stats-row.top3 .stats-count { color: rgb(var(--accent)); }
+
+/* 浅色主题：播放统计用黑白色，不取封面颜色 */
+body.light .stats-row.top3 .stats-rank {
+  background: #333; color: #fff; border-color: transparent; box-shadow: none;
+}
+body.light .stats-row.top3 .stats-count { color: #333; }
+body.light .stats-row.top3 .stats-bar-fill { background: #2f2f34; box-shadow: none; }
+.stats-empty { margin: auto; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* 月度播放趋势：面积渐变曲线 */
+.stats-chart-wrap { flex-shrink: 0; }
+/* 榜单 + 趋势合并在同一行：TOP 10 ▲ 播放趋势 ▼ 近12个月 */
+.stats-chart-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; letter-spacing: .3px; }
+.sch-top { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--text); letter-spacing: .5px; }
+.sch-chart { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.sch-sub { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.sch-tri { width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; }
+.sch-tri.up { border-bottom: 5px solid currentColor; }
+.sch-tri.down { border-top: 5px solid currentColor; }
+.stats-chart-box { position: relative; height: 104px; }
+
+/* 曲线悬停提示 */
+.chart-tip {
+  position: absolute; z-index: 5;
+  padding: 4px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--panel2) 88%, transparent);
+  border: 1px solid var(--border);
+  font-size: 11px; color: var(--text); white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,.18);
+  pointer-events: none;
+  transform: translate(-50%, -130%);
+}
+.chart-tip.hidden { display: none; }
+
+/* 深浅主题细分：霓虹滑块在浅色面板上保持黑白对比，不取封面颜色 */
+body.light .neon-line { background: var(--border); }
+body.light .neon-glow {
+  background: #2f2f34;
+  box-shadow: 0 0 10px 1px rgba(0, 0, 0, .22), 0 0 16px rgba(0, 0, 0, .14);
+}
+body.light .neon-node.active { color: #2f2f34; font-weight: 700; }

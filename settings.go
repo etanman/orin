@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // 窗口尺寸档位（逻辑 DIP 尺寸，Wails 会自动按系统 DPI 缩放物理像素）。
@@ -31,6 +32,114 @@ var windowScales = map[string]float64{
 // 默认档位：界面上显示为"标准"的档（small，缩放 0.9，1062×684）。
 // 注意：代码内部档位键 small 对应界面中文名"标准"，而非同名 medium。
 const defaultWindowSize = "small"
+
+// ---------- 播放统计（近 12 个月） ----------
+
+// playSongMeta 记录一首歌在统计时的元数据，用于生成排行榜的名称/副信息。
+type playSongMeta struct {
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	Album  string `json:"album"`
+}
+
+// playStats 持久化近 12 个月的"完成播放"统计。
+//   - BySong   : songKey -> 完成次数（songKey = "标题\u000b艺术家"，用于同一首歌精确去重）
+//   - ByArtist : 艺术家 -> 次数
+//   - ByAlbum  : 专辑 -> 次数
+//   - Monthly  : "YYYY-MM" -> 当月完成播放总次数
+//   - SongMeta : songKey -> 标题/艺术家/专辑（供榜单展示）
+//   - LastAt   : songKey -> 最后一次完成播放的时间戳(ms)，用于 12 个月过期清理
+type playStats struct {
+	BySong   map[string]int          `json:"bySong"`
+	ByArtist map[string]int          `json:"byArtist"`
+	ByAlbum  map[string]int          `json:"byAlbum"`
+	Monthly  map[string]int          `json:"monthly"`
+	SongMeta map[string]playSongMeta `json:"songMeta"`
+	LastAt   map[string]int64        `json:"lastAt"`
+}
+
+func statsFile() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir, _ = os.UserHomeDir()
+	}
+	config := filepath.Join(dir, "orin")
+	_ = os.MkdirAll(config, 0o755)
+	return filepath.Join(config, "stats.json")
+}
+
+// loadStats 读取播放统计，并顺带清理超过 12 个月的旧数据（保证只保留近一年）。
+func loadStats() playStats {
+	s := emptyStats()
+	b, err := os.ReadFile(statsFile())
+	if err != nil {
+		return s
+	}
+	_ = json.Unmarshal(b, &s)
+	if s.BySong == nil { s.BySong = map[string]int{} }
+	if s.ByArtist == nil { s.ByArtist = map[string]int{} }
+	if s.ByAlbum == nil { s.ByAlbum = map[string]int{} }
+	if s.Monthly == nil { s.Monthly = map[string]int{} }
+	if s.SongMeta == nil { s.SongMeta = map[string]playSongMeta{} }
+	if s.LastAt == nil { s.LastAt = map[string]int64{} }
+	pruneStats(&s)
+	return s
+}
+
+func emptyStats() playStats {
+	return playStats{
+		BySong:   map[string]int{},
+		ByArtist: map[string]int{},
+		ByAlbum:  map[string]int{},
+		Monthly:  map[string]int{},
+		SongMeta: map[string]playSongMeta{},
+		LastAt:   map[string]int64{},
+	}
+}
+
+// pruneStats 移除超过 12 个月的统计：按月键与按曲最后播放时间双路清理。
+func pruneStats(s *playStats) {
+	cutMs := time.Now().AddDate(0, -12, 0).UnixMilli()
+	// 1) 按曲：最后播放时间早于 12 个月前则整条剔除，并回填艺术家/专辑计数
+	for key, last := range s.LastAt {
+		if last < cutMs {
+			if meta, ok := s.SongMeta[key]; ok {
+				if n, ok := s.BySong[key]; ok {
+					s.ByArtist[meta.Artist] -= n
+					if s.ByArtist[meta.Artist] <= 0 { delete(s.ByArtist, meta.Artist) }
+					s.ByAlbum[meta.Album] -= n
+					if s.ByAlbum[meta.Album] <= 0 { delete(s.ByAlbum, meta.Album) }
+				}
+			}
+			delete(s.BySong, key)
+			delete(s.SongMeta, key)
+			delete(s.LastAt, key)
+		}
+	}
+	// 2) 按月：只保留最近 12 个月份
+	months := make([]string, 0, len(s.Monthly))
+	for m := range s.Monthly { months = append(months, m) }
+	now := time.Now()
+	keep := map[string]bool{}
+	for i := 11; i >= 0; i-- {
+		keep[now.AddDate(0, -i, 0).Format("2006-01")] = true
+	}
+	for _, m := range months {
+		if !keep[m] { delete(s.Monthly, m) }
+	}
+}
+
+func saveStats(s playStats) error {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	tmp := statsFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, statsFile())
+}
 
 type appSettings struct {
 	WindowSize    string     `json:"windowSize"`

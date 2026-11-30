@@ -156,6 +156,24 @@ func (s *AppService) GetLastPlay() *playState {
 	return cur.LastPlay
 }
 
+// GetPlayStats 返回近 12 个月的播放统计（读取时自动清理过期数据）。
+func (s *AppService) GetPlayStats() playStats {
+	return loadStats()
+}
+
+// SetPlayStats 前端把增量汇总后的播放统计整体写回持久化。
+func (s *AppService) SetPlayStats(in playStats) {
+	st := loadStats()
+	if in.BySong != nil { st.BySong = in.BySong }
+	if in.ByArtist != nil { st.ByArtist = in.ByArtist }
+	if in.ByAlbum != nil { st.ByAlbum = in.ByAlbum }
+	if in.Monthly != nil { st.Monthly = in.Monthly }
+	if in.SongMeta != nil { st.SongMeta = in.SongMeta }
+	if in.LastAt != nil { st.LastAt = in.LastAt }
+	pruneStats(&st)
+	_ = saveStats(st)
+}
+
 // GetAudioDevices 枚举当前可用的声卡输出设备（含系统默认设备标记）。
 func (s *AppService) GetAudioDevices() []AudioDevice {
 	devices, err := enumRenderDevices()

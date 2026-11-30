@@ -13,7 +13,7 @@
 # 卷图标必须是 UDRW 镜像才能写入，所以要多一次 convert。
 #
 # 用法：bash build-dmg.sh
-# 产物：dist/macos/Orin.dmg（未签名，首次打开需右键->打开）
+# 产物：dist/macos/orin_<版本>_macos_universal.dmg（未签名，首次打开需右键->打开）
 # =============================================================================
 set -euo pipefail
 
@@ -21,9 +21,10 @@ cd "$(dirname "$0")"
 
 APP_NAME="Orin"
 DIST="dist/macos"
+VERSION="${VERSION:-1.6.0}"
 BUNDLE="$DIST/$APP_NAME.app"
 ICNS="$BUNDLE/Contents/Resources/icon.icns"
-OUT="$DIST/$APP_NAME.dmg"
+OUT="$DIST/orin_${VERSION}_macos_universal.dmg"
 
 WORK="$(mktemp -d)"
 RW_IMG="$WORK/$APP_NAME-rw.dmg"

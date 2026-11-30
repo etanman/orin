@@ -26,6 +26,20 @@ let rememberPlay = localStorage.getItem("orin.rememberPlay") === "1"; // 记住�
 let pendingInsertIdx = -1; // 外部文件拖到列表某位置时记录的插入点（-1=追加到末尾）
 let col1 = null, col2 = null;
 let lastWave = null; // 频谱数据（[64]，0..1），由 playback-state 推送（提前声明：时钟绘制用到，避免 TDZ）
+
+// ===== 播放统计（近 12 个月）=====
+let stats = null;        // 从后端加载的统计结构 {bySong,byArtist,byAlbum,monthly,songMeta,lastAt}
+let statsScope = "song"; // 霓虹拨杆当前档位: song | artist | album
+let statTrackKey = null; // 当前正在统计的曲目 key（title\vartist）
+let statListened = 0;    // 当前曲已完整收听的累计秒数
+let statLastPos = 0;     // 上一帧播放位置（用于累计已听时长）
+let statDone = false;    // 当前曲是否已记过一次完成播放
+const STAT_MONTHS = 12;
+let statsChartData = null; // 曲线绘制后缓存的数据点，供悬停提示使用
+
+function statsMonth(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
 function randomIndex(exclude) {
   if (tracks.length <= 1) return 0;
   let r = Math.floor(Math.random() * tracks.length);
@@ -132,6 +146,8 @@ const MID = {
   setSettings: fnv32a("main.AppService.SetAppSettings"),
   getLastPlay: fnv32a("main.AppService.GetLastPlay"),
   setLastPlay: fnv32a("main.AppService.SetLastPlay"),
+  statsLoad: fnv32a("main.AppService.GetPlayStats"),
+  statsSave: fnv32a("main.AppService.SetPlayStats"),
   getAudioDevices: fnv32a("main.AppService.GetAudioDevices"),
   getAudioDevice: fnv32a("main.AppService.GetAudioDevice"),
   setAudioDevice: fnv32a("main.AppService.SetAudioDevice"),
@@ -173,6 +189,9 @@ const i18n = {
     setLabelCloseTray:'关闭时最小化到系统托盘',
     setLabelDevice:'输出设备', optDeviceDefault:'系统默认输出', setLabelVolume:'系统音量',
     tabList:'播放列表', tabLyrics:'歌词', tabAlbums:'专辑',
+    tabStats:'播放统计', statsTitle:'播放统计', statsSub:'近 12 个月',
+    statsSong:'歌曲', statsArtist:'艺术家', statsAlbum:'专辑', statsChart:'播放趋势',
+    statsEmpty:'还没有播放记录', statsPlayTimes:'播放 {n} 次',
     placeholderSearch:'搜索歌曲、艺术家、专辑…', noLyrics:'暂无歌词',
     modalAbout:'关于', aboutName:'Orin', aboutVer:'版本 {v}',
     aboutDesc:'简洁、沉浸式的本地音乐播放器，支持 FLAC / APE / WAV / MP3 等格式解码，多种播放界面。',
@@ -291,6 +310,9 @@ const i18n = {
     setLabelCloseTray:'Minimize to tray on close',
     setLabelDevice:'Output Device', optDeviceDefault:'System Default', setLabelVolume:'Volume',
     tabList:'Playlist', tabLyrics:'Lyrics', tabAlbums:'Albums',
+    tabStats:'Playback Stats', statsTitle:'Playback Stats', statsSub:'Last 12 months',
+    statsSong:'Songs', statsArtist:'Artists', statsAlbum:'Albums', statsChart:'Monthly Plays',
+    statsEmpty:'No playback history yet', statsPlayTimes:'Played {n} times',
     placeholderSearch:'Search songs, artists, albums…', noLyrics:'No lyrics',
     modalAbout:'About', aboutName:'Orin', aboutVer:'Version {v}',
     aboutDesc:'A clean, immersive local music player with FLAC / APE / WAV / MP3 support.',
@@ -1919,11 +1941,320 @@ function bindBackendEvents() {
       else if (!isPlay && wasPlaying) { save(); }
     }
     wasPlaying = isPlay;
+    // 播放统计：累计当前曲已听时长，达 70%（且≥30s）记一次完成播放（反复播放每次累计）
+    trackStat(isPlay, cur, dur);
   });
   Events.On("playback-ended", () => {
     document.body.classList.remove("playing");
+    // 一首播完自动切歌：重置统计，让单曲循环的每一遍都独立累计
+    resetTrackStat();
     next(true);
   });
+
+  // ===== 播放统计模块（近 12 个月）=====
+  function statsEmpty() {
+    return { bySong: {}, byArtist: {}, byAlbum: {}, monthly: {}, songMeta: {}, lastAt: {} };
+  }
+  function statsVisible() {
+    const p = document.getElementById("panel-stats");
+    return p && !p.classList.contains("hidden");
+  }
+  function saveStats() {
+    if (!stats) return;
+    const payload = {
+      bySong: stats.bySong, byArtist: stats.byArtist, byAlbum: stats.byAlbum,
+      monthly: stats.monthly, songMeta: stats.songMeta, lastAt: stats.lastAt,
+    };
+    try {
+      Call.ByID(MID.statsSave, payload).catch(() => {});
+      localStorage.setItem("orin.stats", JSON.stringify(payload));
+    } catch (_) {
+      try { localStorage.setItem("orin.stats", JSON.stringify(payload)); } catch (__) {}
+    }
+  }
+  function resetTrackStat() {
+    statTrackKey = null; statListened = 0; statLastPos = 0; statDone = false;
+  }
+  // 累计当前曲已听时长，达到 70%（且≥30s）记一次“完整播放”（单曲循环每遍独立累计）
+  function trackStat(isPlay, cur, dur) {
+    if (!stats) return;
+    const t = tracks[current];
+    if (!t) { resetTrackStat(); return; }
+    const key = (t.title || t.pathName || t.path) + "\v" + (t.artist || "");
+    if (key !== statTrackKey) { statTrackKey = key; statListened = 0; statLastPos = 0; statDone = false; }
+    if (!isPlay || dur <= 0 || current < 0) { statLastPos = Math.max(statLastPos, cur); return; }
+    // 仅当位置单调前进才累计（拖回/重开造成的回退不虚增已听时长）
+    if (cur > statLastPos) statListened += (cur - statLastPos);
+    statLastPos = cur;
+    if (!statDone && statListened >= Math.max(30, dur * 0.7)) {
+      statDone = true;
+      recordComplete(t);
+    }
+  }
+  function recordComplete(t) {
+    const title = t.title || t.pathName || t.path || "未知";
+    const artist = t.artist || "未知艺术家";
+    const album = t.album || "未知专辑";
+    const key = title + "\v" + artist;
+    if (!stats || !stats.bySong) stats = statsEmpty();
+    const month = statsMonth(new Date());
+    stats.bySong[key] = (stats.bySong[key] || 0) + 1;
+    stats.byArtist[artist] = (stats.byArtist[artist] || 0) + 1;
+    stats.byAlbum[album] = (stats.byAlbum[album] || 0) + 1;
+    stats.monthly[month] = (stats.monthly[month] || 0) + 1;
+    stats.songMeta[key] = { title: title, artist: artist, album: album };
+    stats.lastAt[key] = Date.now();
+    saveStats();
+    if (statsVisible()) { renderStatsList(); renderStatsChart(); }
+  }
+  function renderNeon() {
+    document.querySelectorAll("#statsNeon .neon-node").forEach((n) => {
+      n.classList.toggle("active", n.dataset.scope === statsScope);
+    });
+    const glow = document.getElementById("neonGlow");
+    const line = document.querySelector(".neon-line");
+    const neon = document.getElementById("statsNeon");
+    if (glow && line && neon) {
+      const idx = statsScope === "song" ? 0 : statsScope === "artist" ? 1 : 2;
+      const active = neon.querySelector(".neon-node.active");
+      if (active) {
+        // 与节点同宽的光带 + 同一百分比基准，滑块必然停在节点正下方
+        glow.style.left = ((idx * 2 + 1) / 6 * 100) + "%";
+      }
+    }
+  }
+  function renderStatsList() {
+    const box = document.getElementById("statsList");
+    if (!box) return;
+    if (!stats) stats = statsEmpty();
+    let entries = [];
+    const lastAt = stats.lastAt || {};
+    if (statsScope === "song") {
+      // 歌曲：主名 = 歌曲名，副名 = 艺术家
+      entries = Object.keys(stats.bySong).map((k) => {
+        const m = stats.songMeta[k] || {};
+        return { n: stats.bySong[k], title: m.title || k.split("\v")[0], sub: m.artist || "", last: lastAt[k] || 0 };
+      });
+    } else if (statsScope === "artist") {
+      // 艺术家：仅艺术家名；最近播放时间取该艺术家名下歌曲的最大 lastAt
+      const artLast = {};
+      for (const mk in stats.songMeta) {
+        const a = stats.songMeta[mk].artist || "";
+        const ts = lastAt[mk] || 0;
+        if (!(a in artLast) || ts > artLast[a]) artLast[a] = ts;
+      }
+      entries = Object.keys(stats.byArtist).map((k) => ({ n: stats.byArtist[k], title: k, sub: "", last: artLast[k] || 0 }));
+    } else {
+      // 专辑：主名 = 专辑名，副名 = 艺术家；最近播放时间取该专辑下歌曲的最大 lastAt
+      const albLast = {};
+      const albArt = {};
+      for (const mk in stats.songMeta) {
+        const m = stats.songMeta[mk];
+        const ts = lastAt[mk] || 0;
+        if (!(m.album in albLast) || ts > albLast[m.album]) albLast[m.album] = ts;
+        if (m.album && !albArt[m.album]) albArt[m.album] = m.artist || "";
+      }
+      entries = Object.keys(stats.byAlbum).map((k) => ({ n: stats.byAlbum[k], title: k, sub: albArt[k] || "", last: albLast[k] || 0 }));
+    }
+    entries.sort((a, b) => b.n - a.n || (b.last || 0) - (a.last || 0) || a.title.localeCompare(b.title, "zh"));
+    const top = entries.slice(0, 10);
+    box.innerHTML = "";
+    if (!top.length) {
+      const empty = document.createElement("div");
+      empty.className = "stats-empty";
+      empty.textContent = t("statsEmpty");
+      box.appendChild(empty);
+      return;
+    }
+    const max = Math.max(1, ...top.map((x) => x.n));
+    top.forEach((e, i) => {
+      const row = document.createElement("div");
+      row.className = "stats-row" + (i < 3 ? " top3" : "");
+      const topRow = document.createElement("div");
+      topRow.className = "stats-top";
+      const rank = document.createElement("div");
+      rank.className = "stats-rank";
+      rank.textContent = String(i + 1);
+      const main = document.createElement("div");
+      main.className = "stats-nowrap";
+      const ti = document.createElement("span");
+      ti.className = "s-title";
+      ti.textContent = e.title;
+      main.appendChild(ti);
+      if (e.sub) {
+        const sep = document.createElement("span");
+        sep.className = "s-sep";
+        sep.textContent = "·";
+        const su = document.createElement("span");
+        su.className = "s-meta";
+        su.textContent = e.sub;
+        main.append(sep, su);
+      }
+      const cnt = document.createElement("div");
+      cnt.className = "stats-count";
+      cnt.textContent = e.n;
+      topRow.append(rank, main, cnt);
+      const bar = document.createElement("div");
+      bar.className = "stats-bar";
+      const fill = document.createElement("div");
+      fill.className = "stats-bar-fill" + (i < 3 ? " top" : "");
+      fill.style.width = ((e.n / max) * 100).toFixed(2) + "%";
+      bar.appendChild(fill);
+      row.append(topRow, bar);
+      box.appendChild(row);
+    });
+  }
+  function renderStatsChart() {
+    const cv = document.getElementById("statsChart");
+    const wrap = document.querySelector(".stats-chart-box");
+    if (!cv || !wrap) return;
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    if (!W || !H) return;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.width = W + "px"; cv.style.height = H + "px";
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (!stats) stats = statsEmpty();
+    const now = new Date();
+    const months = [];
+    for (let i = STAT_MONTHS - 1; i >= 0; i--) months.push(statsMonth(new Date(now.getFullYear(), now.getMonth() - i, 1)));
+    const vals = months.map((m) => stats.monthly[m] || 0);
+    const max = Math.max(1, ...vals);
+    const padL = 6, padR = 6, padT = 8, padB = 16;
+    const iw = W - padL - padR, ih = H - padT - padB;
+    const xs = vals.map((_, i) => padL + (months.length <= 1 ? iw / 2 : (i * iw) / (months.length - 1)));
+    const ys = vals.map((v) => padT + ih - (v / max) * ih);
+    const c = document.body.classList.contains("light") ? "80,80,90" : (col1 || "120,120,120");
+    // 横向网格线
+    ctx.strokeStyle = document.body.classList.contains("light") ? "rgba(0,0,0,.07)" : "rgba(255,255,255,.06)";
+    ctx.lineWidth = 1;
+    for (let g = 0; g <= 4; g++) {
+      const gy = padT + (ih * g) / 4;
+      ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(W - padR, gy); ctx.stroke();
+    }
+    // 面积渐变填充
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + ih);
+    grad.addColorStop(0, "rgba(" + c + ", .32)");
+    grad.addColorStop(1, "rgba(" + c + ", .02)");
+    ctx.beginPath();
+    ctx.moveTo(xs[0], padT + ih);
+    for (let i = 0; i < vals.length; i++) ctx.lineTo(xs[i], ys[i]);
+    ctx.lineTo(xs[xs.length - 1], padT + ih);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    // 平滑曲线（三次贝塞尔，让折线变成流畅的曲线而不过冲）
+    const smoothPath = () => {
+      const n = xs.length;
+      ctx.moveTo(xs[0], ys[0]);
+      for (let i = 0; i < n - 1; i++) {
+        const x0 = xs[Math.max(0, i - 1)], x1 = xs[i], x2 = xs[i + 1], x3 = xs[Math.min(n - 1, i + 2)];
+        const c1x = x1 + (x2 - x0) / 6, c1y = ys[i] + (ys[i + 1] - ys[Math.max(0, i - 1)]) / 6;
+        const c2x = x2 - (x3 - x1) / 6, c2y = ys[i + 1] - (ys[Math.min(n - 1, i + 2)] - ys[i]) / 6;
+        ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x2, ys[i + 1]);
+      }
+    };
+    ctx.beginPath();
+    smoothPath();
+    ctx.strokeStyle = "rgb(" + c + ")";
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+    // 数据点
+    for (let i = 0; i < vals.length; i++) {
+      ctx.beginPath(); ctx.arc(xs[i], ys[i], 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = "rgb(" + c + ")";
+      ctx.fill();
+    }
+    // 底部月份标签：连续 12 个月全部显示，有数据的月份在对应位置即会呈现
+    ctx.font = "9.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = document.body.classList.contains("light") ? "rgba(0,0,0,.45)" : "rgba(255,255,255,.45)";
+    vals.forEach((_, i) => {
+      if (i % 2 !== 0) return; // 隔月显示月份文字，避免拥挤
+      ctx.fillText(String(months[i].slice(5)) + "月", xs[i], H - 4);
+    });
+    statsChartData = { xs: xs, ys: ys, months: months, vals: vals };
+  }
+  function renderStatsAll() {
+    if (!stats) stats = statsEmpty();
+    renderNeon();
+    renderStatsList();
+    renderStatsChart();
+  }
+  // 霓虹光谱拨杆切换
+  const neonEl = document.getElementById("statsNeon");
+  if (neonEl) {
+    neonEl.addEventListener("click", (e) => {
+      const node = e.target.closest(".neon-node");
+      if (!node) return;
+      if (statsScope === node.dataset.scope) return;
+      statsScope = node.dataset.scope;
+      renderNeon();
+      renderStatsList();
+    });
+  }
+  // 窗口尺寸变化时若正在统计页，重绘曲线
+  window.addEventListener("resize", () => { if (statsVisible()) renderStatsChart(); });
+  // 曲线悬停：显示对应月份的播放数量
+  const chartBoxEl = document.querySelector(".stats-chart-box");
+  const chartTipEl = document.getElementById("chartTip");
+  if (chartBoxEl && chartTipEl) {
+    chartBoxEl.addEventListener("mousemove", (e) => {
+      const d = statsChartData;
+      if (!d || !d.months || !d.months.length) return;
+      // 页面根节点用了 CSS zoom，e.clientX 是缩放后的视觉像素；必须换算回 CSS 像素，
+      // 否则 left 会被 zoom 放大，气泡越移越偏离鼠标。
+      const rect = chartBoxEl.getBoundingClientRect();
+      const cssW = chartBoxEl.clientWidth || chartBoxEl.offsetWidth || rect.width;
+      const zoom = cssW > 0 ? rect.width / cssW : 1;
+      const cx = (e.clientX - rect.left) / (zoom || 1);
+      const cy = (e.clientY - rect.top) / (zoom || 1);
+      const padL = 6, padR = 6;
+      const iw = cssW - padL - padR;
+      if (iw <= 0 || cx < padL - 18 || cx > cssW - padR + 18) { chartTipEl.classList.add("hidden"); return; }
+      const xAt = (i) => (d.months.length <= 1 ? iw / 2 : padL + (i * iw) / (d.months.length - 1));
+      let bi = 0, bd = Infinity;
+      for (let i = 0; i < d.months.length; i++) {
+        const dist = Math.abs(xAt(i) - cx);
+        if (dist < bd) { bd = dist; bi = i; }
+      }
+      chartTipEl.textContent = d.months[bi] + "月 · " + d.vals[bi] + " 次";
+      chartTipEl.classList.remove("hidden");
+      // 以光标为中心、浮在上方；借用面板左右内边距，边缘几乎不偏移也不会被裁剪
+      const half = (chartTipEl.offsetWidth || 0) / 2;
+      const px = Math.max(-14 + half + 2, Math.min(cssW + 14 - half - 2, cx));
+      chartTipEl.style.transform = "translate(-50%, -130%)";
+      chartTipEl.style.left = px + "px";
+      chartTipEl.style.top = cy + "px";
+    });
+    chartBoxEl.addEventListener("mouseleave", () => chartTipEl.classList.add("hidden"));
+  }
+  // 从后端拉取最新统计并渲染。必须在 Call 就绪后调用（init 中）以及每次进入“播放统计”面板时调用，
+  // 保证权威数据（stats.json）能正确显示，而不依赖初始化时的加载时机。
+  function refreshStats() {
+    const fallback = () => {
+      try { const s = localStorage.getItem("orin.stats"); stats = s ? JSON.parse(s) : statsEmpty(); }
+      catch (_) { stats = statsEmpty(); }
+      if (!stats || stats.bySong === undefined) stats = statsEmpty();
+      renderStatsAll();
+    };
+    try {
+      Call.ByID(MID.statsLoad).then((data) => {
+        stats = (data && data.bySong) ? data : statsEmpty();
+        renderStatsAll();
+        // 启动/切换时布局可能尚未完成，canvas 尺寸为 0 会跳过绘制；延时后再补一次
+        setTimeout(() => { if (statsVisible()) renderStatsChart(); }, 80);
+      }).catch(fallback);
+    } catch (_) { fallback(); }
+  }
+
+  // 启动预载由 init() 在 Call 就绪后调用；这里把函数挂到全局，供 init() 跨作用域安全访问
+  window.statsRefresh = refreshStats;
+
   // 任务栏缩略图工具栏按钮（上一首 / 播放暂停 / 下一首）
   Events.On("thumbbar", (ev) => {
     const a = (ev && ev.data && ev.data.action) || "";
@@ -2993,6 +3324,7 @@ document.querySelectorAll(".tab").forEach(tab => {
       checkRain();
       checkSnow();
     }
+    if (tab.dataset.panel === "stats") refreshStats();
   });
 });
 
@@ -3090,6 +3422,24 @@ async function init() {
     Call = mod.Call;
     Events = mod.Events;
     Dialogs = mod.Dialogs;
+
+    // 播放统计：在 Call 就绪后加载，启动即预载（若上次停留在“播放统计”面板则立即可见）。
+    // refreshStats 定义在事件绑定作用域内，通过 window 全局入口安全调用，避免跨作用域 ReferenceError 中断初始化。
+    try { window.statsRefresh && window.statsRefresh(); } catch (_) {}
+
+    // 事件委托（独立于事件绑定作用域，确保即使绑定被中断，切到“播放统计”面板仍能强制刷新数据）。
+    // 只在面板变为可见时刷新（点击后若面板可见且 600ms 内未刷过），避免每次点击都重拉。
+    let lastStatsRefreshTs = 0;
+    document.addEventListener("click", () => {
+      const p = document.getElementById("panel-stats");
+      if (p && !p.classList.contains("hidden")) {
+        const now = Date.now();
+        if (now - lastStatsRefreshTs > 600) {
+          lastStatsRefreshTs = now;
+          try { window.statsRefresh && window.statsRefresh(); } catch (_) {}
+        }
+      }
+    });
 
     // 优先从 config.json 加载；未初始化的字段保留 localStorage 老值（迁移老用户）
     try {
