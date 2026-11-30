@@ -371,6 +371,31 @@
             </select>
           </div>
           <div class="set-row">
+            <label class="set-label" for="setAudioMode" data-i18n="setLabelAudioMode">输出模式</label>
+            <select id="setAudioMode" class="fx-preset set-select">
+              <option value="shared" data-i18n="optModeShared">共享（系统混音）</option>
+              <option value="exclusive" data-i18n="optModeExclusive">独占（直通 DAC）</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <label class="set-label" for="setOutputSampleRate" data-i18n="setLabelOutputRate">输出采样率</label>
+            <select id="setOutputSampleRate" class="fx-preset set-select">
+              <option value="0" data-i18n="optRateNative">原采样率</option>
+              <option value="44100">44.1 kHz</option>
+              <option value="48000">48 kHz</option>
+              <option value="96000">96 kHz</option>
+              <option value="192000">192 kHz</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <label class="set-label" for="setAudioBufferMs" data-i18n="setLabelAudioBuffer">音频缓冲</label>
+            <select id="setAudioBufferMs" class="fx-preset set-select">
+              <option value="100" data-i18n="optBufLow">100ms 低延迟</option>
+              <option value="300" data-i18n="optBufStd">300ms 标准</option>
+              <option value="600" data-i18n="optBufHigh">600ms 高容错</option>
+            </select>
+          </div>
+          <div class="set-row">
             <label class="set-label" for="setVolume" data-i18n="setLabelVolume">系统音量</label>
             <input type="range" id="setVolume" class="set-range" min="0" max="100" value="80" />
             <span class="set-val" id="setVolVal">80</span>

@@ -140,6 +140,9 @@ const MID = {
   setEQMode: fnv32a("main.AudioService.SetEQMode"),
   setSpeed: fnv32a("main.AudioService.SetSpeed"),
   setPitch: fnv32a("main.AudioService.SetPitch"),
+  applyOutputSampleRate: fnv32a("main.AudioService.ApplyOutputSampleRate"),
+  getAudioMode: fnv32a("main.AudioService.GetAudioMode"),
+  setAudioMode: fnv32a("main.AudioService.SetAudioMode"),
   getCloseToTray: fnv32a("main.AppService.GetCloseToTray"),
   setCloseToTray: fnv32a("main.AppService.SetCloseToTray"),
   getSettings: fnv32a("main.AppService.GetAppSettings"),
@@ -188,6 +191,7 @@ const i18n = {
     setLabelAutoPlay:'添加 / 打开后自动播放', setLabelRememberPlay:'记住上次播放状态',
     setLabelCloseTray:'关闭时最小化到系统托盘',
     setLabelDevice:'输出设备', optDeviceDefault:'系统默认输出', setLabelVolume:'系统音量',
+    setLabelOutputRate:'输出采样率', optRateNative:'原采样率', setLabelAudioMode:'输出模式', optModeShared:'共享（系统混音）', optModeExclusive:'独占（直通 DAC）', audioModeDegraded:'该设备无法独占输出，已自动降级为共享模式。', setLabelAudioBuffer:'音频缓冲', optBufLow:'100ms 低延迟', optBufStd:'300ms 标准', optBufHigh:'600ms 高容错',
     tabList:'播放列表', tabLyrics:'歌词', tabAlbums:'专辑',
     tabStats:'播放统计', statsTitle:'播放统计', statsSub:'近 12 个月',
     statsSong:'歌曲', statsArtist:'艺术家', statsAlbum:'专辑', statsChart:'播放趋势',
@@ -250,6 +254,7 @@ const i18n = {
     setLabelAutoPlay:'新增 / 開啟後自動播放', setLabelRememberPlay:'記住上次播放狀態',
     setLabelCloseTray:'關閉時最小化到系統托盤',
     setLabelDevice:'輸出裝置', optDeviceDefault:'系統預設輸出', setLabelVolume:'系統音量',
+    setLabelOutputRate:'輸出採樣率', optRateNative:'原採樣率', setLabelAudioMode:'輸岀模式', optModeShared:'共享（系統混音）', optModeExclusive:'獨佔（直通 DAC）', audioModeDegraded:'該裝置無法獨佔輸出，已自動降級為共享模式。', setLabelAudioBuffer:'音頻緩衝', optBufLow:'100ms 低延遲', optBufStd:'300ms 標準', optBufHigh:'600ms 高容錯',
     tabList:'播放清單', tabLyrics:'歌詞', tabAlbums:'專輯',
     placeholderSearch:'搜尋歌曲、藝人、專輯…', noLyrics:'暫無歌詞',
     modalAbout:'關於', aboutName:'Orin', aboutVer:'版本 {v}',
@@ -309,6 +314,7 @@ const i18n = {
     setLabelAutoPlay:'Auto-play on load', setLabelRememberPlay:'Remember last position',
     setLabelCloseTray:'Minimize to tray on close',
     setLabelDevice:'Output Device', optDeviceDefault:'System Default', setLabelVolume:'Volume',
+    setLabelOutputRate:'Output Sample Rate', optRateNative:'Native', setLabelAudioMode:'Output Mode', optModeShared:'Shared (system mixer)', optModeExclusive:'Exclusive (DAC passthrough)', audioModeDegraded:'This device cannot do exclusive output; fell back to shared mode.', setLabelAudioBuffer:'Audio Buffer', optBufLow:'100ms low-latency', optBufStd:'300ms standard', optBufHigh:'600ms high-tolerance',
     tabList:'Playlist', tabLyrics:'Lyrics', tabAlbums:'Albums',
     tabStats:'Playback Stats', statsTitle:'Playback Stats', statsSub:'Last 12 months',
     statsSong:'Songs', statsArtist:'Artists', statsAlbum:'Albums', statsChart:'Monthly Plays',
@@ -493,6 +499,9 @@ applyUIMode(uiTheme); // 立即应用，避免启动时先深后浅的闪烁
 
 // ===== 唱片封面样式（唱片 / 唱机 / CD） =====
 let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|dynamic|cd|cassette
+// 输出采样率：0=原采样率（不重采样）；44100/48000/96000/192000=固定重采样
+let outputSampleRate = parseInt(localStorage.getItem("orin.outputSampleRate") || "0", 10) || 0;
+let audioBufferMs = parseInt(localStorage.getItem("orin.audioBufferMs") || "300", 10) || 300;
 // dyn 的 DOM 引用与状态必须声明在 applyCoverStyle 首次调用之前：
 // 启动时若保存的是"唱机"，applyCoverStyle 会立即触发 dynReset()，
 // 若这些声明在其后，会 TDZ 崩溃（Cannot access before initialization），整个前端随之假死。
@@ -1580,7 +1589,10 @@ function enhanceSelect(sel) {
 enhanceSelect(presetSel);
 enhanceSelect(document.getElementById("setWaveStyle"));
 enhanceSelect(document.getElementById("setAudioDevice"));
+enhanceSelect(document.getElementById("setAudioMode"));
 enhanceSelect(document.getElementById("setTheme"));
+enhanceSelect(document.getElementById("setOutputSampleRate"));
+enhanceSelect(document.getElementById("setAudioBufferMs"));
 enhanceSelect(document.getElementById("setCoverStyle"));
 enhanceSelect(document.getElementById("setLang"));
 
@@ -1603,8 +1615,8 @@ try {
   }
 } catch (_) {}
 // 统一持久化：config.json 优先，localStorage 兜底（Call 未就绪时）
-function saveAllSettings() {
-  const payload = {
+function settingsPayload() {
+  return {
     windowSize: window.__winSize || "medium",
     closeToTray: false, // 窗口大小/关闭托盘由 AppService 单独管理，这里只传音效相关
     autoPlay: !!autoPlay,
@@ -1617,7 +1629,12 @@ function saveAllSettings() {
     theme: uiTheme,
     coverStyle: coverStyle,
     volume: currentVolume,
+    outputSampleRate: outputSampleRate,
+    audioBufferMs: audioBufferMs,
   };
+}
+function saveAllSettings() {
+  const payload = settingsPayload();
   if (Call) {
     Call.ByID(MID.setSettings, payload).catch(() => {});
   }
@@ -1631,6 +1648,8 @@ function saveAllSettings() {
     localStorage.setItem("orin.leftW", String(currentLeftW));
     localStorage.setItem("orin.rememberPlay", rememberPlay ? "1" : "0");
     localStorage.setItem("orin.volume", String(currentVolume));
+    localStorage.setItem("orin.outputSampleRate", String(outputSampleRate));
+    localStorage.setItem("orin.audioBufferMs", String(audioBufferMs));
   } catch (_) {}
 }
 // 音量变动节流保存：拖动/连点时不频繁写盘，停顿 500ms 后落盘一次
@@ -1949,6 +1968,12 @@ function bindBackendEvents() {
     // 一首播完自动切歌：重置统计，让单曲循环的每一遍都独立累计
     resetTrackStat();
     next(true);
+  });
+
+  // 后端在播放/切换时若独占初始化失败，会自动降级回共享并推此事件
+  Events.On("audio-mode-degraded", () => {
+    notify(t('audioModeDegraded'));
+    loadAudioMode();
   });
 
   // ===== 播放统计模块（近 12 个月）=====
@@ -2297,7 +2322,8 @@ function renderNowPlaying() {
   npMetaEl.classList.remove("np-empty");
   document.getElementById("npTitle").textContent = t.title || t.pathName || t.path;
   document.getElementById("npArtist").textContent = t.artist || translate("unknownArtist");
-  document.getElementById("npAlbum").textContent = t.album ? (t.album + (t.year ? " · " + t.year : "")) : "";
+  // 无专辑信息时用不换行空格占位，保留该行的行高，避免下方进度条等元素上移造成布局跳动
+  document.getElementById("npAlbum").textContent = t.album ? (t.album + (t.year ? " · " + t.year : "")) : "\u00A0";
   document.getElementById("npFormatInfo").textContent = fmtTrackInfo(t);
   document.getElementById("tbTitle").textContent = t.title || translate("tbTitle");
   document.getElementById("tbArtist").textContent = t.artist ? " — " + t.artist : "";
@@ -3481,6 +3507,11 @@ async function init() {
         if (typeof cfg.fxEqMode === "boolean" && cfg.fxEqMode !== false) {
           eqModeToggle.checked = cfg.fxEqMode;
           applyEQModeUI(cfg.fxEqMode);
+        }
+        if (typeof cfg.outputSampleRate === "number") outputSampleRate = cfg.outputSampleRate;
+        if (cfg.audioBufferMs === 100 || cfg.audioBufferMs === 300 || cfg.audioBufferMs === 600) {
+          audioBufferMs = cfg.audioBufferMs;
+          try { localStorage.setItem("orin.audioBufferMs", String(audioBufferMs)); } catch (_) {}
         }
         // 把最终确定的值落盘到 config.json + localStorage
         saveAllSettings();
@@ -4788,6 +4819,9 @@ function openSettings() {
   document.getElementById("setWaveStyle").value = waveStyle;
   document.getElementById("setTheme").value = uiTheme;
   document.getElementById("setCoverStyle").value = coverStyle;
+  document.getElementById("setOutputSampleRate").value = String(outputSampleRate);
+  const _bufEl = document.getElementById("setAudioBufferMs");
+  if (_bufEl) _bufEl.value = String(audioBufferMs);
   Call.ByID(MID.getCloseToTray).then((on) => {
     document.getElementById("setCloseToTray").checked = !!on;
   });
@@ -4827,11 +4861,32 @@ function loadAudioDeviceList() {
       sel.appendChild(opt);
     }
     sel.value = savedID || "";
+    loadAudioMode();
   });
+}
+// 回显当前输出设备的共享/独占模式（后端返回实际生效值，可能因降级与请求不符）
+function loadAudioMode() {
+  const sel = document.getElementById("setAudioMode");
+  if (!sel) return;
+  Call.ByID(MID.getAudioMode).then((exclusive) => {
+    sel.value = exclusive ? "exclusive" : "shared";
+  }).catch(() => { sel.value = "shared"; });
 }
 document.getElementById("setAudioDevice").addEventListener("change", function () {
   // 后端保存并立即无缝切换输出设备（播放不中断）
   Call.ByID(MID.setAudioDevice, this.value).catch(() => {});
+  // 切换设备后刷新该设备的共享/独占模式回显
+  setTimeout(loadAudioMode, 60);
+});
+document.getElementById("setAudioMode").addEventListener("change", function () {
+  const exclusive = this.value === "exclusive";
+  Call.ByID(MID.setAudioMode, exclusive).then((res) => {
+    // res = [实际生效独占状态, 提示信息]；降级或成功均有提示
+    if (res && Array.isArray(res) && res[1]) {
+      notify(res[1]);
+    }
+    loadAudioMode();
+  }).catch(() => { loadAudioMode(); });
 });
 function closeSettings() { settingsMask.classList.remove("open"); }
 
@@ -4943,6 +4998,31 @@ document.getElementById("setTheme").addEventListener("change", function () {
   applyUIMode(this.value);
   saveAllSettings();
 });
+// 输出采样率切换：先同步写盘（确保引擎读到新值），再立即重载当前轨道生效
+document.getElementById("setOutputSampleRate").addEventListener("change", async function () {
+  outputSampleRate = parseInt(this.value, 10) || 0;
+  try { localStorage.setItem("orin.outputSampleRate", String(outputSampleRate)); } catch (_) {}
+  try {
+    if (Call) {
+      await Call.ByID(MID.setSettings, settingsPayload());
+      await Call.ByID(MID.applyOutputSampleRate);
+    }
+  } catch (_) {}
+});
+// 音频缓冲切换：更新配置后重载当前轨道生效（大缓冲对驱动不稳声卡的独占输出防欠载）
+(function () {
+  const el = document.getElementById("setAudioBufferMs");
+  if (el) el.addEventListener("change", async function () {
+    audioBufferMs = parseInt(this.value, 10) || 300;
+    try { localStorage.setItem("orin.audioBufferMs", String(audioBufferMs)); } catch (_) {}
+    try {
+      if (Call) {
+        await Call.ByID(MID.setSettings, settingsPayload());
+        await Call.ByID(MID.applyOutputSampleRate); // Reload 会用新缓冲重建播放器
+      }
+    } catch (_) {}
+  });
+})();
 // 唱片封面样式切换（静态/动态，即时生效，持久化）
 document.getElementById("setCoverStyle").addEventListener("change", function () {
   applyCoverStyle(this.value);
