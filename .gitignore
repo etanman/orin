@@ -49,3 +49,10 @@ orin1.png
 orin1.4.7.zip
 Orin1.1.0.zip
 *.zip
+
+# FFmpeg Windows 编译中间产物（源码/ prefix，不入库）
+scripts/.winbuild/
+# macOS 安装包产物
+*.dmg
+# 测试/临时可执行
+orin-scale-test.exe

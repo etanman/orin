@@ -34,7 +34,7 @@ pcm_s32be,pcm_f32be,pcm_u8,pcm_s8,opus,vorbis,wmav1,wmav2,wmapro,wmalossless,\
 ape,wavpack,alac,ac3,eac3,truehd,amrnb,amrwb,tak,tta,dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar"
 
 DEMUXERS="mp3,aac,flac,ogg,opus,wav,aiff,caf,asf,avi,mkv,matroska,webm,mov,mp4,m4a,\
-ape,tta,wv,tak,ac3,eac3,amr,dsf,au,mp4,wavpack"
+ape,tta,wv,tak,ac3,eac3,amr,dsf,iff,au,mp4,wavpack"
 
 PARSERS="mpegaudio,aac,flac,vorbis,opus,ac3,eac3,wavpack,ape,wmav2,mp3"
 

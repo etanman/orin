@@ -21,6 +21,7 @@ var audioExts = map[string]bool{
 	".mp3": true, ".mp2": true, ".aac": true, ".m4a": true, ".mp4": true,
 	".flac": true, ".wav": true, ".ape": true, ".ogg": true, ".opus": true,
 	".wma": true, ".aiff": true, ".aif": true,
+	".dsf": true, ".dff": true, // DSD（DSF / DFF），libav/FFmpeg 已编译 dsd 解码器与 dsf demuxer
 }
 
 // 目录封面候选名按优先级排序（不含与音乐文件同名的情况，同名最优先）。
