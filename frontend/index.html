@@ -251,14 +251,14 @@
       <!-- 播放统计面板 -->
       <div class="panel hidden" id="panel-stats">
         <div class="stats-head">
-          <!-- 霓虹光谱拨杆：节点在上、光带轴在下，互不重叠 -->
+          <!-- 霓虹光谱拨杆：发光胶囊在文字背后，切换时一道光滑动 -->
           <div class="stats-neon" id="statsNeon">
             <div class="neon-nodes">
+              <div class="neon-glow" id="neonGlow"></div>
               <button class="neon-node active" data-scope="song" data-i18n="statsSong">歌曲</button>
               <button class="neon-node" data-scope="artist" data-i18n="statsArtist">艺术家</button>
               <button class="neon-node" data-scope="album" data-i18n="statsAlbum">专辑</button>
             </div>
-            <div class="neon-line"><div class="neon-glow" id="neonGlow"></div></div>
           </div>
         </div>
         <div class="stats-body">

@@ -210,7 +210,7 @@ const i18n = {
     propsSample:'采样率', propsChannels:'声道', propsSize:'文件大小', propsModTime:'修改时间',
     ctxSetPlaying:'设为正在播放', ctxPlayNext:'下一首播放', ctxExport:'导出播放列表',
     ctxExportMP3:'导出 MP3', ctxRemove:'从列表中移除', ctxReveal:'打开所在文件夹', ctxProps:'详细信息',
-    lyrRefresh:'重新获取歌词', lyrCopy:'复制歌词', lyrSave:'下载歌词到本地', grpRemove:'整组从列表中移除', grpSortTrack:'按音轨排序', donutTotalLbl:'累计播放歌曲', donutMonthLbl:'本月播放', donutOther:'其他', donutTimes:'次',
+    lyrRefresh:'重新获取歌词', lyrCopy:'复制歌词', lyrSave:'下载歌词到本地', grpRemove:'整组从列表中移除', grpSortTrack:'按音轨排序', donutTotalLbl:'累计播放', donutMonthLbl:'本月播放', donutOther:'其他', donutTimes:'次',
     plMenuRename:'重命名', plMenuClear:'清空本列表', plMenuDup:'复制列表', plMenuDelete:'删除列表',
     valWinSizeS:'紧凑', valWinSizeM:'紧凑', valWinSizeStd:'标准', valWinSizeL:'宽松', valWinSizeXL:'更大',
     fxTitle:'音效调节',
@@ -270,7 +270,7 @@ const i18n = {
     propsSample:'取樣率', propsChannels:'聲道', propsSize:'檔案大小', propsModTime:'修改時間',
     ctxSetPlaying:'設為正在播放', ctxPlayNext:'下一首播放', ctxExport:'匯出播放清單',
     ctxExportMP3:'匯出 MP3', ctxRemove:'從清單中移除', ctxReveal:'開啟所在資料夾', ctxProps:'詳細資訊',
-    lyrRefresh:'重新獲取歌詞', lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除', grpSortTrack:'按音軌排序', donutTotalLbl:'累計播放歌曲', donutMonthLbl:'本月播放', donutOther:'其他', donutTimes:'次',
+    lyrRefresh:'重新獲取歌詞', lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除', grpSortTrack:'按音軌排序', donutTotalLbl:'累計播放', donutMonthLbl:'本月播放', donutOther:'其他', donutTimes:'次',
     plMenuRename:'重新命名', plMenuClear:'清空本清單', plMenuDup:'複製清單', plMenuDelete:'刪除清單',
     valWinSizeS:'緊湊', valWinSizeM:'緊湊', valWinSizeStd:'標準', valWinSizeL:'寬鬆', valWinSizeXL:'更大',
     fxTitle:'音效調整',
@@ -2050,14 +2050,34 @@ function bindBackendEvents() {
       n.classList.toggle("active", n.dataset.scope === statsScope);
     });
     const glow = document.getElementById("neonGlow");
-    const line = document.querySelector(".neon-line");
     const neon = document.getElementById("statsNeon");
-    if (glow && line && neon) {
-      const idx = statsScope === "song" ? 0 : statsScope === "artist" ? 1 : 2;
+    const nodes = neon.querySelector(".neon-nodes");
+    if (glow && nodes && neon) {
       const active = neon.querySelector(".neon-node.active");
       if (active) {
-        // 与节点同宽的光带 + 同一百分比基准，滑块必然停在节点正下方
-        glow.style.left = ((idx * 2 + 1) / 6 * 100) + "%";
+        // 光带贴合选中节点：用 offset* 布局坐标（与 top/left 同一坐标系），
+        // 避免 getBoundingClientRect 的视口/边框差异导致对不齐。
+        glow.style.left = (active.offsetLeft + active.offsetWidth / 2) + "px";
+        glow.style.top = (active.offsetTop + active.offsetHeight / 2) + "px";
+        glow.style.width = (active.offsetWidth) + "px";
+        glow.style.height = "18px"; // 固定高度，中英文行高不同也不影响光带厚度
+        // 深色主题：光带取覆盖面色；浅色由 CSS 灰光带控制（并清除可能残留的 inline 色）
+        if (document.body.classList.contains("light")) {
+          glow.style.background = "";
+        } else {
+          const cs = getComputedStyle(document.body);
+          const acc = cs.getPropertyValue("--accent").trim();
+          let r, g, b;
+          if (acc.startsWith("#") && acc.length >= 7) {
+            r = parseInt(acc.slice(1, 3), 16); g = parseInt(acc.slice(3, 5), 16); b = parseInt(acc.slice(5, 7), 16);
+          } else if (acc.indexOf(",") >= 0) {
+            const p = acc.split(",").map(s => parseInt(s.trim(), 10));
+            r = p[0]; g = p[1]; b = p[2];
+          }
+          if (r !== undefined) {
+            glow.style.background = `linear-gradient(90deg, rgba(${r},${g},${b},0), rgba(${r},${g},${b},.5), rgba(${r},${g},${b},0))`;
+          }
+        }
       }
     }
   }
@@ -2070,36 +2090,9 @@ function bindBackendEvents() {
     const cs = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     box.classList.toggle("no-palette", cs.indexOf("#") === 0);
     if (!stats) stats = statsEmpty();
-    let entries = [];
-    const lastAt = stats.lastAt || {};
-    if (statsScope === "song") {
-      // 歌曲：主名 = 歌曲名，副名 = 艺术家
-      entries = Object.keys(stats.bySong).map((k) => {
-        const m = stats.songMeta[k] || {};
-        return { n: stats.bySong[k], title: m.title || k.split("\v")[0], sub: m.artist || "", last: lastAt[k] || 0 };
-      });
-    } else if (statsScope === "artist") {
-      // 艺术家：仅艺术家名；最近播放时间取该艺术家名下歌曲的最大 lastAt
-      const artLast = {};
-      for (const mk in stats.songMeta) {
-        const a = stats.songMeta[mk].artist || "";
-        const ts = lastAt[mk] || 0;
-        if (!(a in artLast) || ts > artLast[a]) artLast[a] = ts;
-      }
-      entries = Object.keys(stats.byArtist).map((k) => ({ n: stats.byArtist[k], title: k, sub: "", last: artLast[k] || 0 }));
-    } else {
-      // 专辑：主名 = 专辑名，副名 = 艺术家；最近播放时间取该专辑下歌曲的最大 lastAt
-      const albLast = {};
-      const albArt = {};
-      for (const mk in stats.songMeta) {
-        const m = stats.songMeta[mk];
-        const ts = lastAt[mk] || 0;
-        if (!(m.album in albLast) || ts > albLast[m.album]) albLast[m.album] = ts;
-        if (m.album && !albArt[m.album]) albArt[m.album] = m.artist || "";
-      }
-      entries = Object.keys(stats.byAlbum).map((k) => ({ n: stats.byAlbum[k], title: k, sub: albArt[k] || "", last: albLast[k] || 0 }));
-    }
-    entries.sort((a, b) => b.n - a.n || (b.last || 0) - (a.last || 0) || a.title.localeCompare(b.title, "zh"));
+    // 列表与环形占比图共用同一数据源 statsScopeEntries（含一致的二级排序），
+    // 确保点击第 i 行与环形第 i 段对应的条目一致。
+    const entries = statsScopeEntries();
     const top = entries.slice(0, 10);
     box.innerHTML = "";
     if (!top.length) {
@@ -2113,6 +2106,10 @@ function bindBackendEvents() {
     top.forEach((e, i) => {
       const row = document.createElement("div");
       row.className = "stats-row" + (i < 3 ? " top3" : "");
+      // 点击排行行 → 环形占比图中对应扇区弹起高亮
+      row.addEventListener("click", (ev) => {
+        if (donutSetHover) donutSetHover(i);
+      });
       const topRow = document.createElement("div");
       topRow.className = "stats-top";
       const rank = document.createElement("div");
@@ -2230,27 +2227,48 @@ function bindBackendEvents() {
     renderStatsChart();
     renderDonut();
   }
-  // 按当前档位(song/artist/album)收集播放统计条目并按次数降序，供环形占比图使用
+  // 按当前档位(song/artist/album)收集播放统计条目，供环形占比图与排行列表共用。
+  // 排序须与 renderStatsList 完全一致（次数 → 最近播放 → 标题），否则点击列表行
+  // 与环形扇区的索引会错位。
   function statsScopeEntries() {
     const out = [];
+    const lastAt = stats.lastAt || {};
     if (statsScope === "song" && stats.bySong) {
       for (const k in stats.bySong) {
         const meta = stats.songMeta && stats.songMeta[k];
-        out.push({ title: meta ? meta.title : (k.split("\v")[0] || ""), n: stats.bySong[k] });
+        out.push({ n: stats.bySong[k], title: meta ? meta.title : (k.split("\v")[0] || ""), sub: (meta && meta.artist) || "", last: lastAt[k] || 0 });
       }
     } else if (statsScope === "artist" && stats.byArtist) {
-      for (const k in stats.byArtist) out.push({ title: k, n: stats.byArtist[k] });
+      const artLast = {};
+      for (const mk in stats.songMeta) {
+        const a = stats.songMeta[mk].artist || "";
+        const ts = lastAt[mk] || 0;
+        if (!(a in artLast) || ts > artLast[a]) artLast[a] = ts;
+      }
+      for (const k in stats.byArtist) out.push({ n: stats.byArtist[k], title: k, sub: "", last: artLast[k] || 0 });
     } else if (statsScope === "album" && stats.byAlbum) {
-      for (const k in stats.byAlbum) out.push({ title: k, n: stats.byAlbum[k] });
+      const albLast = {};
+      const albArt = {};
+      for (const mk in stats.songMeta) {
+        const m = stats.songMeta[mk];
+        const ts = lastAt[mk] || 0;
+        if (!(m.album in albLast) || ts > albLast[m.album]) albLast[m.album] = ts;
+        if (m.album && !albArt[m.album]) albArt[m.album] = m.artist || "";
+      }
+      for (const k in stats.byAlbum) out.push({ n: stats.byAlbum[k], title: k, sub: albArt[k] || "", last: albLast[k] || 0 });
     }
-    out.sort((a, b) => b.n - a.n);
+    out.sort((a, b) => b.n - a.n || (b.last || 0) - (a.last || 0) || a.title.localeCompare(b.title, "zh"));
     return out;
   }
   // 环形占比图（前10 + 其他）。右栏足够宽才显示，否则整体隐藏。
+  let donutLastAnimated = null; // 记录上次已播动画的档位，用于"仅切档位播动画"
   function renderDonut() {
     const side = document.getElementById("statsDonutSide");
     const canvas = document.getElementById("donutChart");
     if (!side || !canvas) return;
+    // 仅档位切换（或首次）播放入场动画，普通刷新保持静止
+    const animate = statsScope !== donutLastAnimated;
+    donutLastAnimated = statsScope;
     // 触发条件：主窗口右栏(right-panel)宽 > 窗口总宽 50%
     const rp = side.closest(".right-panel") || document.querySelector(".right-panel");
     const winW = window.innerWidth || document.documentElement.clientWidth || 1;
@@ -2261,11 +2279,11 @@ function bindBackendEvents() {
     // 顶部两个数字圆：累计播放歌曲数 + 本月播放次数
     const now = new Date();
     const cur = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
-    const totalSongs = stats.bySong ? Object.keys(stats.bySong).length : 0;
+    const totalPlays = stats.bySong ? Object.values(stats.bySong).reduce((a, b) => a + b, 0) : 0;
     const monthPlays = (stats.monthly && stats.monthly[cur]) || 0;
     const elT = document.getElementById("donutTotal");
     const elM = document.getElementById("donutMonth");
-    if (elT) elT.textContent = totalSongs;
+    if (elT) elT.textContent = totalPlays;
     if (elM) elM.textContent = monthPlays;
     // 环形数据：前10 + 其他
     const entries = statsScopeEntries();
@@ -2278,8 +2296,8 @@ function bindBackendEvents() {
     // 两个小圆的内侧取色环线（取封面色，随主题/封面变化）
     const base = document.body.classList.contains("light") ? "80,80,90" : (col1 || "130,130,160");
     document.documentElement.style.setProperty("--donut-ring", "rgba(" + base + ", .45)");
-    if (total <= 0) { drawDonutChart(canvas, [], 0); return; }
-    drawDonutChart(canvas, segs, total);
+    if (total <= 0) { drawDonutChart(canvas, [], 0, animate); return; }
+    drawDonutChart(canvas, segs, total, animate);
   }
   // 把 "r,g,b" 字符串转 [r,g,b]
   function rgbTriplet(str) {
@@ -2318,7 +2336,9 @@ function bindBackendEvents() {
     return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
   }
   // 绘制带扫入动画的环形占比图（Canvas 手绘）
-  function drawDonutChart(canvas, segs, total) {
+  let donutSetHover = null; // 供播放统计列表点击锁定环形扇区
+  let donutLockIdx = -1; // 持久化的锁定扇区索引（跨 renderDonut 重绘保留弹起）
+  function drawDonutChart(canvas, segs, total, animate) {
     const wrap = canvas.parentElement;
     const tip = document.getElementById("donutTip");
     const cssW = wrap.clientWidth || 160, cssH = wrap.clientHeight || 160;
@@ -2328,7 +2348,7 @@ function bindBackendEvents() {
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const cx = cssW / 2, cy = cssH / 2;
-    const R = Math.max(10, Math.min(cssW, cssH) / 2 - 6);
+    const R = Math.max(10, Math.min(cssW, cssH) / 2 - 18); // 内缩留足凸起阴影空间
     const inR = R * 0.66;
     const RAISE = 6; // hover 时扇区外凸像素
     const base = document.body.classList.contains("light") ? "80,80,90" : (col1 || "130,130,160");
@@ -2346,11 +2366,9 @@ function bindBackendEvents() {
         const [rr, gg, bbb] = hslToRgb(((hh % 1) + 1) % 1, Math.min(1, bs + 0.10), Math.min(0.68, Math.max(0.52, bl - 0.06)));
         col = { r: rr, g: gg, b: bbb, a: 1 };
       }
-      const raw = (seg.n / total) * Math.PI * 2;
-      const gap = Math.min(0.03, raw * 0.18); // 段间留缝，现代 doughnut 风格
-      const sweep = Math.max(0.004, raw - gap);
+      const sweep = (seg.n / total) * Math.PI * 2; // 无留缝，环完全连续
       per.push({ seg, col, start: acc, sweep });
-      acc += raw; // 位置累加用原始角度，保证分布正确
+      acc += sweep;
     });
     function segColor(p, al) {
       return p.a < 1 ? "rgba(" + p.r + "," + p.g + "," + p.b + "," + (p.a * al) + ")" : "rgb(" + p.r + "," + p.g + "," + p.b + ")";
@@ -2360,7 +2378,8 @@ function bindBackendEvents() {
       const mix = (c) => Math.max(0, Math.min(255, f > 1 ? c + (255 - c) * (f - 1) : c * f));
       return "rgb(" + Math.round(mix(p.r)) + "," + Math.round(mix(p.g)) + "," + Math.round(mix(p.b)) + ")";
     }
-    let hover = -1; // 当前 hover 段索引，-1 无
+    let hover = -1; // 当前高亮段索引，-1 无
+    let locked = donutLockIdx; // 从模块恢复持久锁定，重绘后仍保持弹起
     function hitTest(mx, my, progAngle) {
       const dx = mx - cx, dy = my - cy;
       const dist = Math.sqrt(dx * dx + dy * dy);
@@ -2468,8 +2487,35 @@ function bindBackendEvents() {
         tip.classList.add("hidden");
       }
     };
-    canvas.onmouseleave = () => { hover = -1; tip.classList.add("hidden"); if (animDone) drawFrame(1, -1); };
-    requestAnimationFrame(frame);
+    // 供 top10 列表点击锁定/弹起对应扇区（持久，跨重绘保留）
+    donutSetHover = (i) => {
+      donutLockIdx = i >= 0 ? i : -1;
+      locked = donutLockIdx; hover = donutLockIdx;
+      if (i >= 0 && per[i]) {
+        const e = per[i];
+        const pct = (e.sweep / (Math.PI * 2)) * 100;
+        tip.innerHTML = "";
+        const n1 = document.createElement("div"); n1.className = "dt-name"; n1.textContent = e.seg.name || "";
+        const v1 = document.createElement("div"); v1.className = "dt-val"; v1.textContent = e.seg.n + " " + timesTxt + " · " + pct.toFixed(1) + "%";
+        tip.appendChild(n1); tip.appendChild(v1);
+        tip.classList.remove("hidden");
+        const tw = tip.offsetWidth, th = tip.offsetHeight;
+        let tx = cx - tw / 2, ty = cy - R - th - 8;
+        if (ty < 4) ty = 4; // 始终在环上方显示，不掉到环下
+        tip.style.left = tx + "px"; tip.style.top = ty + "px";
+      } else {
+        tip.classList.add("hidden");
+      }
+      if (animDone) drawFrame(1, hover); else drawFrame(prog, hover);
+    };
+    canvas.onmouseleave = () => {
+      hover = locked >= 0 ? locked : -1;
+      tip.classList.add("hidden");
+      if (animDone) drawFrame(1, hover);
+    };
+    // 仅首次/切档位播放入场动画，其余静态重绘
+    if (animate) { requestAnimationFrame(frame); }
+    else { animDone = true; prog = 1; drawFrame(1, locked >= 0 ? locked : -1); }
   }
   // 霓虹光谱拨杆切换
   const neonEl = document.getElementById("statsNeon");
