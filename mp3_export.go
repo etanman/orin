@@ -7,10 +7,22 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unsafe"
 
 	"orin-player/libav"
 )
+
+// mp3ExportCancel 是 MP3 导出的全局取消标志。导出过程中前端可调用
+// CancelMP3Export 置位，转码循环每块读取后检查该标志，置位则提前终止并
+// 返回 ErrMP3ExportCancelled。每次导出开始时清空，仅支持一个导出任务并行。
+var mp3ExportCancel atomic.Bool
+
+// ErrMP3ExportCancelled 表示导出任务被用户取消。
+var ErrMP3ExportCancelled = errors.New("导出已取消")
+
+// cancelMP3Export 检查当前导出任务是否被请求取消。
+func cancelMP3Export() bool { return mp3ExportCancel.Load() }
 
 // coverBytesFor 提取音频文件的封面图原始字节（嵌入封面优先，其次目录封面），
 // 复用 extractCover 的查找规则，把返回的 base64 data-url 解码回原始图片字节。
@@ -153,6 +165,9 @@ func ExportTrackToMP3Prog(t Track, dest string, prog func(float64)) error {
 		prog(f)
 	}
 	for total < 0 || read < total {
+		if mp3ExportCancel.Load() {
+			return ErrMP3ExportCancelled
+		}
 		want := pcmBlock
 		if total >= 0 && total-read < want {
 			want = total - read

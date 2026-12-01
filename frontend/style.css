@@ -1194,6 +1194,29 @@ body.light .toast-bar-wrap { background: rgba(0,0,0,.1); }
   background: linear-gradient(90deg, rgb(var(--accent)), rgb(var(--accent2)));
   transition: width .15s ease;
 }
+/* 导出态：flex 布局让「文本 + 取消按钮」同排，进度条独占第二行 */
+.toast.exporting {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  white-space: normal; overflow: visible; text-overflow: clip;
+  padding-right: 12px;
+  pointer-events: auto; /* 原 toast 为 pointer-events:none，导出态需让取消按钮可点 */
+}
+.toast.exporting .toast-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast.exporting .toast-bar-wrap { flex-basis: 100%; }
+/* 导出进度条上的“小圆加叉”取消按钮 */
+.toast-cancel-btn {
+  position: relative; flex-shrink: 0;
+  width: 16px; height: 16px; margin-left: 10px;
+  padding: 0; border: none; border-radius: 50%;
+  background: rgba(127,127,127,.25); color: var(--text);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: background .15s ease, color .15s ease, opacity .15s ease;
+}
+.toast-cancel-btn:hover { background: rgba(220,60,60,.9); color: #fff; }
+.toast-cancel-btn.off { opacity: .35; cursor: default; pointer-events: none; }
+.toast-cancel-btn svg { width: 9px; height: 9px; }
+body.light .toast-cancel-btn { background: rgba(0,0,0,.15); }
+body.light .toast-cancel-btn:hover { background: rgba(220,60,60,.9); color: #fff; }
 
 /* ===== 详细信息对话框 ===== */
 .props-modal { width: min(620px, 94vw); }

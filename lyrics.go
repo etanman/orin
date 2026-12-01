@@ -52,17 +52,53 @@ func (s *LyricsService) GetLyrics(artist, title, lyricPath, audioPath string) Ly
 	}
 	// 4) online sources
 	if title != "" {
-		keyword := strings.TrimSpace(title)
-		if artist != "" {
-			keyword = strings.TrimSpace(artist) + " " + keyword
+		return s.fetchOnline(artist, title, "")
+	}
+	return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+}
+
+// LyricsForce 强制从在线来源重新获取歌词（“重新获取歌词”菜单用）。
+// 与 GetLyrics 不同，它跳过本地歌词库/音频内嵌/伴生 .lrc——因为“重新获取”
+// 的目的是换源重取，不应命中刚刚保存的本地缓存。
+//   skipFrom: 要跳过的来源，从下一个开始轮换。
+//     ""        → 从 网易云 开始
+//     "netease" → 从 QQ 音乐 开始
+//     "qq"      → 从 LRCLIB 开始（LRCLIB 是兜底源，最后一个）
+func (s *LyricsService) LyricsForce(artist, title, skipFrom string) LyricsResult {
+	if title == "" {
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+	return s.fetchOnline(artist, title, skipFrom)
+}
+
+// fetchOnline 依次尝试 网易云 → QQ 音乐 → LRCLIB。
+// skipFrom 为要跳过的来源名（"" / "netease" / "qq"），从它之后开始轮换。
+func (s *LyricsService) fetchOnline(artist, title, skipFrom string) LyricsResult {
+	keyword := strings.TrimSpace(title)
+	if artist != "" {
+		keyword = strings.TrimSpace(artist) + " " + keyword
+	}
+	// 决定从这个来源开始尝试
+	start := 0 // 0=netease 1=qq 2=lrclib
+	switch skipFrom {
+	case "netease":
+		start = 1
+	case "qq":
+		start = 2
+	}
+	for i := start; i < 3; i++ {
+		var res LyricsResult
+		switch i {
+		case 0:
+			res = s.fromNetEase(keyword, artist, title)
+		case 1:
+			res = s.fromQQ(keyword, artist, title)
+		case 2:
+			res = s.fromLRCLIB(artist, title)
 		}
-		if res := s.fromNetEase(keyword, artist, title); res.Source != "none" {
+		if res.Source != "none" {
 			return res
 		}
-		if res := s.fromQQ(keyword, artist, title); res.Source != "none" {
-			return res
-		}
-		return s.fromLRCLIB(artist, title)
 	}
 	return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 }
@@ -291,7 +327,7 @@ func (s *LyricsService) fromNetEase(keyword, artist, title string) LyricsResult 
 	if err := json.Unmarshal(lb, &lr); err != nil || lr.Lrc.Lyric == "" {
 		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 	}
-	return LyricsResult{Lines: parseLRC(lr.Lrc.Lyric), Source: "online", Title: title, Artist: artist}
+	return LyricsResult{Lines: parseLRC(lr.Lrc.Lyric), Source: "ease", Title: title, Artist: artist}
 }
 
 // ===== QQ 音乐 =====
@@ -342,7 +378,7 @@ func (s *LyricsService) fromQQ(keyword, artist, title string) LyricsResult {
 	if err != nil {
 		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 	}
-	return LyricsResult{Lines: parseLRC(string(dec)), Source: "online", Title: title, Artist: artist}
+	return LyricsResult{Lines: parseLRC(string(dec)), Source: "qq", Title: title, Artist: artist}
 }
 
 // ===== LRCLIB（开源兜底）=====
@@ -386,7 +422,7 @@ func (s *LyricsService) fromLRCLIB(artist, title string) LyricsResult {
 	if best == "" {
 		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 	}
-	return LyricsResult{Lines: parseLRC(best), Source: "online", Title: title, Artist: artist}
+	return LyricsResult{Lines: parseLRC(best), Source: "lrclib", Title: title, Artist: artist}
 }
 
 func itoa(i int) string {

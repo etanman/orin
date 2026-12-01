@@ -370,7 +370,7 @@
               <option value="" data-i18n="optDeviceDefault">系统默认输出</option>
             </select>
           </div>
-          <div class="set-row">
+          <div class="set-row" id="setAudioModeRow">
             <label class="set-label" for="setAudioMode" data-i18n="setLabelAudioMode">输出模式</label>
             <select id="setAudioMode" class="fx-preset set-select">
               <option value="shared" data-i18n="optModeShared">共享（系统混音）</option>
@@ -476,6 +476,7 @@
   <!-- 右键菜单：歌词 -->
   <div id="lyrMenu" class="ctx-menu hidden">
     <div class="ctx-item" id="lyrCopy" data-i18n="lyrCopy">复制歌词</div>
+    <div class="ctx-item" id="lyrRefresh" data-i18n="lyrRefresh">重新获取歌词</div>
     <div class="ctx-item" id="lyrSave" data-i18n="lyrSave">下载歌词到本地</div>
   </div>
 

@@ -4,6 +4,9 @@
 // Windows / Linux 保持原有的无边框自绘标题栏（右上角最小化/最大化/关闭）。
 const IS_MAC = /Macintosh/.test(navigator.userAgent) && !/iPhone|iPad|iPod/.test(navigator.userAgent);
 if (IS_MAC) document.body.classList.add("mac");
+// Windows(WASAPI) 才有“共享/独占”输出模式；macOS(CoreAudio)/Linux(PulseAudio/ALSA)
+// 无此概念，设置面板里该选项应隐藏（见初始化处对 setAudioModeRow 的处理）。
+const IS_WINDOWS = /Windows/i.test(navigator.userAgent);
 
 let Call, Events, Dialogs;
 let tracks = [];        // 完整播放列表（Go 返回顺序）
@@ -112,6 +115,7 @@ const MID = {
   loadFavOrder: fnv32a("main.LibraryService.LoadFavOrder"),
   pickMP3Path: fnv32a("main.LibraryService.PickMP3SavePath"),
   exportMP3To: fnv32a("main.LibraryService.ExportMP3To"),
+  cancelMP3: fnv32a("main.LibraryService.CancelMP3Export"),
   pickMP3Dir: fnv32a("main.LibraryService.PickMP3BatchDir"),
   exportMP3Batch: fnv32a("main.LibraryService.ExportMP3Batch"),
   // CD 播放（MCI cdaudio，音频 CD 由光驱硬件播放）
@@ -126,6 +130,7 @@ const MID = {
   cdEject: fnv32a("main.CDService.Eject"),
   lyrics: fnv32a("main.LyricsService.GetLyrics"),
   saveLyrics: fnv32a("main.LyricsService.SaveLyricsToLibrary"),
+  lrForce: fnv32a("main.LyricsService.LyricsForce"),
   // 播放引擎（Go 后端 oto 直送声卡）
   play: fnv32a("main.AudioService.Play"),
   pause: fnv32a("main.AudioService.Pause"),
@@ -205,7 +210,7 @@ const i18n = {
     propsSample:'采样率', propsChannels:'声道', propsSize:'文件大小', propsModTime:'修改时间',
     ctxSetPlaying:'设为正在播放', ctxPlayNext:'下一首播放', ctxExport:'导出播放列表',
     ctxExportMP3:'导出 MP3', ctxRemove:'从列表中移除', ctxReveal:'打开所在文件夹', ctxProps:'详细信息',
-    lyrCopy:'复制歌词', lyrSave:'下载歌词到本地', grpRemove:'整组从列表中移除',
+    lyrRefresh:'重新获取歌词', lyrCopy:'复制歌词', lyrSave:'下载歌词到本地', grpRemove:'整组从列表中移除',
     plMenuRename:'重命名', plMenuClear:'清空本列表', plMenuDup:'复制列表', plMenuDelete:'删除列表',
     valWinSizeS:'紧凑', valWinSizeM:'紧凑', valWinSizeStd:'标准', valWinSizeL:'宽松', valWinSizeXL:'更大',
     fxTitle:'音效调节',
@@ -221,7 +226,7 @@ const i18n = {
     unknownArtist:'未知艺术家', trackRating:'评级', trackFav:'我喜爱的',
     unknownAlbum:'未知专辑', grpCountUnit:'首',
     exportEmpty:'列表为空，无可导出歌曲', exportM3UDone:'已导出 {n} 首歌曲（M3U）', exportFail:'导出失败',
-    exportMP3Fail:'导出 MP3 失败', exportMP3Done:'已导出 MP3', exporting:'正在导出',
+    exportMP3Fail:'导出 MP3 失败', exportMP3Done:'已导出 MP3', exporting:'正在导出', exportCancelTitle:'取消导出', exportCancelled:'已取消导出',
     exportBatchFail:'批量导出失败', exportBatchDone:'导出完成：{ok} 首成功，{failed} 首失败',
     exportBatchDone2:'已导出 {n} 首 MP3 到', pickDirFail:'选择目录失败', copyBtn:'复制数值', copiedValue:'已复制数值',
     chStereo:'立体声', chMono:'单声道', chCount:'声道',
@@ -265,7 +270,7 @@ const i18n = {
     propsSample:'取樣率', propsChannels:'聲道', propsSize:'檔案大小', propsModTime:'修改時間',
     ctxSetPlaying:'設為正在播放', ctxPlayNext:'下一首播放', ctxExport:'匯出播放清單',
     ctxExportMP3:'匯出 MP3', ctxRemove:'從清單中移除', ctxReveal:'開啟所在資料夾', ctxProps:'詳細資訊',
-    lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除',
+    lyrRefresh:'重新獲取歌詞', lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除',
     plMenuRename:'重新命名', plMenuClear:'清空本清單', plMenuDup:'複製清單', plMenuDelete:'刪除清單',
     valWinSizeS:'緊湊', valWinSizeM:'緊湊', valWinSizeStd:'標準', valWinSizeL:'寬鬆', valWinSizeXL:'更大',
     fxTitle:'音效調整',
@@ -281,7 +286,7 @@ const i18n = {
     unknownArtist:'未知藝人', trackRating:'評級', trackFav:'我喜愛的',
     unknownAlbum:'未知專輯', grpCountUnit:'首',
     exportEmpty:'清單為空，無可匯出歌曲', exportM3UDone:'已匯出 {n} 首歌曲（M3U）', exportFail:'匯出失敗',
-    exportMP3Fail:'匯出 MP3 失敗', exportMP3Done:'已匯出 MP3', exporting:'正在匯出',
+    exportMP3Fail:'匯出 MP3 失敗', exportMP3Done:'已匯出 MP3', exporting:'正在匯出', exportCancelTitle:'取消匯出', exportCancelled:'已取消匯出',
     exportBatchFail:'批次匯出失敗', exportBatchDone:'匯出完成：{ok} 首成功，{failed} 首失敗',
     exportBatchDone2:'已匯出 {n} 首 MP3 到', pickDirFail:'選擇目錄失敗', copyBtn:'複製數值', copiedValue:'已複製數值',
     chStereo:'立體聲', chMono:'單聲道', chCount:'聲道',
@@ -328,7 +333,7 @@ const i18n = {
     propsSample:'Sample Rate', propsChannels:'Channels', propsSize:'File Size', propsModTime:'Modified',
     ctxSetPlaying:'Set as Playing', ctxPlayNext:'Play Next', ctxExport:'Export Playlist',
     ctxExportMP3:'Export MP3', ctxRemove:'Remove from List', ctxReveal:'Open Folder', ctxProps:'Properties',
-    lyrCopy:'Copy Lyrics', lyrSave:'Save Lyrics', grpRemove:'Remove Group',
+    lyrRefresh:'Re-fetch Lyrics', lyrCopy:'Copy Lyrics', lyrSave:'Save Lyrics', grpRemove:'Remove Group',
     plMenuRename:'Rename', plMenuClear:'Clear Playlist', plMenuDup:'Duplicate Playlist', plMenuDelete:'Delete Playlist',
     valWinSizeS:'Compact', valWinSizeM:'Compact', valWinSizeStd:'Standard', valWinSizeL:'Relaxed', valWinSizeXL:'Large',
     fxTitle:'Audio FX',
@@ -344,7 +349,7 @@ const i18n = {
     unknownArtist:'Unknown Artist', trackRating:'Rating', trackFav:'Favorites',
     unknownAlbum:'Unknown Album', grpCountUnit:'tracks',
     exportEmpty:'The list is empty, nothing to export', exportM3UDone:'Exported {n} tracks (M3U)', exportFail:'Export failed',
-    exportMP3Fail:'Export MP3 failed', exportMP3Done:'MP3 exported', exporting:'Exporting',
+    exportMP3Fail:'Export MP3 failed', exportMP3Done:'MP3 exported', exporting:'Exporting', exportCancelTitle:'Cancel Export', exportCancelled:'Export cancelled',
     exportBatchFail:'Batch export failed', exportBatchDone:'Done: {ok} succeeded, {failed} failed',
     exportBatchDone2:'Exported {n} MP3 files to', pickDirFail:'Failed to choose folder', copyBtn:'Copy value', copiedValue:'Value copied',
     chStereo:'Stereo', chMono:'Mono', chCount:'ch',
@@ -1596,6 +1601,12 @@ enhanceSelect(document.getElementById("setAudioBufferMs"));
 enhanceSelect(document.getElementById("setCoverStyle"));
 enhanceSelect(document.getElementById("setLang"));
 
+// “共享/独占”输出模式仅 Windows WASAPI 有效；macOS / Linux 无此概念，直接隐藏该设置项。
+if (!IS_WINDOWS) {
+  const modeRow = document.getElementById("setAudioModeRow");
+  if (modeRow) modeRow.style.display = "none";
+}
+
 // 当前图形 EQ 增益（dB）
 let fxEQ = [0,0,0,0,0,0,0,0,0,0];
 // 旋钮（tone）状态：低/中/高(dB) + 速度 + 变调(半音)
@@ -2287,10 +2298,11 @@ function bindBackendEvents() {
     else if (a === "toggle") togglePlay();
     else if (a === "next") next();
   });
-  // 批量导出 MP3 进度：{index,total,file,pct[,done]}，驱动气泡进度条
+  // 批量导出 MP3 进度：{index,total,file,pct[,done][,cancelled]}，驱动气泡进度条
   Events.On("mp3-export-progress", (ev) => {
     if (!exportProgActive) return;
     const d = (ev && ev.data) || {};
+    if (d.cancelled) exportWasCancelled = true; // 后端已提前终止，记录取消态
     const total = d.total || 1;
     const idx = d.done ? total : Math.min(Number(d.index) + 1, total);
     const pct = typeof d.pct === "number" ? d.pct : 0;
@@ -3018,7 +3030,14 @@ async function loadLyricsFor(t) {
       d.dataset.i = idx;
       box.appendChild(d);
     });
-    meta.textContent = (lyricsSource === "library" ? "© 本地歌词库" : lyricsSource === "embedded" ? "© 音频内嵌歌词" : lyricsSource === "file" ? "© 本地歌词文件" : lyricsSource === "online" ? "© 在线歌词 · LRCLIB" : "") + " — " + (t.title || "") + " / " + (t.artist || "");
+    const srcLabel =
+      lyricsSource === "library" ? "© 本地歌词库" :
+      lyricsSource === "embedded" ? "© 音频内嵌歌词" :
+      lyricsSource === "file" ? "© 本地歌词文件" :
+      lyricsSource === "ease" ? "© 在线歌词 · 网易云" :
+      lyricsSource === "qq" ? "© 在线歌词 · QQ 音乐" :
+      lyricsSource === "lrclib" ? "© 在线歌词 · LRCLIB" : "";
+    meta.textContent = srcLabel + " — " + (t.title || "") + " / " + (t.artist || "");
     lyricFollow = !!playing; // 新曲目恢复跟随（若正在播放）
     lastLyricIdx = -1; // 新曲目歌词已重建，强制重新对齐
     applyLyricCentering(); // 歌词已重建，重算首尾居中的上下留白
@@ -4371,6 +4390,7 @@ grpRemoveBtn.addEventListener("click", removeGroup);
 
 // ===== 歌词右键菜单 =====
 const lyrMenuEl = document.getElementById("lyrMenu");
+const lyrRefreshBtn = document.getElementById("lyrRefresh");
 const lyrCopyBtn = document.getElementById("lyrCopy");
 const lyrSaveBtn = document.getElementById("lyrSave");
 const lyricsPanel = document.getElementById("panel-lyrics");
@@ -4426,6 +4446,7 @@ let toastTimer = null;
 function notify(msg) {
   const el = document.getElementById("toast");
   if (!el) return;
+  el.classList.remove("exporting"); // 导出态的 flex 布局在普通提示时须还原
   el.textContent = String(msg).replace(/\s*\n\s*/g, " ");
   el.classList.add("show");
   clearTimeout(toastTimer);
@@ -4483,6 +4504,56 @@ lyrSaveBtn.addEventListener("click", async () => {
     if (t) loadLyricsFor(t);
   } else {
     notify(res || translate("saveFail"));
+  }
+});
+
+// “重新获取歌词”：强制从在线来源换源重取（跳过当前来源，轮换到下一个）。
+lyrRefreshBtn.addEventListener("click", async () => {
+  const t = lyricTrack;
+  if (!t) { closeLyrMenu(); return; }
+  closeLyrMenu();
+  const { artist = "", title = "" } = t;
+  // 依据当前来源决定跳过的源，实现 网易云 → QQ → LRCLIB → 网易云 轮换
+  const skipFrom =
+    lyricsSource === "ease" ? "netease" :
+    lyricsSource === "qq" ? "qq" :
+    lyricsSource === "lrclib" ? "" : ""; // 无来源（本地/未命中）→ 从网易云开始
+  const meta = document.getElementById("lyricsMeta");
+  const box = document.getElementById("lyrics");
+  showLoading(translate("lyrLoading") || "正在重新获取歌词…");
+  try {
+    const res = await Call.ByID(MID.lrForce, artist || "", title || "", skipFrom);
+    hideLoading();
+    lyrics = res.lines || [];
+    lyricsSource = res.source || "none";
+    if (lyrics.length === 0) {
+      box.innerHTML = '<div class="lyric-empty">暂无歌词</div>';
+      meta.textContent = "未找到歌词（" + (t.title || "") + "）";
+      return;
+    }
+    box.innerHTML = "";
+    lyrics.forEach((l, idx) => {
+      const d = document.createElement("div");
+      d.className = "lyric-line";
+      d.textContent = l.text;
+      d.dataset.i = idx;
+      box.appendChild(d);
+    });
+    const srcLabel =
+      lyricsSource === "ease" ? "© 在线歌词 · 网易云" :
+      lyricsSource === "qq" ? "© 在线歌词 · QQ 音乐" :
+      lyricsSource === "lrclib" ? "© 在线歌词 · LRCLIB" : "";
+    meta.textContent = srcLabel + " — " + (t.title || "") + " / " + (t.artist || "");
+    lyricFollow = !!playing;
+    lastLyricIdx = -1;
+    updateLyrics(Number(document.getElementById("seek").value) * 1000 || 0);
+    if (lyrBox.clientHeight > 0) alignLyricsToCurrent(false);
+    checkRain();
+    checkSnow();
+    notify(translate("lyrRefreshed") || "歌词已更新");
+  } catch (e) {
+    hideLoading();
+    box.innerHTML = '<div class="lyric-empty">歌词获取失败</div>';
   }
 });
 
@@ -4706,15 +4777,22 @@ async function exportTrackMP3(t) {
   }
   // 2) 选中后进入进度条模式（total=1），由 mp3-export-progress 事件驱动
   exportProgActive = true;
+  exportCancelPending = false;
   showExportProgress(translate("exporting") + " 1/1…", 0);
   try {
     await Call.ByID(MID.exportMP3To, t, dest);
   } catch (e) {
     hideExportProgress();
-    notify(translate("exportMP3Fail") + "：" + (e && e.message ? e.message : ""));
+    const isCancel = e && e.message && e.message.indexOf(exportCancelKeyword) >= 0;
+    if (isCancel) {
+      notify(translate("exportCancelled"));
+    } else {
+      notify(translate("exportMP3Fail") + "：" + (e && e.message ? e.message : ""));
+    }
     return;
   } finally {
     exportProgActive = false;
+    exportCancelPending = false;
     setTimeout(hideExportProgress, 400);
   }
   notify(translate("exportMP3Done") + "：" + dest);
@@ -4722,10 +4800,31 @@ async function exportTrackMP3(t) {
 
 // 独立进度条模式：notify 默认 2s 后消失；导出进度由事件持续刷新，避免自动关闭
 let exportProgActive = false;
+let exportCancelPending = false; // 已点取消、等待后端终止中
+let exportWasCancelled = false;  // 后端通过事件上报已提前终止（批量场景）
+const exportCancelKeyword = "导出已取消"; // 与后端 ErrMP3ExportCancelled 文案一致
+// 构建“小圆加叉”的取消导出按钮（进度条上的提前终止入口）
+function buildCancelBtn() {
+  const cancel = document.createElement("button");
+  cancel.className = "toast-cancel-btn" + (exportCancelPending ? " off" : "");
+  cancel.title = t('exportCancelTitle');
+  cancel.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+  cancel.addEventListener("click", async () => {
+    if (exportCancelPending) return; // 已在取消中
+    exportCancelPending = true;
+    cancel.classList.add("off"); // 点击后置灰，避免重复触发
+    try { await Call.ByID(MID.cancelMP3); }
+    catch (e) { /* 忽略 */ }
+    // 后端循环检测到取消后会提前返回并收起进度条；此处不留兜底计时，交由事件/回调收尾
+  });
+  return cancel;
+}
 function showExportProgress(text, pct) {
   const el = document.getElementById("toast");
   if (!el) return;
   const pctStr = Math.round(Math.max(0, Math.min(1, pct)) * 100) + "%";
+  // 导出态必须带 exporting（flex 布局 + 可点击）；上一次导出结束时可能已被移除
+  el.classList.add("exporting");
   // 已有进度条时只更新文本和 fill 宽度，避免 innerHTML="" 重建 DOM 导致进度不流畅
   const existingBar = el.querySelector(".toast-bar-wrap");
   if (existingBar) {
@@ -4733,6 +4832,11 @@ function showExportProgress(text, pct) {
     if (sp) sp.textContent = text;
     const fill = existingBar.querySelector(".toast-bar-fill");
     if (fill) fill.style.width = pctStr;
+    // 若取消按钮缺失（上次导出结束时 DOM 未完全清空），补建一个
+    if (!el.querySelector(".toast-cancel-btn")) {
+      const cancel = buildCancelBtn();
+      el.insertBefore(cancel, existingBar);
+    }
     el.classList.add("show");
     return;
   }
@@ -4746,7 +4850,11 @@ function showExportProgress(text, pct) {
   fill.className = "toast-bar-fill";
   fill.style.width = pctStr;
   bar.appendChild(fill);
+  // 小圆加叉的“取消导出”按钮：点击后请求后端终止转码；构建逻辑抽成 buildCancelBtn 复用
+  const cancel = buildCancelBtn();
+  // 顺序：文本 + 取消按钮 同排，进度条 flex-basis:100% 换行到下方
   el.appendChild(sp);
+  el.appendChild(cancel);
   el.appendChild(bar);
   el.classList.add("show");
 }
@@ -4757,6 +4865,7 @@ function hideExportProgress() {
   // 若气泡已被 notify 替换为普通文本，则不再叠加强行隐藏（避免过早收起结果提示）
   if (!el.querySelector(".toast-bar-wrap")) return;
   el.classList.remove("show");
+  el.classList.remove("exporting");
 }
 // 批量导出（多选）：选一次目录 → 逐首转码，事件驱动气泡进度条
 async function exportBatchMP3(list) {
@@ -4771,6 +4880,8 @@ async function exportBatchMP3(list) {
   }
   if (!dir) return; // 用户取消
   exportProgActive = true;
+  exportCancelPending = false;
+  exportWasCancelled = false;
   showExportProgress(t('exporting') + " 0/" + arr.length + "…", 0);
   let res;
   try {
@@ -4781,7 +4892,12 @@ async function exportBatchMP3(list) {
     return;
   } finally {
     exportProgActive = false;
+    exportCancelPending = false;
     setTimeout(hideExportProgress, 400);
+  }
+  if (exportWasCancelled) {
+    notify(t('exportCancelled'));
+    return;
   }
   if (res && res.failed > 0) {
     notify(t('exportBatchDone',{ok:res.ok,failed:res.failed}) + (res.err ? "（" + res.err + "）" : ""));
@@ -4867,7 +4983,8 @@ function loadAudioDeviceList() {
 // 回显当前输出设备的共享/独占模式（后端返回实际生效值，可能因降级与请求不符）
 function loadAudioMode() {
   const sel = document.getElementById("setAudioMode");
-  if (!sel) return;
+  // macOS / Linux 无此设置，已隐藏该行，无需也不应回显
+  if (!sel || !IS_WINDOWS) return;
   Call.ByID(MID.getAudioMode).then((exclusive) => {
     sel.value = exclusive ? "exclusive" : "shared";
   }).catch(() => { sel.value = "shared"; });

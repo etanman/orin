@@ -1,4 +1,4 @@
-//go:build windows && cgo
+//go:build cgo
 
 package main
 
@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -65,14 +66,17 @@ func boundBuf(sampleCount int) int {
 //	sampleRate     目标采样率
 //	channels       声道数（2）
 //	maxBufSamples  内部缓冲样本数上限（= rate*ch*sec）
-//	deviceID       目标设备端点 ID（UTF-8）；空串 = 系统默认设备
-//	exclusive      true=WASAPI 独占模式（绕过系统混音器，原生采样率直通）
-//	conservative   true=保守性能配置（更大 WASAPI 周期，驱动不稳的声卡如板载 Realtek
+//	deviceID       目标设备端点 ID（UTF-8）；空串 = 系统默认设备（仅 Windows 有效）
+//	exclusive      true=Windows WASAPI 独占模式（绕过系统混音器，原生采样率直通）；
+//	               非 Windows 平台无 WASAPI 独占概念，此参数被忽略（始终用系统默认后端）
+//	conservative   true=保守性能配置（更大设备周期，驱动不稳的声卡如板载 Realtek
 //	               独占时易欠载“速度慢/颤抖”，保守配置可明显缓解）
 func NewMaPlayer(src io.Reader, sampleRate, channels, maxBufSamples int, deviceID string, exclusive bool, conservative bool) (*maPlayer, error) {
-	ctx, err := malgo.InitContext([]malgo.Backend{malgo.BackendWasapi}, malgo.ContextConfig{}, nil)
+	// 按平台选择后端：Windows 用 WASAPI；macOS 用 CoreAudio；Linux 用 PulseAudio→ALSA（BackendNull 让 miniaudio 自动探测）。
+	backend := backendForOS()
+	ctx, err := malgo.InitContext([]malgo.Backend{backend}, malgo.ContextConfig{}, nil)
 	if err != nil {
-		return nil, fmt.Errorf("ma: InitContext: %w", err)
+		return nil, fmt.Errorf("ma: InitContext (backend=%d): %w", backend, err)
 	}
 
 	cfg := malgo.DefaultDeviceConfig(malgo.Playback)
@@ -86,7 +90,8 @@ func NewMaPlayer(src io.Reader, sampleRate, channels, maxBufSamples int, deviceI
 		cfg.PerformanceProfile = malgo.LowLatency
 	}
 
-	if deviceID != "" {
+	// 设备 ID 指定与 WASAPI 共享/独占直通仅在 Windows 有效；其他平台用系统默认设备。
+	if runtime.GOOS == "windows" && deviceID != "" {
 		id, ierr := endpointIDToDeviceID(deviceID)
 		if ierr != nil {
 			ctx.Uninit()
@@ -94,13 +99,13 @@ func NewMaPlayer(src io.Reader, sampleRate, channels, maxBufSamples int, deviceI
 			return nil, ierr
 		}
 		cfg.Playback.DeviceID = unsafe.Pointer(&id)
-	}
 
-	if exclusive {
-		cfg.Playback.ShareMode = malgo.Exclusive
-		// 关键：禁止 miniaudio/WASAPI 自动重采样，实现 bit-exact 直通（foobar2000 WASAPI 同款）。
-		cfg.Wasapi.NoAutoConvertSRC = 1
-		cfg.Wasapi.NoDefaultQualitySRC = 1
+		if exclusive {
+			cfg.Playback.ShareMode = malgo.Exclusive
+			// 关键：禁止 miniaudio/WASAPI 自动重采样，实现 bit-exact 直通（foobar2000 WASAPI 同款）。
+			cfg.Wasapi.NoAutoConvertSRC = 1
+			cfg.Wasapi.NoDefaultQualitySRC = 1
+		}
 	}
 
 	p := &maPlayer{
@@ -134,6 +139,20 @@ func NewMaPlayer(src io.Reader, sampleRate, channels, maxBufSamples int, deviceI
 	}
 	_ = initErr
 	return p, nil
+}
+
+// backendForOS 返回当前平台应使用的 miniaudio 后端。
+// Windows 用 WASAPI；macOS 用 CoreAudio；其他（Linux 等）用 BackendNull 让
+// miniaudio 自动探测系统可用后端（PulseAudio → ALSA）。
+func backendForOS() malgo.Backend {
+	switch runtime.GOOS {
+	case "windows":
+		return malgo.BackendWasapi
+	case "darwin":
+		return malgo.BackendCoreaudio
+	default:
+		return malgo.BackendNull
+	}
 }
 
 // endpointIDToDeviceID 把 WASAPI 端点 ID 字符串（UTF-8，如 "{0.0.0.00000000}.{...}"）
