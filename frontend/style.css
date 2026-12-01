@@ -1636,6 +1636,45 @@ body.mac .ambient-bg { filter: none; }
 
 /* ===== 播放统计面板 ===== */
 #panel-stats { gap: 10px; }
+/* 左右分栏：主区(排行+趋势) + 右侧环形占比模块(右栏足够宽时才显示) */
+.stats-body { display: flex; flex: 1; min-height: 0; gap: 10px; }
+.stats-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.stats-donut-side { width: 35%; flex-shrink: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.stats-donut-side.hidden { display: none; }
+/* 环形模块：顶部两个数字圆(竖向排列) + 底部环形占比图 */
+.donut-nums { display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 2px 0; }
+.donut-num-circle {
+  position: relative; width: 78%; max-width: 132px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  aspect-ratio: 1 / 1; border: 1px solid var(--border); border-radius: 50%;
+  background: var(--panel2); min-width: 0; overflow: hidden;
+}
+/* 小圆内侧取封面色环线装饰（内收 + 渐变断点环） */
+.donut-num-circle::after {
+  content: ""; position: absolute; inset: 9px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 0deg,
+    var(--donut-ring, rgba(130, 130, 160, 0.5)),
+    transparent 26%,
+    var(--donut-ring, rgba(130, 130, 160, 0.5)) 47%,
+    transparent 58%,
+    var(--donut-ring, rgba(130, 130, 160, 0.5)) 76%,
+    transparent 88%,
+    var(--donut-ring, rgba(130, 130, 160, 0.5)));
+  -webkit-mask: radial-gradient(closest-side, transparent 68%, #000 70%);
+  mask: radial-gradient(closest-side, transparent 68%, #000 70%);
+}
+.donut-num { font-size: 19px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.donut-label { font-size: 11px; color: var(--muted); margin-top: 3px; text-align: center; white-space: nowrap; }
+.donut-canvas-wrap { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; }
+#donutChart { max-width: 100%; max-height: 100%; cursor: pointer; }
+.donut-tip {
+  position: absolute; z-index: 6; pointer-events: none; white-space: nowrap;
+  padding: 5px 9px; font-size: 12px; border-radius: 8px; line-height: 1.35;
+  color: var(--text); background: var(--panel2);
+  border: 1px solid var(--border); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.donut-tip.hidden { display: none; }
+.donut-tip .dt-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.donut-tip .dt-name { color: var(--muted); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .stats-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 0; flex-shrink: 0; }
 
 /* 霓虹光谱拨杆：节点文字在上，光带轴在下，互不重叠 */

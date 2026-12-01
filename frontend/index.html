@@ -261,6 +261,8 @@
             <div class="neon-line"><div class="neon-glow" id="neonGlow"></div></div>
           </div>
         </div>
+        <div class="stats-body">
+          <div class="stats-main">
         <div class="stats-list" id="statsList"></div>
         <div class="stats-chart-wrap">
           <div class="stats-chart-head">
@@ -271,6 +273,15 @@
           <div class="stats-chart-box">
             <canvas id="statsChart"></canvas>
             <div class="chart-tip hidden" id="chartTip"></div>
+          </div>
+        </div>
+          </div>
+          <div class="stats-donut-side hidden" id="statsDonutSide">
+            <div class="donut-nums">
+              <div class="donut-num-circle"><span class="donut-num" id="donutTotal">0</span><span class="donut-label" data-i18n="donutTotalLbl">累计播放</span></div>
+              <div class="donut-num-circle"><span class="donut-num" id="donutMonth">0</span><span class="donut-label" data-i18n="donutMonthLbl">本月播放</span></div>
+            </div>
+            <div class="donut-canvas-wrap"><canvas id="donutChart"></canvas><div class="donut-tip hidden" id="donutTip"></div></div>
           </div>
         </div>
       </div>
