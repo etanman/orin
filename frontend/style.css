@@ -1701,6 +1701,14 @@ body.light .stats-list::-webkit-scrollbar-thumb:hover { background: #444; }
   border-color: transparent;
   box-shadow: 0 0 10px var(--glow);
 }
+/* 深色主题默认（未播放、未取封面颜色，--accent 为纯白、--on-accent 为近黑）时，
+   前三名序号白底黑字在深色面板上对比不足、发灰不清。此覆盖仅在“未取色”容器下生效，
+   播放取到封面颜色后页面移除 .no-palette，恢复上面 RGB(accent) 取色效果。 */
+body:not(.light) .stats-list.no-palette .stats-row.top3 .stats-rank {
+  background: #2f2f34; color: #e6e6ea; border-color: transparent; box-shadow: none;
+}
+body:not(.light) .stats-list.no-palette .stats-row.top3 .stats-bar-fill { background: #6b6b78; box-shadow: none; }
+body:not(.light) .stats-list.no-palette .stats-row.top3 .stats-count { color: #e6e6ea; }
 .stats-nowrap { display: flex; align-items: center; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
 .stats-nowrap .s-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stats-nowrap .s-sep { margin: 0 6px; color: var(--muted); font-size: 12px; }

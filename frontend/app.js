@@ -2064,6 +2064,11 @@ function bindBackendEvents() {
   function renderStatsList() {
     const box = document.getElementById("statsList");
     if (!box) return;
+    // 未播放/未取封面颜色时 --accent 为默认 hex(#ffffff)、--on-accent 近黑，
+    // 深色主题下前三名序号白底黑字对比不足。加 .no-palette 让 CSS 用固定可读色；
+    // 播放取色后 --accent 变为 r,b,g 数字，移除此类，恢复封面取色效果。
+    const cs = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    box.classList.toggle("no-palette", cs.indexOf("#") === 0);
     if (!stats) stats = statsEmpty();
     let entries = [];
     const lastAt = stats.lastAt || {};
@@ -2172,18 +2177,7 @@ function bindBackendEvents() {
       const gy = padT + (ih * g) / 4;
       ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(W - padR, gy); ctx.stroke();
     }
-    // 面积渐变填充
-    const grad = ctx.createLinearGradient(0, padT, 0, padT + ih);
-    grad.addColorStop(0, "rgba(" + c + ", .32)");
-    grad.addColorStop(1, "rgba(" + c + ", .02)");
-    ctx.beginPath();
-    ctx.moveTo(xs[0], padT + ih);
-    for (let i = 0; i < vals.length; i++) ctx.lineTo(xs[i], ys[i]);
-    ctx.lineTo(xs[xs.length - 1], padT + ih);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
-    // 平滑曲线（三次贝塞尔，让折线变成流畅的曲线而不过冲）
+    // 平滑曲线路径（三次贝塞尔，让折线变成流畅的曲线而不过冲），面积与描边共用
     const smoothPath = () => {
       const n = xs.length;
       ctx.moveTo(xs[0], ys[0]);
@@ -2194,6 +2188,18 @@ function bindBackendEvents() {
         ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x2, ys[i + 1]);
       }
     };
+    // 面积渐变填充：上边缘同用平滑曲线，再向下闭合到画布底部
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + ih);
+    grad.addColorStop(0, "rgba(" + c + ", .32)");
+    grad.addColorStop(1, "rgba(" + c + ", .02)");
+    ctx.beginPath();
+    smoothPath();
+    ctx.lineTo(xs[xs.length - 1], padT + ih);
+    ctx.lineTo(xs[0], padT + ih);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    // 平滑曲线描边
     ctx.beginPath();
     smoothPath();
     ctx.strokeStyle = "rgb(" + c + ")";
