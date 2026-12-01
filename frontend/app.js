@@ -210,7 +210,7 @@ const i18n = {
     propsSample:'采样率', propsChannels:'声道', propsSize:'文件大小', propsModTime:'修改时间',
     ctxSetPlaying:'设为正在播放', ctxPlayNext:'下一首播放', ctxExport:'导出播放列表',
     ctxExportMP3:'导出 MP3', ctxRemove:'从列表中移除', ctxReveal:'打开所在文件夹', ctxProps:'详细信息',
-    lyrRefresh:'重新获取歌词', lyrCopy:'复制歌词', lyrSave:'下载歌词到本地', grpRemove:'整组从列表中移除',
+    lyrRefresh:'重新获取歌词', lyrCopy:'复制歌词', lyrSave:'下载歌词到本地', grpRemove:'整组从列表中移除', grpSortTrack:'按音轨排序',
     plMenuRename:'重命名', plMenuClear:'清空本列表', plMenuDup:'复制列表', plMenuDelete:'删除列表',
     valWinSizeS:'紧凑', valWinSizeM:'紧凑', valWinSizeStd:'标准', valWinSizeL:'宽松', valWinSizeXL:'更大',
     fxTitle:'音效调节',
@@ -270,7 +270,7 @@ const i18n = {
     propsSample:'取樣率', propsChannels:'聲道', propsSize:'檔案大小', propsModTime:'修改時間',
     ctxSetPlaying:'設為正在播放', ctxPlayNext:'下一首播放', ctxExport:'匯出播放清單',
     ctxExportMP3:'匯出 MP3', ctxRemove:'從清單中移除', ctxReveal:'開啟所在資料夾', ctxProps:'詳細資訊',
-    lyrRefresh:'重新獲取歌詞', lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除',
+    lyrRefresh:'重新獲取歌詞', lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除', grpSortTrack:'按音軌排序',
     plMenuRename:'重新命名', plMenuClear:'清空本清單', plMenuDup:'複製清單', plMenuDelete:'刪除清單',
     valWinSizeS:'緊湊', valWinSizeM:'緊湊', valWinSizeStd:'標準', valWinSizeL:'寬鬆', valWinSizeXL:'更大',
     fxTitle:'音效調整',
@@ -333,7 +333,7 @@ const i18n = {
     propsSample:'Sample Rate', propsChannels:'Channels', propsSize:'File Size', propsModTime:'Modified',
     ctxSetPlaying:'Set as Playing', ctxPlayNext:'Play Next', ctxExport:'Export Playlist',
     ctxExportMP3:'Export MP3', ctxRemove:'Remove from List', ctxReveal:'Open Folder', ctxProps:'Properties',
-    lyrRefresh:'Re-fetch Lyrics', lyrCopy:'Copy Lyrics', lyrSave:'Save Lyrics', grpRemove:'Remove Group',
+    lyrRefresh:'Re-fetch Lyrics', lyrCopy:'Copy Lyrics', lyrSave:'Save Lyrics', grpRemove:'Remove Group', grpSortTrack:'Sort by Track',
     plMenuRename:'Rename', plMenuClear:'Clear Playlist', plMenuDup:'Duplicate Playlist', plMenuDelete:'Delete Playlist',
     valWinSizeS:'Compact', valWinSizeM:'Compact', valWinSizeStd:'Standard', valWinSizeL:'Relaxed', valWinSizeXL:'Large',
     fxTitle:'Audio FX',
@@ -4343,6 +4343,7 @@ function openGrpMenu(e) {
   // “我喜爱的”为聚合列表，右键不提供“整组从列表中移除”
   const onFav = !!(plActive() && plActive().isFav);
   grpRemoveBtn.style.display = onFav ? "none" : "";
+  grpSortBtn.style.display = onFav ? "none" : "";
   // 唯一的“整组移除”项被隐藏（聚合只读列表）：不弹出空菜单
   if (grpRemoveBtn.style.display === "none") return;
   grpMenuEl.classList.remove("hidden");
@@ -4392,6 +4393,36 @@ function removeGroup() {
   notify(t('grpRemoved',{n:len}));
 }
 grpRemoveBtn.addEventListener("click", removeGroup);
+
+// ===== 分组右键：按音轨排序（只重排当前专辑分组区间 [a,b)，不影响列表其它歌） =====
+const grpSortBtn = document.getElementById("grpSortTrack");
+function sortGroupByTrack() {
+  const start = grpTarget;
+  closeGrpMenu();
+  if (start < 0 || start >= tracks.length) return;
+  const g = groupStartEnd(start), a = g.a, b = g.b, len = b - a;
+  if (len < 2) return;
+  const seg = tracks.slice(a, b);
+  // 用对象引用在重排后稳健恢复播放/选中标记
+  const curTrack = current >= 0 ? tracks[current] : null;
+  const selTrack = selected >= 0 ? tracks[selected] : null;
+  // 稳定排序：音轨号有效(>0)优先，音轨号未知(=0)排到组内末尾，其余按音轨号升序
+  seg.sort((x, y) => {
+    const xn = (x.trackNo || 0) > 0 ? 1 : 0;
+    const yn = (y.trackNo || 0) > 0 ? 1 : 0;
+    if (xn !== yn) return yn - xn;
+    return (x.trackNo || 0) - (y.trackNo || 0);
+  });
+  // 仅重排该分组区间，其它曲目索引不受影响
+  tracks.splice(a, len, ...seg);
+  current = curTrack ? tracks.indexOf(curTrack) : -1;
+  selected = selTrack ? tracks.indexOf(selTrack) : -1;
+  const st = queueEl.scrollTop; // 保留滚动位置，避免排序后跳顶
+  renderQueue();
+  requestAnimationFrame(() => { queueEl.scrollTop = st; });
+  persistTracks();
+}
+grpSortBtn.addEventListener("click", sortGroupByTrack);
 
 // ===== 歌词右键菜单 =====
 const lyrMenuEl = document.getElementById("lyrMenu");
