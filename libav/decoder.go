@@ -200,6 +200,14 @@ func (d *Decoder) Info() *AudioInfo {
 		info.Channels = 2
 	}
 	info.DurationSec = float64(readInt64(d.fmtCtx, offFmtDuration)) / 1e6
+	if info.DurationSec <= 0 && d.stream != nil && d.timeDen > 0 {
+		// 容器时长未知（某些文件未播放/头部不含时长时 fmtCtx->duration 为 0），
+		// 回退到音频流时长 stream->duration（以 time_base 为单位）换算秒。
+		// 该来源对多数格式（MP3/FLAC/WAV/CUE 子轨等）更可靠，保证导出进度可算。
+		if sDur := readInt64(d.stream, offStreamDuration); sDur > 0 {
+			info.DurationSec = float64(sDur) * float64(d.timeNum) / float64(d.timeDen)
+		}
+	}
 	return info
 }
 

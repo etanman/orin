@@ -115,9 +115,9 @@ const MID = {
   loadFavOrder: fnv32a("main.LibraryService.LoadFavOrder"),
   pickMP3Path: fnv32a("main.LibraryService.PickMP3SavePath"),
   exportMP3To: fnv32a("main.LibraryService.ExportMP3To"),
-  cancelMP3: fnv32a("main.LibraryService.CancelMP3Export"),
   pickMP3Dir: fnv32a("main.LibraryService.PickMP3BatchDir"),
   exportMP3Batch: fnv32a("main.LibraryService.ExportMP3Batch"),
+  cancelMP3Export: fnv32a("main.LibraryService.CancelMP3Export"),
   // CD 播放（MCI cdaudio，音频 CD 由光驱硬件播放）
   cdOpen: fnv32a("main.CDService.OpenCD"),
   cdPlay: fnv32a("main.CDService.Play"),
@@ -226,7 +226,7 @@ const i18n = {
     unknownArtist:'未知艺术家', trackRating:'评级', trackFav:'我喜爱的',
     unknownAlbum:'未知专辑', grpCountUnit:'首',
     exportEmpty:'列表为空，无可导出歌曲', exportM3UDone:'已导出 {n} 首歌曲（M3U）', exportFail:'导出失败',
-    exportMP3Fail:'导出 MP3 失败', exportMP3Done:'已导出 MP3', exporting:'正在导出', exportCancelTitle:'取消导出', exportCancelled:'已取消导出',
+    exportMP3Fail:'导出 MP3 失败', exportMP3Done:'已导出 MP3', exporting:'正在导出',
     exportBatchFail:'批量导出失败', exportBatchDone:'导出完成：{ok} 首成功，{failed} 首失败',
     exportBatchDone2:'已导出 {n} 首 MP3 到', pickDirFail:'选择目录失败', copyBtn:'复制数值', copiedValue:'已复制数值',
     chStereo:'立体声', chMono:'单声道', chCount:'声道',
@@ -286,7 +286,7 @@ const i18n = {
     unknownArtist:'未知藝人', trackRating:'評級', trackFav:'我喜愛的',
     unknownAlbum:'未知專輯', grpCountUnit:'首',
     exportEmpty:'清單為空，無可匯出歌曲', exportM3UDone:'已匯出 {n} 首歌曲（M3U）', exportFail:'匯出失敗',
-    exportMP3Fail:'匯出 MP3 失敗', exportMP3Done:'已匯出 MP3', exporting:'正在匯出', exportCancelTitle:'取消匯出', exportCancelled:'已取消匯出',
+    exportMP3Fail:'匯出 MP3 失敗', exportMP3Done:'已匯出 MP3', exporting:'正在匯出',
     exportBatchFail:'批次匯出失敗', exportBatchDone:'匯出完成：{ok} 首成功，{failed} 首失敗',
     exportBatchDone2:'已匯出 {n} 首 MP3 到', pickDirFail:'選擇目錄失敗', copyBtn:'複製數值', copiedValue:'已複製數值',
     chStereo:'立體聲', chMono:'單聲道', chCount:'聲道',
@@ -349,7 +349,7 @@ const i18n = {
     unknownArtist:'Unknown Artist', trackRating:'Rating', trackFav:'Favorites',
     unknownAlbum:'Unknown Album', grpCountUnit:'tracks',
     exportEmpty:'The list is empty, nothing to export', exportM3UDone:'Exported {n} tracks (M3U)', exportFail:'Export failed',
-    exportMP3Fail:'Export MP3 failed', exportMP3Done:'MP3 exported', exporting:'Exporting', exportCancelTitle:'Cancel Export', exportCancelled:'Export cancelled',
+    exportMP3Fail:'Export MP3 failed', exportMP3Done:'MP3 exported', exporting:'Exporting',
     exportBatchFail:'Batch export failed', exportBatchDone:'Done: {ok} succeeded, {failed} failed',
     exportBatchDone2:'Exported {n} MP3 files to', pickDirFail:'Failed to choose folder', copyBtn:'Copy value', copiedValue:'Value copied',
     chStereo:'Stereo', chMono:'Mono', chCount:'ch',
@@ -1936,8 +1936,10 @@ faderEls.forEach((inp, i) => stopFill(i, fxEQ[i]));
 // playback-ended：整曲或 CUE 片段播完，前端据此跳下一首 / 循环。
 let lastPlaySave = 0;   // 播放状态落盘节流时间戳
 let wasPlaying = false; // 上一帧播放状态（检测暂停瞬间）
+let bindBackendEventsDone = false;
 function bindBackendEvents() {
-  if (!Events || !Events.On) return;
+  if (bindBackendEventsDone || !Events || !Events.On) return;
+  bindBackendEventsDone = true;
   Events.On("playback-state", (ev) => {
     // CD 模式：界面状态由 cdTick 单独刷新，忽略 oto 引擎的空状态，避免互相覆盖
     if (cdMode) return;
@@ -2300,9 +2302,10 @@ function bindBackendEvents() {
   });
   // 批量导出 MP3 进度：{index,total,file,pct[,done][,cancelled]}，驱动气泡进度条
   Events.On("mp3-export-progress", (ev) => {
+    const _d = (ev && ev.data) || {};
+    try { jsLog("export-progress active=" + exportProgActive + " pct=" + (typeof _d.pct === "number" ? _d.pct : "?")); } catch (_e) {}
     if (!exportProgActive) return;
-    const d = (ev && ev.data) || {};
-    if (d.cancelled) exportWasCancelled = true; // 后端已提前终止，记录取消态
+    const d = _d;
     const total = d.total || 1;
     const idx = d.done ? total : Math.min(Number(d.index) + 1, total);
     const pct = typeof d.pct === "number" ? d.pct : 0;
@@ -3369,7 +3372,7 @@ document.querySelectorAll(".tab").forEach(tab => {
       checkRain();
       checkSnow();
     }
-    if (tab.dataset.panel === "stats") refreshStats();
+    if (tab.dataset.panel === "stats") { if (window.statsRefresh) window.statsRefresh(); }
   });
 });
 
@@ -3472,6 +3475,11 @@ async function init() {
     // refreshStats 定义在事件绑定作用域内，通过 window 全局入口安全调用，避免跨作用域 ReferenceError 中断初始化。
     try { window.statsRefresh && window.statsRefresh(); } catch (_) {}
 
+    // 尽早绑定后端事件（mp3-export-progress 等）。必须放在任何可能 await/抛错的
+    // 初始化（getSettings/saveAllSettings/loadSaved/restoreLastPlay）之前，确保
+    // 即使这些步骤中断，导出进度事件也一定被响应，避免“没播放过就收不到进度”的问题。
+    bindBackendEvents();
+
     // 事件委托（独立于事件绑定作用域，确保即使绑定被中断，切到“播放统计”面板仍能强制刷新数据）。
     // 只在面板变为可见时刷新（点击后若面板可见且 600ms 内未刷过），避免每次点击都重拉。
     let lastStatsRefreshTs = 0;
@@ -3541,9 +3549,6 @@ async function init() {
         document.getElementById("setLeftVal").textContent = currentLeftW + "%";
       }
     } catch (_) { /* config.json 可能不存在，已由 localStorage fallback */ }
-
-    // 绑定后端播放状态事件（播放/暂停/进度/结束）
-    bindBackendEvents();
 
     // 初始化播放模式按钮显示
     applyPlayMode();
@@ -4446,7 +4451,6 @@ let toastTimer = null;
 function notify(msg) {
   const el = document.getElementById("toast");
   if (!el) return;
-  el.classList.remove("exporting"); // 导出态的 flex 布局在普通提示时须还原
   el.textContent = String(msg).replace(/\s*\n\s*/g, " ");
   el.classList.add("show");
   clearTimeout(toastTimer);
@@ -4777,22 +4781,17 @@ async function exportTrackMP3(t) {
   }
   // 2) 选中后进入进度条模式（total=1），由 mp3-export-progress 事件驱动
   exportProgActive = true;
-  exportCancelPending = false;
   showExportProgress(translate("exporting") + " 1/1…", 0);
   try {
     await Call.ByID(MID.exportMP3To, t, dest);
   } catch (e) {
     hideExportProgress();
-    const isCancel = e && e.message && e.message.indexOf(exportCancelKeyword) >= 0;
-    if (isCancel) {
-      notify(translate("exportCancelled"));
-    } else {
-      notify(translate("exportMP3Fail") + "：" + (e && e.message ? e.message : ""));
-    }
+    if (exportWasCancelled) { notify("已中止导出"); }
+    else { notify(translate("exportMP3Fail") + "：" + (e && e.message ? e.message : "")); }
+    exportWasCancelled = false;
     return;
   } finally {
     exportProgActive = false;
-    exportCancelPending = false;
     setTimeout(hideExportProgress, 400);
   }
   notify(translate("exportMP3Done") + "：" + dest);
@@ -4800,74 +4799,69 @@ async function exportTrackMP3(t) {
 
 // 独立进度条模式：notify 默认 2s 后消失；导出进度由事件持续刷新，避免自动关闭
 let exportProgActive = false;
-let exportCancelPending = false; // 已点取消、等待后端终止中
-let exportWasCancelled = false;  // 后端通过事件上报已提前终止（批量场景）
-const exportCancelKeyword = "导出已取消"; // 与后端 ErrMP3ExportCancelled 文案一致
-// 构建“小圆加叉”的取消导出按钮（进度条上的提前终止入口）
-function buildCancelBtn() {
-  const cancel = document.createElement("button");
-  cancel.className = "toast-cancel-btn" + (exportCancelPending ? " off" : "");
-  cancel.title = t('exportCancelTitle');
-  cancel.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
-  cancel.addEventListener("click", async () => {
-    if (exportCancelPending) return; // 已在取消中
-    exportCancelPending = true;
-    cancel.classList.add("off"); // 点击后置灰，避免重复触发
-    try { await Call.ByID(MID.cancelMP3); }
-    catch (e) { /* 忽略 */ }
-    // 后端循环检测到取消后会提前返回并收起进度条；此处不留兜底计时，交由事件/回调收尾
-  });
-  return cancel;
-}
+let exportWasCancelled = false;
 function showExportProgress(text, pct) {
   const el = document.getElementById("toast");
   if (!el) return;
-  const pctStr = Math.round(Math.max(0, Math.min(1, pct)) * 100) + "%";
-  // 导出态必须带 exporting（flex 布局 + 可点击）；上一次导出结束时可能已被移除
-  el.classList.add("exporting");
-  // 已有进度条时只更新文本和 fill 宽度，避免 innerHTML="" 重建 DOM 导致进度不流畅
-  const existingBar = el.querySelector(".toast-bar-wrap");
-  if (existingBar) {
-    const sp = el.querySelector(".toast-text");
-    if (sp) sp.textContent = text;
-    const fill = existingBar.querySelector(".toast-bar-fill");
-    if (fill) fill.style.width = pctStr;
-    // 若取消按钮缺失（上次导出结束时 DOM 未完全清空），补建一个
-    if (!el.querySelector(".toast-cancel-btn")) {
-      const cancel = buildCancelBtn();
-      el.insertBefore(cancel, existingBar);
-    }
-    el.classList.add("show");
-    return;
-  }
-  el.innerHTML = "";
-  const sp = document.createElement("span");
-  sp.className = "toast-text";
-  sp.textContent = text;
-  const bar = document.createElement("div");
-  bar.className = "toast-bar-wrap";
-  const fill = document.createElement("div");
-  fill.className = "toast-bar-fill";
-  fill.style.width = pctStr;
-  bar.appendChild(fill);
-  // 小圆加叉的“取消导出”按钮：点击后请求后端终止转码；构建逻辑抽成 buildCancelBtn 复用
-  const cancel = buildCancelBtn();
-  // 顺序：文本 + 取消按钮 同排，进度条 flex-basis:100% 换行到下方
-  el.appendChild(sp);
-  el.appendChild(cancel);
-  el.appendChild(bar);
+  // 强制可见：不依赖 .show 类与主题，直接用内联样式抬高层级强制呈现，
+  // 避免被深色动态封面等覆盖层遮挡（未播放/播放封面状态下均可正常显示进度）。
+  el.style.opacity = "1";
+  el.style.visibility = "visible";
+  el.style.pointerEvents = "auto";
+  el.style.zIndex = "9999";
   el.classList.add("show");
+  const pctStr = Math.round(Math.max(0, Math.min(1, pct)) * 100) + "%";
+  // toast 可能被 notify 用 textContent 清空过结构，此时整体重建
+  if (!el.dataset.exportBar) {
+    el.dataset.exportBar = "1";
+    el.innerHTML = "";
+    const head = document.createElement("span");
+    head.className = "toast-export-head";
+    const txt = document.createElement("span");
+    txt.className = "toast-text";
+    head.appendChild(txt);
+    const row = document.createElement("div");
+    row.className = "toast-bar-row";
+    const b = document.createElement("div");
+    b.className = "toast-bar-wrap";
+    const fill = document.createElement("div");
+    fill.className = "toast-bar-fill";
+    fill.style.width = pctStr;
+    b.appendChild(fill);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-cancel-btn";
+    btn.setAttribute("aria-label", "cancel");
+    btn.addEventListener("click", () => {
+      exportWasCancelled = true;
+      hideExportProgress();
+      Call.ByID(MID.cancelMP3Export).catch(() => {});
+    });
+    row.appendChild(b);
+    row.appendChild(btn);
+    el.append(head, row);
+  }
+  const txt = el.querySelector(".toast-text");
+  if (txt) txt.textContent = text;
+  const fill = el.querySelector(".toast-bar-fill");
+  if (fill) fill.style.width = pctStr;
 }
 function hideExportProgress() {
   exportProgActive = false;
   const el = document.getElementById("toast");
   if (!el) return;
-  // 若气泡已被 notify 替换为普通文本，则不再叠加强行隐藏（避免过早收起结果提示）
+  // 撤销 showExportProgress 强加的可见内联样式与层级，恢复默认隐藏状态。
+  // 必须无条件清理：否则 toast 被 notify 替换成结果文本后仍残留内联 opacity=1，
+  // 会导致导出完成的气泡一直不消失。
+  el.style.opacity = "";
+  el.style.visibility = "";
+  el.style.pointerEvents = "";
+  el.style.zIndex = "";
+  delete el.dataset.exportBar;
+  // 若仍是进度条形态则收起；若已被 notify 换成文本，则交给 notify 自身的 2s 计时消失。
   if (!el.querySelector(".toast-bar-wrap")) return;
   el.classList.remove("show");
-  el.classList.remove("exporting");
 }
-// 批量导出（多选）：选一次目录 → 逐首转码，事件驱动气泡进度条
 async function exportBatchMP3(list) {
   const arr = list.filter(t => t && t.path);
   if (!arr.length) return;
@@ -4880,8 +4874,6 @@ async function exportBatchMP3(list) {
   }
   if (!dir) return; // 用户取消
   exportProgActive = true;
-  exportCancelPending = false;
-  exportWasCancelled = false;
   showExportProgress(t('exporting') + " 0/" + arr.length + "…", 0);
   let res;
   try {
@@ -4892,14 +4884,12 @@ async function exportBatchMP3(list) {
     return;
   } finally {
     exportProgActive = false;
-    exportCancelPending = false;
     setTimeout(hideExportProgress, 400);
   }
   if (exportWasCancelled) {
-    notify(t('exportCancelled'));
-    return;
-  }
-  if (res && res.failed > 0) {
+    exportWasCancelled = false;
+    notify("已中止导出");
+  } else if (res && res.failed > 0) {
     notify(t('exportBatchDone',{ok:res.ok,failed:res.failed}) + (res.err ? "（" + res.err + "）" : ""));
   } else {
     notify(t('exportBatchDone2',{n:(res ? res.ok : arr.length)}) + " " + dir);

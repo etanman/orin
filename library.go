@@ -416,14 +416,12 @@ func (s *LibraryService) PickMP3SavePath(t Track) (string, error) {
 }
 
 // ExportMP3To 将一条轨道转码为 MP3 写入指定路径（前端已通过 PickMP3SavePath 选定）。
-// 成功时返回写入路径，失败返回错误；用户取消时返回 ErrMP3ExportCancelled。
+// 成功时返回写入路径，失败返回错误。
 func (s *LibraryService) ExportMP3To(t Track, dest string) (string, error) {
 	appendLog("ExportMP3To enter: path=%q dest=%q", t.Path, dest)
 	if dest == "" {
 		return "", nil
 	}
-	mp3ExportCancel.Store(false) // 本次导出任务重置取消标志
-	defer mp3ExportCancel.Store(false)
 	var emitter *application.EventManager
 	if app := application.Get(); app != nil {
 		emitter = app.Event
@@ -439,19 +437,15 @@ func (s *LibraryService) ExportMP3To(t Track, dest string) (string, error) {
 		})
 	}
 	emit(0)
+	mp3ExportCancel.Store(false)
 	err := ExportTrackToMP3Prog(t, dest, emit)
-	if errors.Is(err, ErrMP3ExportCancelled) {
-		appendLog("ExportMP3To cancelled by user")
-		// 取消时收尾事件：done=true 让前端收起进度条并提示已取消
-		if emitter != nil {
-			emitter.Emit("mp3-export-progress", map[string]any{
-				"index": 1, "total": 1, "file": "", "pct": 1.0, "done": true, "cancelled": true,
-			})
-		}
-		return "", ErrMP3ExportCancelled
-	}
 	if err != nil {
 		appendLog("ExportMP3To encode error: %v", err)
+		if errors.Is(err, ErrMP3ExportCancelled) && emitter != nil {
+			emitter.Emit("mp3-export-progress", map[string]any{
+				"index": 0, "total": 1, "file": name, "pct": 0.0, "cancelled": true,
+			})
+		}
 		return "", err
 	}
 	emit(1)
@@ -464,8 +458,9 @@ func (s *LibraryService) ExportMP3To(t Track, dest string) (string, error) {
 	return dest, nil
 }
 
-// CancelMP3Export 请求取消当前正在进行的 MP3 导出任务（单曲或批量）。
-// 置位全局取消标志，转码循环检测到后会在下一个数据块处提前终止。
+// CancelMP3Export 让前端“中止”按钮请求中断当前 MP3 导出（单曲或批量）。
+// 设置原子标志，转码循环下一块读取即检测到并提前返回。
+// 无 tag 绑定——Wails v3 自动以方法名公开（前端的 MID）。
 func (s *LibraryService) CancelMP3Export() {
 	mp3ExportCancel.Store(true)
 	appendLog("CancelMP3Export requested")
@@ -521,20 +516,21 @@ func (s *LibraryService) ExportMP3Batch(tracks []Track, dir string) (batchExport
 	if total == 0 {
 		return batchExportResult{}, nil
 	}
-	mp3ExportCancel.Store(false) // 本次导出任务重置取消标志
-	defer mp3ExportCancel.Store(false)
 	var res batchExportResult
 	var emitter *application.EventManager
 	if app := application.Get(); app != nil {
 		emitter = app.Event
 	}
 	appendLog("ExportMP3Batch: %d tracks, emitter-nil=%v", total, emitter == nil)
-	cancelled := false
+	mp3ExportCancel.Store(false)
 	for i, t := range tracks {
 		if mp3ExportCancel.Load() {
-			// 取消请求到达且当前曲目已开始：尚未开写的新曲目直接终止整体
-			cancelled = true
-			appendLog("ExportMP3Batch cancelled at track %d", i)
+			if emitter != nil {
+				emitter.Emit("mp3-export-progress", map[string]any{
+					"index": i, "total": total, "file": "", "pct": 0.0, "cancelled": true,
+				})
+			}
+			appendLog("ExportMP3Batch cancelled after %d tracks", i)
 			break
 		}
 		name := mp3DefaultName(t)
@@ -556,8 +552,7 @@ func (s *LibraryService) ExportMP3Batch(tracks []Track, dir string) (batchExport
 			emit()
 		}); err != nil {
 			if errors.Is(err, ErrMP3ExportCancelled) {
-				cancelled = true
-				appendLog("ExportMP3Batch cancelled inside track %d", i)
+				appendLog("ExportMP3Batch track %d cancelled", i)
 				break
 			}
 			appendLog("ExportMP3Batch track %d failed: %v", i, err)
@@ -574,7 +569,6 @@ func (s *LibraryService) ExportMP3Batch(tracks []Track, dir string) (batchExport
 	if emitter != nil {
 		emitter.Emit("mp3-export-progress", map[string]any{
 			"index": total, "total": total, "file": "", "pct": 1.0, "done": true,
-			"cancelled": cancelled,
 		})
 	}
 	return res, nil

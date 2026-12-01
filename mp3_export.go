@@ -13,16 +13,12 @@ import (
 	"orin-player/libav"
 )
 
-// mp3ExportCancel 是 MP3 导出的全局取消标志。导出过程中前端可调用
-// CancelMP3Export 置位，转码循环每块读取后检查该标志，置位则提前终止并
-// 返回 ErrMP3ExportCancelled。每次导出开始时清空，仅支持一个导出任务并行。
+// 包级导出取消状态：前端“中止”按钮通过 CancelMP3Export 置位，
+// 转码循环每读一块后检查，命中则中止当前导出并返回 ErrMP3ExportCancelled。
 var mp3ExportCancel atomic.Bool
 
-// ErrMP3ExportCancelled 表示导出任务被用户取消。
+// ErrMP3ExportCancelled 表示用户主动中止了 MP3 导出。
 var ErrMP3ExportCancelled = errors.New("导出已取消")
-
-// cancelMP3Export 检查当前导出任务是否被请求取消。
-func cancelMP3Export() bool { return mp3ExportCancel.Load() }
 
 // coverBytesFor 提取音频文件的封面图原始字节（嵌入封面优先，其次目录封面），
 // 复用 extractCover 的查找规则，把返回的 base64 data-url 解码回原始图片字节。
@@ -137,28 +133,42 @@ func ExportTrackToMP3Prog(t Track, dest string, prog func(float64)) error {
 
 	buf := make([]byte, pcmBlock)
 	read := 0
-	// 非 CUE 且未限长时（total<0），借用库中时长估算总 PCM 字节用于进度
+	// 非 CUE 且未限长时（total<0），借用库中时长估算总 PCM 字节用于读取上限
+	// 与进度分母。优先级：Track.Duration → decoder 实测时长。
+	infoDur := 0.0
 	if total < 0 && t.Duration > 0 {
 		total = int(t.Duration) * 44100 * 4
 	}
-	// Track.Duration 可能为 0（CUE 子轨、未扫描过的文件），从 decoder 真实拿时长补上
 	if total < 0 {
 		if info := dec.Info(); info != nil && info.DurationSec > 0 {
+			infoDur = info.DurationSec
 			total = int(info.DurationSec) * 44100 * 4
 		}
 	}
+	// 进度分母：优先用读取上限 total（精确，走到接近 1）。时长仍拿不到时，
+	// 绝不阻塞进度条——用文件大小×64 估一个“偏大的安全分母”（对压缩格式，
+	// s16/44.1k/立体声 PCM 字节也远小于此，绝不截断导出），让进度单调可走。
+	progTotal := total
+	progFallback := false
+	if prog != nil && progTotal < 0 {
+		progFallback = true
+		if fi, err := os.Stat(t.Path); err == nil && fi.Size() > 0 {
+			progTotal = int(fi.Size() * 4 * 16) // 64 = 16*4，偏大安全上界
+		} else {
+			progTotal = 1 << 30
+		}
+	}
+	appendLog("mp3: total=%d t.Duration=%d info.DurationSec=%.3f progTotal=%d fallback=%v",
+		total, t.Duration, infoDur, progTotal, progFallback)
 	report := func() {
 		if prog == nil {
 			return
 		}
-		var f float64
-		if total > 0 {
-			f = float64(read) / float64(total)
-		} else {
-			// 仍无可用时长估算：报 0 但不调用（避免无效事件风暴）
-			appendLog("mp3: total duration unavailable (total=%d t.Duration=%d), progress disabled for this track", total, t.Duration)
+		if progTotal <= 0 {
+			appendLog("mp3: no progress denominator (progTotal=%d), skip", progTotal)
 			return
 		}
+		f := float64(read) / float64(progTotal)
 		if f > 1 {
 			f = 1
 		}
@@ -166,7 +176,7 @@ func ExportTrackToMP3Prog(t Track, dest string, prog func(float64)) error {
 	}
 	for total < 0 || read < total {
 		if mp3ExportCancel.Load() {
-			return ErrMP3ExportCancelled
+			return ErrMP3ExportCancelled // 用户中止，defer 会清理半成品
 		}
 		want := pcmBlock
 		if total >= 0 && total-read < want {

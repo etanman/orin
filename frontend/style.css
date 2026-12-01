@@ -1185,38 +1185,44 @@ body.light .toast {
 /* 批量导出时 toast 内嵌进度条 */
 .toast .toast-text { display: block; }
 .toast-bar-wrap {
-  margin: 7px auto 0; height: 6px; width: 180px;
+  flex: 1 1 auto; min-width: 60px; height: 6px;
   border-radius: 3px; overflow: hidden; background: rgba(127,127,127,.25);
 }
 body.light .toast-bar-wrap { background: rgba(0,0,0,.1); }
 .toast-bar-fill {
   height: 100%; border-radius: 3px;
-  background: linear-gradient(90deg, rgb(var(--accent)), rgb(var(--accent2)));
+  /* 固定可见：不依赖 --accent/--accent2（未播放、未取封面色时它们为纯白，
+     会与浅色 toast 同色导致填充不可见）。深色主题用白、浅色主题用黑，
+     保证进度条在两种主题下都清晰且有对比度。 */
+  background: #ffffff;
   transition: width .15s ease;
 }
-/* 导出态：flex 布局让「文本 + 取消按钮」同排，进度条独占第二行 */
-.toast.exporting {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-  white-space: normal; overflow: visible; text-overflow: clip;
-  padding-right: 12px;
-  pointer-events: auto; /* 原 toast 为 pointer-events:none，导出态需让取消按钮可点 */
+body.light .toast-bar-fill { background: #000000; }
+
+/* 导出进度气泡顶栏：文本 + “中止”按钮并排 */
+.toast-export-head { display: block; width: 100%; }
+.toast-bar-row {
+  display: flex; align-items: center; gap: 8px; margin-top: 7px; width: 100%;
 }
-.toast.exporting .toast-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toast.exporting .toast-bar-wrap { flex-basis: 100%; }
-/* 导出进度条上的“小圆加叉”取消按钮 */
 .toast-cancel-btn {
-  position: relative; flex-shrink: 0;
-  width: 16px; height: 16px; margin-left: 10px;
-  padding: 0; border: none; border-radius: 50%;
-  background: rgba(127,127,127,.25); color: var(--text);
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-  transition: background .15s ease, color .15s ease, opacity .15s ease;
+  position: relative; flex: 0 0 auto; width: 16px; height: 16px; box-sizing: border-box;
+  border: none; cursor: pointer; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; background: rgba(255,255,255,.16);
+  transition: background .15s ease;
 }
-.toast-cancel-btn:hover { background: rgba(220,60,60,.9); color: #fff; }
-.toast-cancel-btn.off { opacity: .35; cursor: default; pointer-events: none; }
-.toast-cancel-btn svg { width: 9px; height: 9px; }
-body.light .toast-cancel-btn { background: rgba(0,0,0,.15); }
-body.light .toast-cancel-btn:hover { background: rgba(220,60,60,.9); color: #fff; }
+/* 用两条等宽交叉线画一个几何居中的 ✕（比 Unicode × 更对称） */
+.toast-cancel-btn::before,
+.toast-cancel-btn::after {
+  content: ""; position: absolute; width: 9px; height: 1.5px;
+  background: currentColor; border-radius: 1px; top: 50%; left: 50%;
+}
+.toast-cancel-btn::before { transform: translate(-50%,-50%) rotate(45deg); }
+.toast-cancel-btn::after { transform: translate(-50%,-50%) rotate(-45deg); }
+.toast-cancel-btn:hover { background: rgba(255,255,255,.32); }
+body.light .toast-cancel-btn { color: #111; background: rgba(0,0,0,.1); }
+body.light .toast-cancel-btn:hover { background: rgba(0,0,0,.22); }
+
 
 /* ===== 详细信息对话框 ===== */
 .props-modal { width: min(620px, 94vw); }
