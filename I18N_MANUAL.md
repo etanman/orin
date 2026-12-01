@@ -214,6 +214,9 @@ const i18n = {
 **空列表 / 统计信息**
 `emptyHint1`、`emptyHint2`、`emptyHint3`、`listInfoUnit`
 
+**播放统计面板（趋势图 / 排行，`translate()`）**
+`statsChartMonth`（趋势图时间轴月份后缀：zh / zh-TW 为 `月`，en 为空串不显示；也用于悬停提示 `2026-11 · 5 times`/`2026-11月 · 5 次`，配合 `donutTimes`）
+
 **渲染列表（renderQueue / renderNowPlaying）—— 务必用 `translate()`**
 `unknownArtist`、`unknownAlbum`、`grpCountUnit`、`trackFav`、`trackRating`
 

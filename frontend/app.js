@@ -199,7 +199,7 @@ const i18n = {
     setLabelOutputRate:'输出采样率', optRateNative:'原采样率', setLabelAudioMode:'输出模式', optModeShared:'共享（系统混音）', optModeExclusive:'独占（直通 DAC）', audioModeDegraded:'该设备无法独占输出，已自动降级为共享模式。', setLabelAudioBuffer:'音频缓冲', optBufLow:'100ms 低延迟', optBufStd:'300ms 标准', optBufHigh:'600ms 高容错',
     tabList:'播放列表', tabLyrics:'歌词', tabAlbums:'专辑',
     tabStats:'播放统计', statsTitle:'播放统计', statsSub:'近 12 个月',
-    statsSong:'歌曲', statsArtist:'艺术家', statsAlbum:'专辑', statsChart:'播放趋势',
+    statsSong:'歌曲', statsArtist:'艺术家', statsAlbum:'专辑', statsChart:'播放趋势', statsChartMonth:'月',
     statsEmpty:'还没有播放记录', statsPlayTimes:'播放 {n} 次',
     placeholderSearch:'搜索歌曲、艺术家、专辑…', noLyrics:'暂无歌词',
     modalAbout:'关于', aboutName:'Orin', aboutVer:'版本 {v}',
@@ -270,7 +270,7 @@ const i18n = {
     propsSample:'取樣率', propsChannels:'聲道', propsSize:'檔案大小', propsModTime:'修改時間',
     ctxSetPlaying:'設為正在播放', ctxPlayNext:'下一首播放', ctxExport:'匯出播放清單',
     ctxExportMP3:'匯出 MP3', ctxRemove:'從清單中移除', ctxReveal:'開啟所在資料夾', ctxProps:'詳細資訊',
-    lyrRefresh:'重新獲取歌詞', lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除', grpSortTrack:'按音軌排序', donutTotalLbl:'累計播放', donutMonthLbl:'本月播放', donutOther:'其他', donutTimes:'次',
+    lyrRefresh:'重新獲取歌詞', lyrCopy:'複製歌詞', lyrSave:'下載歌詞到本機', grpRemove:'整組從清單中移除', grpSortTrack:'按音軌排序', donutTotalLbl:'累計播放', donutMonthLbl:'本月播放', donutOther:'其他', donutTimes:'次', statsChartMonth:'月',
     plMenuRename:'重新命名', plMenuClear:'清空本清單', plMenuDup:'複製清單', plMenuDelete:'刪除清單',
     valWinSizeS:'緊湊', valWinSizeM:'緊湊', valWinSizeStd:'標準', valWinSizeL:'寬鬆', valWinSizeXL:'更大',
     fxTitle:'音效調整',
@@ -322,7 +322,7 @@ const i18n = {
     setLabelOutputRate:'Output Sample Rate', optRateNative:'Native', setLabelAudioMode:'Output Mode', optModeShared:'Shared (system mixer)', optModeExclusive:'Exclusive (DAC passthrough)', audioModeDegraded:'This device cannot do exclusive output; fell back to shared mode.', setLabelAudioBuffer:'Audio Buffer', optBufLow:'100ms low-latency', optBufStd:'300ms standard', optBufHigh:'600ms high-tolerance',
     tabList:'Playlist', tabLyrics:'Lyrics', tabAlbums:'Albums',
     tabStats:'Playback Stats', statsTitle:'Playback Stats', statsSub:'Last 12 months',
-    statsSong:'Songs', statsArtist:'Artists', statsAlbum:'Albums', statsChart:'Monthly Plays',
+    statsSong:'Songs', statsArtist:'Artists', statsAlbum:'Albums', statsChart:'Monthly Plays', statsChartMonth:'',
     statsEmpty:'No playback history yet', statsPlayTimes:'Played {n} times',
     placeholderSearch:'Search songs, artists, albums…', noLyrics:'No lyrics',
     modalAbout:'About', aboutName:'Orin', aboutVer:'Version {v}',
@@ -2216,7 +2216,7 @@ function bindBackendEvents() {
     ctx.fillStyle = document.body.classList.contains("light") ? "rgba(0,0,0,.45)" : "rgba(255,255,255,.45)";
     vals.forEach((_, i) => {
       if (i % 2 !== 0) return; // 隔月显示月份文字，避免拥挤
-      ctx.fillText(String(months[i].slice(5)) + "月", xs[i], H - 4);
+      ctx.fillText(String(months[i].slice(5)) + translate('statsChartMonth'), xs[i], H - 4);
     });
     statsChartData = { xs: xs, ys: ys, months: months, vals: vals };
   }
@@ -2555,7 +2555,7 @@ function bindBackendEvents() {
         const dist = Math.abs(xAt(i) - cx);
         if (dist < bd) { bd = dist; bi = i; }
       }
-      chartTipEl.textContent = d.months[bi] + "月 · " + d.vals[bi] + " 次";
+      chartTipEl.textContent = d.months[bi] + translate('statsChartMonth') + " · " + d.vals[bi] + " " + translate('donutTimes');
       chartTipEl.classList.remove("hidden");
       // 以光标为中心、浮在上方；借用面板左右内边距，边缘几乎不偏移也不会被裁剪
       const half = (chartTipEl.offsetWidth || 0) / 2;

@@ -4,14 +4,14 @@
 # Usage:
 #   .\build-installer.ps1                      # package existing orin.exe + plugins\dll
 #   .\build-installer.ps1 -BuildExe            # rebuild orin.exe via build.ps1 first
-#   .\build-installer.ps1 -Version 1.6.0       # override version
+#   .\build-installer.ps1 -Version 1.7.0       # override version
 #   .\build-installer.ps1 -IsccPath "C:\...\ISCC.exe"   # manual ISCC path
 #
 # Prereq: Inno Setup 6 installed (https://jrsoftware.org/isinfo.php)
 # =============================================================================
 param(
     [switch]$BuildExe,          # rebuild orin.exe via build.ps1 before packaging
-    [string]$Version = "1.6.0",
+    [string]$Version = "1.7.0",
     [string]$IsccPath = ""
 )
 

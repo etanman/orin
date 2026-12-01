@@ -21,7 +21,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="Orin"
 DIST="dist/macos"
-VERSION="${VERSION:-1.6.0}"
+VERSION="${VERSION:-1.7.0}"
 BUNDLE="$DIST/$APP_NAME.app"
 ICNS="$BUNDLE/Contents/Resources/icon.icns"
 OUT="$DIST/orin_${VERSION}_macos_universal.dmg"

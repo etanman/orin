@@ -69,7 +69,7 @@ GOOS=linux GOARCH="$ARCH" CGO_ENABLED=1 \
 
 # ---------- 5. 打包 deb -------------------------------------------------------
 echo ">> [5/5] 打包 deb ..."
-VERSION=1.6.0 ARCH="$ARCH" bash scripts/build-deb.sh "$ARCH"
+VERSION=1.7.0 ARCH="$ARCH" bash scripts/build-deb.sh "$ARCH"
 
 echo ""
-echo "全部完成。产物：$ROOT/orin_1.6.0_linux_${ARCH}.deb"
+echo "全部完成。产物：$ROOT/orin_1.7.0_linux_${ARCH}.deb"

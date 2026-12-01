@@ -23,7 +23,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="Orin"
 BUNDLE_ID="com.orin.player"
-VERSION="${VERSION:-1.6.0}"
+VERSION="${VERSION:-1.7.0}"
 MIN_MACOS="${MIN_MACOS:-11.0}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 
