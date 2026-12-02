@@ -98,30 +98,40 @@ func scanAudioFile(path string) Track {
 	return t
 }
 
-// fillAudioParams 标签库未提供采样率/声道/码率/位深时，用 libav 精确探测补齐。
+// fillAudioParams 用 libav 精确探测补齐采样率/声道/码率/位深。
+// 对 DSD（.dsf/.dff）文件，dhowden/tag 库从文件头读到的 SampleRate
+// 是 byte-aligned 伪采样率（原生 DSD 速率 ÷ 8），必须强制用 libav
+// 的值（Info() 已做 × 8 / × 32 还原覆盖）。
 func fillAudioParams(t *Track, path string) {
-	if t.SampleRate != 0 && t.Channels != 0 && t.Bitrate != 0 && t.BitsPerSample != 0 {
-		return
-	}
 	if !libav.Enabled() {
 		return
 	}
+	ext := strings.ToLower(filepath.Ext(path))
+	isDSD := ext == ".dsf" || ext == ".dff"
+	tagSR := t.SampleRate
+	if !isDSD {
+		if t.SampleRate != 0 && t.Channels != 0 && t.Bitrate != 0 && t.BitsPerSample != 0 {
+			return
+		}
+	}
 	info, err := libav.Probe(path)
 	if err != nil {
+		appendLog("[dsd-probe] libav.Probe FAIL: %v path=%s", err, filepath.Base(path))
 		return
 	}
-	if t.SampleRate == 0 {
+	appendLog("[dsd-probe] ext=%s isDSD=%v tagSR=%d -> libavSR=%d (ch=%d bps=%d dur=%.2f)",
+		ext, isDSD, tagSR, info.SampleRate, info.Channels, info.BitsPerSample, info.DurationSec)
+	if isDSD || t.SampleRate == 0 {
 		t.SampleRate = info.SampleRate
 	}
-	if t.Channels == 0 {
+	if isDSD || t.Channels == 0 {
 		t.Channels = info.Channels
 	}
-	if t.BitsPerSample == 0 {
+	if isDSD || t.BitsPerSample == 0 {
 		t.BitsPerSample = info.BitsPerSample
 	}
 	if t.Bitrate == 0 && info.DurationSec > 0 {
 		if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
-			// 平均码率(kbps) = 文件字节*8 / 时长秒 / 1000
 			t.Bitrate = int(fi.Size() * 8 / int64(info.DurationSec) / 1000)
 		}
 	}

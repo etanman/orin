@@ -2,6 +2,8 @@ module orin-player
 
 go 1.26.8
 
+replace github.com/gen2brain/malgo => ./third_party/malgo
+
 require (
 	github.com/bodgit/sevenzip v1.6.5
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8

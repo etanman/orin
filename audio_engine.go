@@ -321,7 +321,9 @@ func (e *AudioEngine) loadLocked(path string, cueOffset, cueEnd int64) error {
 	}
 
 	// 决定输出采样率：原采样率模式用文件原始率，否则用设置的固定重采样率。
-	srcRate := dec.Info().SampleRate
+	// 注意必须用 SourceSampleRate（swr 实际输入的 byte-aligned 速率）而不是
+	// Info().SampleRate——后者对 DSD 已乘 8/32 还原为原生速率，不能用作重采样目标。
+	srcRate := dec.SourceSampleRate()
 	if srcRate <= 0 {
 		srcRate = defaultSampleRate
 	}

@@ -427,6 +427,21 @@ function fmtTime(s) {
   const m = Math.floor(s / 60), sec = s % 60;
   return m + ":" + String(sec).padStart(2, "0");
 }
+// fmtSampleRate 把采样率格式化成人读的字符串。DSD 原生速率（例如 DSD256 = 11.2896 MHz）
+// 超过 1 MHz 时用 MHz 单位，保留到去掉末尾 0 的最小精度（与 foobar 显示一致）。
+function fmtSampleRate(sr) {
+  if (!sr) return "";
+  if (sr >= 1000000) {
+    // MHz：四舍五入到 4 位小数后去掉末尾 0（保留至少 1 位）
+    let mhz = (Math.round(sr / 100) / 10000).toFixed(4);
+    mhz = mhz.replace(/\.?0+$/, "");
+    return mhz + " MHz";
+  }
+  if (sr >= 1000) {
+    return (Math.round(sr / 100) / 10) + " kHz";
+  }
+  return sr + " Hz";
+}
 function escapeHtml(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, c => (
     { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
@@ -2637,7 +2652,7 @@ function fmtTrackInfo(t) {
   if (t.format) parts.push(t.format.toUpperCase());
   if (t.bitsPerSample) parts.push(t.bitsPerSample + "bit");
   if (t.bitrate) parts.push(t.bitrate + "kbps");
-  if (t.sampleRate) parts.push((Math.round(t.sampleRate / 100) / 10) + "kHz");
+  if (t.sampleRate) parts.push(fmtSampleRate(t.sampleRate));
   if (t.channels) {
     const ch = t.channels === 2 ? "立体声" : (t.channels === 1 ? "单声道" : t.channels + "声道");
     parts.push(ch);
@@ -5046,7 +5061,7 @@ function openProps() {
   setProp("pFormat", t.format ? t.format.toUpperCase() : "");
   setProp("pBitDepth", t.bitsPerSample ? t.bitsPerSample + " bit" : "");
   setProp("pBitrate", t.bitrate ? t.bitrate + " kbps" : "");
-  setProp("pSample", t.sampleRate ? (Math.round(t.sampleRate / 100) / 10) + " kHz" : "");
+  setProp("pSample", fmtSampleRate(t.sampleRate));
   setProp("pChannels", t.channels === 2 ? translate("chStereo") : (t.channels === 1 ? translate("chMono") : (t.channels ? t.channels + " " + translate("chCount") : "")));
   setProp("pSize", "");
   setProp("pModTime", "");

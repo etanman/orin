@@ -138,6 +138,12 @@ func NewMaPlayer(src io.Reader, sampleRate, channels, maxBufSamples int, deviceI
 		return nil, fmt.Errorf("ma: device.Start (exclusive=%t, sr=%d): %w", exclusive, sampleRate, err)
 	}
 	_ = initErr
+	// 输出链路监测：打印设备初始化后真正协商的采样率/声道。
+	// 即使请求 sampleRate，若底层/WASAPI 因不支持而 fallback，这里会如实反映实际输出率。
+	// PlaybackInternalSampleRate 是与 WASAPI 后端真正协商、送往设备的采样率（区别于
+	// SampleRate() 的请求值，后者在独占 NoAutoConvertSRC 下才严格等于实际输出率）。
+	appendLog("[wasapi-out] requested sr=%d exclusive=%t -> dev.SampleRate=%d internal=%d ch=%d",
+		sampleRate, exclusive, dev.SampleRate(), dev.PlaybackInternalSampleRate(), dev.PlaybackChannels())
 	return p, nil
 }
 

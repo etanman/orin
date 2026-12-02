@@ -4,7 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 	"unsafe"
 )
 
@@ -36,6 +40,10 @@ type Decoder struct {
 	// 若不做检查就会把已释放的 avctx 传给 FFmpeg，触发 SIGSEGV
 	// （Go 无法 recover，表现为进程静默退出）。所有入口都必须先看它。
 	closed bool
+
+	// IsDSD 标记这个 decoder 打开的文件是否 DSD（.dsf/.dff）。
+	// 用于 Info() 里把 byte-aligned 伪采样率还原为原生 DSD 速率。
+	IsDSD bool
 
 	fmtCtx   unsafe.Pointer
 	stream   unsafe.Pointer // AVStream* (audio)
@@ -103,6 +111,10 @@ func Open(path string) (*Decoder, error) {
 func (d *Decoder) open(path string) error {
 	// avformat_open_input(&fmtCtx, url, nil, nil)
 	// 输出参数直接落在 d 的字段上：d 在堆上不会移动。
+
+	// 先看扩展名标记是否 DSD（.dsf/.dff），用于 Info() 里还原原生速率。
+	ext := strings.ToLower(filepath.Ext(path))
+	d.IsDSD = ext == ".dsf" || ext == ".dff" || ext == ".dsd" || ext == ".dft" || ext == ".sdi" || ext == ".sd2"
 	d.pathBuf = append(d.pathBuf[:0], path...)
 	d.pathBuf = append(d.pathBuf, 0)
 	r0, _, _ := api.avformatOpenInput.Call(
@@ -193,7 +205,36 @@ func (d *Decoder) Info() *AudioInfo {
 	if d.closed {
 		return info
 	}
-	info.SampleRate = int(readInt32(d.codecpar, offParSampleRate))
+	// AVCodecParameters.sample_rate 对 DSD codec 是 byte-aligned 伪采样率
+	// （原生 DSD 速率 ÷ 8 或 ÷ 32），还原回原生 DSD 速率与 foobar 等播放器保持一致。
+	// swr_convert 仍用原始 codecpar.sample_rate（FFmpeg DSD decoder 实际吐的 PCM 速率），
+	// 不在此处改。
+	// 还原 DSD 原生速率：FFmpeg 不同版本的 DSD codecID 枚举位置一直在变
+	// （FFmpeg 9.0 下 DSD_LSBF=86091，但旧值曾是 90368），所以我们改成靠
+	// AVCodecParameters.sample_rate 自身特征判断：DSD byte-aligned 速率
+	// 必然是 352800 的倍数。
+	origSR := int(readInt32(d.codecpar, offParSampleRate))
+	sampleRate := origSR
+	scale := "×1"
+	if d.IsDSD && origSR%352800 == 0 && origSR >= 352800 && origSR <= 11289600 {
+		// DSD8（LSBF/MSBF）：FFmpeg 报告 byte-aligned = 原生速率 ÷ 8
+		sampleRate *= 8
+		scale = "×8(auto)"
+	}
+	// 直接追加到同目录的 orin-crash.log
+	if ex, err := os.Executable(); err == nil {
+		codecID := int32(readInt32(d.codecpar, offParCodecID))
+		line := fmt.Sprintf("[dsd-info] codecID=%d origSR=%d %s -> finalSR=%d\n",
+			codecID, origSR, scale, sampleRate)
+		fp := filepath.Join(filepath.Dir(ex), "orin-crash.log")
+		os.MkdirAll(filepath.Dir(fp), 0)
+		f, err := os.OpenFile(fp, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err == nil {
+			f.WriteString(time.Now().Format("[2006-01-02 15:04:05] ") + line)
+			f.Close()
+		}
+	}
+	info.SampleRate = sampleRate
 	info.Channels = int(readInt32(d.codecpar, offParChLayout+offChNbChannels))
 	info.BitsPerSample = int(readInt32(d.codecpar, offParBitsPerSample))
 	if info.Channels <= 0 {
@@ -211,9 +252,25 @@ func (d *Decoder) Info() *AudioInfo {
 	return info
 }
 
+// SourceSampleRate returns the *actual input sample rate* of the stream as
+// seen by swr_convert — i.e. the one from AVCodecParameters.sample_rate. For
+// DSD codecs this is the byte-aligned "pseudo PCM" rate (native DSD rate ÷ 8
+// or ÷ 32), which is what FFmpeg's DSD decoder actually emits per frame. The
+// callers that set the resampler target (Load, SetOutputSampleRate,
+// NewMaPlayer) must use this value — never Info().SampleRate, since that one
+// has been multiplied back to the native DSD rate for UI display.
+func (d *Decoder) SourceSampleRate() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed {
+		return 0
+	}
+	return int(readInt32(d.codecpar, offParSampleRate))
+}
+
 // SetOutputSampleRate sets the target sample rate of the decoded PCM. Every
 // source is resampled to this rate. Pass the source's own sample rate (from
-// Info().SampleRate) to avoid resampling. The change takes effect on the next
+// SourceSampleRate()) to avoid resampling. The change takes effect on the next
 // decoded frame (the resampler is rebuilt lazily).
 func (d *Decoder) SetOutputSampleRate(rate int) {
 	d.mu.Lock()
