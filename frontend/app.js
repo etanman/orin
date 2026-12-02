@@ -2067,8 +2067,13 @@ function bindBackendEvents() {
         } else {
           const cs = getComputedStyle(document.body);
           const acc = cs.getPropertyValue("--accent").trim();
+          // 未播放/未取封面颜色时 --accent 仍为默认 hex(#ffffff)，此时改用与
+          // 累计播放小圆环线一致的默认灰蓝 130,130,160，保证两处色调统一而非刺眼纯白。
+          const notPalette = acc.indexOf("#") === 0;
           let r, g, b;
-          if (acc.startsWith("#") && acc.length >= 7) {
+          if (notPalette) {
+            r = 130; g = 130; b = 160;
+          } else if (acc.startsWith("#") && acc.length >= 7) {
             r = parseInt(acc.slice(1, 3), 16); g = parseInt(acc.slice(3, 5), 16); b = parseInt(acc.slice(5, 7), 16);
           } else if (acc.indexOf(",") >= 0) {
             const p = acc.split(",").map(s => parseInt(s.trim(), 10));
@@ -2535,6 +2540,7 @@ function bindBackendEvents() {
   // 曲线悬停：显示对应月份的播放数量
   const chartBoxEl = document.querySelector(".stats-chart-box");
   const chartTipEl = document.getElementById("chartTip");
+  const chartVlineEl = document.getElementById("chartVline");
   if (chartBoxEl && chartTipEl) {
     chartBoxEl.addEventListener("mousemove", (e) => {
       const d = statsChartData;
@@ -2548,12 +2554,21 @@ function bindBackendEvents() {
       const cy = (e.clientY - rect.top) / (zoom || 1);
       const padL = 6, padR = 6;
       const iw = cssW - padL - padR;
-      if (iw <= 0 || cx < padL - 18 || cx > cssW - padR + 18) { chartTipEl.classList.add("hidden"); return; }
+      if (iw <= 0 || cx < padL - 18 || cx > cssW - padR + 18) {
+        chartTipEl.classList.add("hidden");
+        if (chartVlineEl) chartVlineEl.classList.add("hidden");
+        return;
+      }
       const xAt = (i) => (d.months.length <= 1 ? iw / 2 : padL + (i * iw) / (d.months.length - 1));
       let bi = 0, bd = Infinity;
       for (let i = 0; i < d.months.length; i++) {
         const dist = Math.abs(xAt(i) - cx);
         if (dist < bd) { bd = dist; bi = i; }
+      }
+      // 竖线吸附到最近月份横轴位置（与绘制坐标系一致：padL + i*iw/(n-1)）
+      if (chartVlineEl) {
+        chartVlineEl.style.left = xAt(bi) + "px";
+        chartVlineEl.classList.remove("hidden");
       }
       chartTipEl.textContent = d.months[bi] + translate('statsChartMonth') + " · " + d.vals[bi] + " " + translate('donutTimes');
       chartTipEl.classList.remove("hidden");
@@ -2564,7 +2579,10 @@ function bindBackendEvents() {
       chartTipEl.style.left = px + "px";
       chartTipEl.style.top = cy + "px";
     });
-    chartBoxEl.addEventListener("mouseleave", () => chartTipEl.classList.add("hidden"));
+    chartBoxEl.addEventListener("mouseleave", () => {
+      chartTipEl.classList.add("hidden");
+      if (chartVlineEl) chartVlineEl.classList.add("hidden");
+    });
   }
   // 从后端拉取最新统计并渲染。必须在 Call 就绪后调用（init 中）以及每次进入“播放统计”面板时调用，
   // 保证权威数据（stats.json）能正确显示，而不依赖初始化时的加载时机。

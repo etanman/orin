@@ -1779,6 +1779,16 @@ body.light .stats-row.top3 .stats-bar-fill { background: #2f2f34; box-shadow: no
 .sch-tri.up { border-bottom: 5px solid currentColor; }
 .sch-tri.down { border-top: 5px solid currentColor; }
 .stats-chart-box { position: relative; height: 86px; }
+/* 趋势图悬停竖线：细虚线，吸附到最近的月份横轴位置 */
+.chart-vline {
+  position: absolute; top: 0; left: 0;
+  width: 1px; bottom: 12px;
+  border-left: 1px dashed rgba(255,255,255,.35);
+  pointer-events: none; z-index: 2;
+  transition: left .15s ease;
+}
+body.light .chart-vline { border-left-color: rgba(0,0,0,.28); }
+.chart-vline.hidden { display: none; }
 
 /* 曲线悬停提示 */
 .chart-tip {
@@ -1795,7 +1805,7 @@ body.light .stats-row.top3 .stats-bar-fill { background: #2f2f34; box-shadow: no
 
 /* 深浅主题细分：霓虹胶囊在浅色面板上用深色光晕，保持黑白对比，不取封面颜色 */
 body.light .neon-glow {
-  background: linear-gradient(90deg, rgba(119,119,124,0), rgba(119,119,124,.55), rgba(119,119,124,0));
+  background: linear-gradient(90deg, rgba(80,80,90,0), rgba(80,80,90,.35), rgba(80,80,90,0));
 }
 body.light .neon-node.active {
   color: #1a1a1f; font-weight: 700;
