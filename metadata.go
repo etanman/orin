@@ -108,7 +108,6 @@ func fillAudioParams(t *Track, path string) {
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	isDSD := ext == ".dsf" || ext == ".dff"
-	tagSR := t.SampleRate
 	if !isDSD {
 		if t.SampleRate != 0 && t.Channels != 0 && t.Bitrate != 0 && t.BitsPerSample != 0 {
 			return
@@ -116,11 +115,8 @@ func fillAudioParams(t *Track, path string) {
 	}
 	info, err := libav.Probe(path)
 	if err != nil {
-		appendLog("[dsd-probe] libav.Probe FAIL: %v path=%s", err, filepath.Base(path))
 		return
 	}
-	appendLog("[dsd-probe] ext=%s isDSD=%v tagSR=%d -> libavSR=%d (ch=%d bps=%d dur=%.2f)",
-		ext, isDSD, tagSR, info.SampleRate, info.Channels, info.BitsPerSample, info.DurationSec)
 	if isDSD || t.SampleRate == 0 {
 		t.SampleRate = info.SampleRate
 	}

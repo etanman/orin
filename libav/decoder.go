@@ -4,11 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 	"unsafe"
 )
 
@@ -215,24 +213,9 @@ func (d *Decoder) Info() *AudioInfo {
 	// 必然是 352800 的倍数。
 	origSR := int(readInt32(d.codecpar, offParSampleRate))
 	sampleRate := origSR
-	scale := "×1"
 	if d.IsDSD && origSR%352800 == 0 && origSR >= 352800 && origSR <= 11289600 {
 		// DSD8（LSBF/MSBF）：FFmpeg 报告 byte-aligned = 原生速率 ÷ 8
 		sampleRate *= 8
-		scale = "×8(auto)"
-	}
-	// 直接追加到同目录的 orin-crash.log
-	if ex, err := os.Executable(); err == nil {
-		codecID := int32(readInt32(d.codecpar, offParCodecID))
-		line := fmt.Sprintf("[dsd-info] codecID=%d origSR=%d %s -> finalSR=%d\n",
-			codecID, origSR, scale, sampleRate)
-		fp := filepath.Join(filepath.Dir(ex), "orin-crash.log")
-		os.MkdirAll(filepath.Dir(fp), 0)
-		f, err := os.OpenFile(fp, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-		if err == nil {
-			f.WriteString(time.Now().Format("[2006-01-02 15:04:05] ") + line)
-			f.Close()
-		}
 	}
 	info.SampleRate = sampleRate
 	info.Channels = int(readInt32(d.codecpar, offParChLayout+offChNbChannels))
