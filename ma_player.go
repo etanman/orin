@@ -72,11 +72,12 @@ func boundBuf(sampleCount int) int {
 //	conservative   true=保守性能配置（更大设备周期，驱动不稳的声卡如板载 Realtek
 //	               独占时易欠载“速度慢/颤抖”，保守配置可明显缓解）
 func NewMaPlayer(src io.Reader, sampleRate, channels, maxBufSamples int, deviceID string, exclusive bool, conservative bool) (*maPlayer, error) {
-	// 按平台选择后端：Windows 用 WASAPI；macOS 用 CoreAudio；Linux 用 PulseAudio→ALSA（BackendNull 让 miniaudio 自动探测）。
-	backend := backendForOS()
-	ctx, err := malgo.InitContext([]malgo.Backend{backend}, malgo.ContextConfig{}, nil)
+	// 按平台选择后端列表：Windows 用 WASAPI；macOS 用 CoreAudio；
+	// Linux 依次尝试 PulseAudio → ALSA（任一可用即被选中，真实输出，绝非 Null 静音后端）。
+	backends := backendsForOS()
+	ctx, err := malgo.InitContext(backends, malgo.ContextConfig{}, nil)
 	if err != nil {
-		return nil, fmt.Errorf("ma: InitContext (backend=%d): %w", backend, err)
+		return nil, fmt.Errorf("ma: InitContext (backends=%v): %w", backends, err)
 	}
 
 	cfg := malgo.DefaultDeviceConfig(malgo.Playback)
@@ -147,17 +148,18 @@ func NewMaPlayer(src io.Reader, sampleRate, channels, maxBufSamples int, deviceI
 	return p, nil
 }
 
-// backendForOS 返回当前平台应使用的 miniaudio 后端。
-// Windows 用 WASAPI；macOS 用 CoreAudio；其他（Linux 等）用 BackendNull 让
-// miniaudio 自动探测系统可用后端（PulseAudio → ALSA）。
-func backendForOS() malgo.Backend {
+// backendsForOS 返回当前平台应使用的 miniaudio 后端候选列表。
+// Windows 用 WASAPI；macOS 用 CoreAudio；Linux 传 [PulseAudio, ALSA]（注意：不能传
+// BackendNull——那是静音虚拟后端，设备能启动、进度照走但不产生任何声音，会表现为
+// "能播放但听不到声音"）。miniaudio 会按列表先后顺序选第一个可用的后端。
+func backendsForOS() []malgo.Backend {
 	switch runtime.GOOS {
 	case "windows":
-		return malgo.BackendWasapi
+		return []malgo.Backend{malgo.BackendWasapi}
 	case "darwin":
-		return malgo.BackendCoreaudio
-	default:
-		return malgo.BackendNull
+		return []malgo.Backend{malgo.BackendCoreaudio}
+	default: // Linux 等
+		return []malgo.Backend{malgo.BackendPulseaudio, malgo.BackendAlsa}
 	}
 }
 

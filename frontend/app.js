@@ -234,7 +234,10 @@ const i18n = {
     cdLoaded:'已加载音频CD，共 {n} 首', readonlyNoClear:'只读列表不能清空',
     grpRemoved:'已移除该专辑分组（{n} 首）', lyrCopied:'歌词已复制到剪贴板',
     copyFail:'复制失败', lyrSaved:'歌词已保存到本地', removedN:'已从列表移除 {n} 首',
-    saveFail:'保存失败',
+    saveFail:'保存失败', lyrLoading:'正在重新获取歌词…', lyrRefreshed:'歌词已更新',
+    lyrLoadingBox:'加载歌词…', lyrFetching:'正在获取歌词', lyrNotFound:'未找到歌词（{t}）', lyrFetchFail:'歌词获取失败',
+    lyrSrcLibrary:'© 本地歌词库', lyrSrcEmbedded:'© 音频内嵌歌词', lyrSrcFile:'© 本地歌词文件',
+    lyrSrcEase:'© 在线歌词 · 网易云', lyrSrcQQ:'© 在线歌词 · QQ 音乐', lyrSrcLrclib:'© 在线歌词 · LRCLIB',
   },
   'zh-TW': {
     tbTitle:'未播放', loading:'正在載入…',
@@ -294,7 +297,10 @@ const i18n = {
     cdLoaded:'已載入音訊CD，共 {n} 首', readonlyNoClear:'唯讀清單不能清空',
     grpRemoved:'已移除該專輯分組（{n} 首）', lyrCopied:'歌詞已複製到剪貼簿',
     copyFail:'複製失敗', lyrSaved:'歌詞已儲存到本機', removedN:'已從清單移除 {n} 首',
-    saveFail:'儲存失敗',
+    saveFail:'儲存失敗', lyrLoading:'正在重新獲取歌詞…', lyrRefreshed:'歌詞已更新',
+    lyrLoadingBox:'載入歌詞…', lyrFetching:'正在取得歌詞', lyrNotFound:'未找到歌詞（{t}）', lyrFetchFail:'歌詞取得失敗',
+    lyrSrcLibrary:'© 本機歌詞庫', lyrSrcEmbedded:'© 音訊內嵌歌詞', lyrSrcFile:'© 本機歌詞檔案',
+    lyrSrcEase:'© 線上歌詞 · 網易雲', lyrSrcQQ:'© 線上歌詞 · QQ 音樂', lyrSrcLrclib:'© 線上歌詞 · LRCLIB',
   },
   en: {
     tbTitle:'Not Playing', loading:'Loading…',
@@ -357,7 +363,10 @@ const i18n = {
     cdLoaded:'Loaded audio CD, {n} tracks', readonlyNoClear:'Read-only list cannot be cleared',
     grpRemoved:'Removed album group ({n} tracks)', lyrCopied:'Lyrics copied to clipboard',
     copyFail:'Copy failed', lyrSaved:'Lyrics saved locally', removedN:'Removed {n} tracks from the list',
-    saveFail:'Save failed',
+    saveFail:'Save failed', lyrLoading:'Re-fetching lyrics…', lyrRefreshed:'Lyrics updated',
+    lyrLoadingBox:'Loading lyrics…', lyrFetching:'Getting lyrics', lyrNotFound:'Lyrics not found ({t})', lyrFetchFail:'Failed to get lyrics',
+    lyrSrcLibrary:'© Local lyrics library', lyrSrcEmbedded:'© Embedded lyrics', lyrSrcFile:'© Local lyrics file',
+    lyrSrcEase:'© Online lyrics · NetEase', lyrSrcQQ:'© Online lyrics · QQ Music', lyrSrcLrclib:'© Online lyrics · LRCLIB',
   },
 };
 function applyLocale() {
@@ -3339,16 +3348,16 @@ function checkSnow() {
 async function loadLyricsFor(t) {
   const meta = document.getElementById("lyricsMeta");
   const box = document.getElementById("lyrics");
-  box.innerHTML = '<div class="lyric-empty">加载歌词…</div>';
-  meta.textContent = "正在获取歌词";
+  box.innerHTML = '<div class="lyric-empty">' + translate("lyrLoadingBox") + '</div>';
+  meta.textContent = translate("lyrFetching");
   try {
     const res = await Call.ByID(MID.lyrics, t.artist || "", t.title || "", t.lyricPath || "", t.path || "");
     lyrics = res.lines || [];
     lyricsSource = res.source || "none";
     lyricTrack = t;
     if (lyrics.length === 0) {
-      box.innerHTML = '<div class="lyric-empty">暂无歌词</div>';
-      meta.textContent = "未找到歌词（" + (t.title || "") + "）";
+      box.innerHTML = '<div class="lyric-empty">' + translate("noLyrics") + '</div>';
+      meta.textContent = translate("lyrNotFound", { t: t.title || "" });
       checkRain(); // 就算没歌词，歌名命中雨关键词也该下雨
       checkSnow();
       return;
@@ -3362,12 +3371,12 @@ async function loadLyricsFor(t) {
       box.appendChild(d);
     });
     const srcLabel =
-      lyricsSource === "library" ? "© 本地歌词库" :
-      lyricsSource === "embedded" ? "© 音频内嵌歌词" :
-      lyricsSource === "file" ? "© 本地歌词文件" :
-      lyricsSource === "ease" ? "© 在线歌词 · 网易云" :
-      lyricsSource === "qq" ? "© 在线歌词 · QQ 音乐" :
-      lyricsSource === "lrclib" ? "© 在线歌词 · LRCLIB" : "";
+      lyricsSource === "library" ? translate("lyrSrcLibrary") :
+      lyricsSource === "embedded" ? translate("lyrSrcEmbedded") :
+      lyricsSource === "file" ? translate("lyrSrcFile") :
+      lyricsSource === "ease" ? translate("lyrSrcEase") :
+      lyricsSource === "qq" ? translate("lyrSrcQQ") :
+      lyricsSource === "lrclib" ? translate("lyrSrcLrclib") : "";
     meta.textContent = srcLabel + " — " + (t.title || "") + " / " + (t.artist || "");
     lyricFollow = !!playing; // 新曲目恢复跟随（若正在播放）
     lastLyricIdx = -1; // 新曲目歌词已重建，强制重新对齐
@@ -3377,7 +3386,7 @@ async function loadLyricsFor(t) {
     checkRain(); // 新曲目歌词加载完成，检查是否需要启动雨特效
     checkSnow();
   } catch (e) {
-    box.innerHTML = '<div class="lyric-empty">歌词获取失败</div>';
+    box.innerHTML = '<div class="lyric-empty">' + translate("lyrFetchFail") + '</div>';
     checkRain();
     checkSnow();
   }
@@ -3848,6 +3857,10 @@ async function init() {
             vol.style.setProperty("--val", pct + "%");
           }
         }
+        // 关键：启动时把 currentVolume（已从配置恢复，或默认 0.8）真正应用给音频引擎，
+        // 否则引擎保持后端默认（最大）音量，仅 UI 图标显示保存位置，导致“启动即最大声、
+        // 点 +/- 才恢复”。无论 cfg.volume 是否有效都应应用，避免缺失时引擎用最大声。
+        try { Call.ByID(MID.setVolume, currentVolume); } catch (_) {}
         if (Array.isArray(cfg.fxEQ) && cfg.fxEQ.length === 10 && cfg.fxEQ.some(v => v !== 0)) fxEQ = cfg.fxEQ.slice();
         syncPresetDisplay(); // 恢复预设下拉框显示，避免值还在却显示"自定义"
         if (cfg.fxTone && typeof cfg.fxTone === "object") {
@@ -4610,8 +4623,8 @@ function clearList() {
   document.getElementById("totTime").textContent = "0:00";
   document.getElementById("seek").value = 0;
   setSeekFill(0, 1);
-  document.getElementById("lyrics").innerHTML = '<div class="lyric-empty">暂无歌词</div>';
-  document.getElementById("lyricsMeta").textContent = "暂无歌词";
+  document.getElementById("lyrics").innerHTML = '<div class="lyric-empty">' + translate("noLyrics") + '</div>';
+  document.getElementById("lyricsMeta").textContent = translate("noLyrics");
   lyrics = [];
 }
 
@@ -4890,8 +4903,8 @@ lyrRefreshBtn.addEventListener("click", async () => {
     lyrics = res.lines || [];
     lyricsSource = res.source || "none";
     if (lyrics.length === 0) {
-      box.innerHTML = '<div class="lyric-empty">暂无歌词</div>';
-      meta.textContent = "未找到歌词（" + (t.title || "") + "）";
+      box.innerHTML = '<div class="lyric-empty">' + translate("noLyrics") + '</div>';
+      meta.textContent = translate("lyrNotFound", { t: t.title || "" });
       return;
     }
     box.innerHTML = "";
@@ -4903,9 +4916,9 @@ lyrRefreshBtn.addEventListener("click", async () => {
       box.appendChild(d);
     });
     const srcLabel =
-      lyricsSource === "ease" ? "© 在线歌词 · 网易云" :
-      lyricsSource === "qq" ? "© 在线歌词 · QQ 音乐" :
-      lyricsSource === "lrclib" ? "© 在线歌词 · LRCLIB" : "";
+      lyricsSource === "ease" ? translate("lyrSrcEase") :
+      lyricsSource === "qq" ? translate("lyrSrcQQ") :
+      lyricsSource === "lrclib" ? translate("lyrSrcLrclib") : "";
     meta.textContent = srcLabel + " — " + (t.title || "") + " / " + (t.artist || "");
     lyricFollow = !!playing;
     lastLyricIdx = -1;
@@ -4916,7 +4929,7 @@ lyrRefreshBtn.addEventListener("click", async () => {
     notify(translate("lyrRefreshed") || "歌词已更新");
   } catch (e) {
     hideLoading();
-    box.innerHTML = '<div class="lyric-empty">歌词获取失败</div>';
+    box.innerHTML = '<div class="lyric-empty">' + translate("lyrFetchFail") + '</div>';
   }
 });
 

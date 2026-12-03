@@ -54,7 +54,9 @@ cp -a "$LIB_DIR"/libmp3lame.so.*  "$PKG_ROOT$INSTALL_DIR/plugins/" 2>/dev/null |
   for f in lib*.so.*.*; do
     [ -e "$f" ] || continue
     short=$(echo "$f" | sed -E 's/^(.*\.so\.[0-9]+)\..*$/\1/')
-    [ "$short" != "$f" ] && [ ! -e "$short" ] && ln -sf "$f" "$short"
+    # 注意：若软链已存在，`[ ! -e "$short" ]` 为假会让整条 && 链返回非零；
+    # 若这发生在 for 循环最后一次迭代，set -e 会整个退出。所以必须 || true。
+    [ "$short" != "$f" ] && [ ! -e "$short" ] && ln -sf "$f" "$short" || true
   done
 )
 # 源文件可能来自 Windows 挂载盘（权限 777），统一收紧为 755
