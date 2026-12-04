@@ -43,7 +43,7 @@ func (s *LyricsService) GetLyrics(artist, title, lyricPath, audioPath string) Ly
 	}
 	// 3) bundled .lrc sibling file
 	if lyricPath != "" {
-		if b, err := decodeTextFile(lyricPath); err == nil {
+		if b, err := decodeTextFile(lyricPath, loadConfig().CueLrcEncoding); err == nil {
 			lines := parseLRC(b)
 			if len(lines) > 0 {
 				return LyricsResult{Lines: lines, Source: "file", Title: title, Artist: artist}
@@ -146,7 +146,7 @@ func lookupLibraryLyrics(artist, title string) LyricsResult {
 	if bestScore == 0 || bestPath == "" {
 		return LyricsResult{Source: "none"}
 	}
-	if b, err := decodeTextFile(bestPath); err == nil {
+	if b, err := decodeTextFile(bestPath, loadConfig().CueLrcEncoding); err == nil {
 		lines := parseLRC(b)
 		if len(lines) > 0 {
 			return LyricsResult{Lines: lines, Source: "library", Title: title, Artist: artist}

@@ -162,6 +162,7 @@ type appSettings struct {
 	HasWindowPos  bool       `json:"hasWindowPos"`  // 是否已保存过窗口位置（分辨 0,0 合法位与未保存）
 	OutputSampleRate int     `json:"outputSampleRate"` // 输出采样率：0=原采样率（不重采样）；44100/48000/96000/192000=固定重采样
 	AudioBufferMs    int     `json:"audioBufferMs"`    // 音频输出缓冲（毫秒）：100 低延迟 / 300 标准 / 600 高容错（驱动不稳的声卡用大缓冲防欠载）
+	CueLrcEncoding   string  `json:"cueLrcEncoding"`   // CUE/LRC 文本编码：auto=自动(UTF-8优先+GB18030兜底)；手动=GB18030/Big5/Shift_JIS/EUC-KR/Windows-1251/Windows-1252
 }
 
 // playState 记录上次播放的曲目与进度（仅 RememberPlay 开启时维护）。
@@ -191,6 +192,7 @@ func defaultSettings() appSettings {
 		CoverStyle:     "static",
 		AudioExclusive: map[string]bool{},
 		AudioBufferMs:  300,
+		CueLrcEncoding: "auto",
 	}
 }
 
@@ -233,6 +235,11 @@ func loadConfig() appSettings {
 	case 0, 44100, 48000, 96000, 192000:
 	default:
 		s.OutputSampleRate = 0
+	}
+	switch s.CueLrcEncoding {
+	case "", "auto", "GB18030", "Big5", "Shift_JIS", "EUC-KR", "Windows-1251", "Windows-1252":
+	default:
+		s.CueLrcEncoding = "auto"
 	}
 	return s
 }

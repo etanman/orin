@@ -196,7 +196,7 @@ const i18n = {
     setLabelAutoPlay:'添加 / 打开后自动播放', setLabelRememberPlay:'记住上次播放状态',
     setLabelCloseTray:'关闭时最小化到系统托盘',
     setLabelDevice:'输出设备', optDeviceDefault:'系统默认输出', setLabelVolume:'系统音量',
-    setLabelOutputRate:'输出采样率', optRateNative:'原采样率', setLabelAudioMode:'输出模式', optModeShared:'共享（系统混音）', optModeExclusive:'独占（直通 DAC）', audioModeDegraded:'该设备无法独占输出，已自动降级为共享模式。', setLabelAudioBuffer:'音频缓冲', optBufLow:'100ms 低延迟', optBufStd:'300ms 标准', optBufHigh:'600ms 高容错',
+    setLabelOutputRate:'输出采样率', optRateNative:'原采样率', setLabelAudioMode:'输出模式', optModeShared:'共享（系统混音）', optModeExclusive:'独占（直通 DAC）', audioModeDegraded:'该设备无法独占输出，已自动降级为共享模式。', setLabelAudioBuffer:'音频缓冲', optBufLow:'100ms 低延迟', optBufStd:'300ms 标准', optBufHigh:'600ms 高容错', setLabelCueEnc:'CUE / LRC 编码', optEncAuto:'自动（UTF-8 优先）', optEncGB18030:'GB18030（简体中文）', optEncBig5:'Big5（繁体）', optEncShiftJIS:'Shift-JIS（日文）', optEncEUCKR:'EUC-KR（韩文）', optEncWin1251:'Windows-1251（西里尔）', optEncWin1252:'Windows-1252（西欧）',
     tabList:'播放列表', tabLyrics:'歌词', tabAlbums:'专辑',
     tabStats:'播放统计', statsTitle:'播放统计', statsSub:'近 12 个月',
     statsSong:'歌曲', statsArtist:'艺术家', statsAlbum:'专辑', statsChart:'播放趋势', statsChartMonth:'月',
@@ -262,7 +262,7 @@ const i18n = {
     setLabelAutoPlay:'新增 / 開啟後自動播放', setLabelRememberPlay:'記住上次播放狀態',
     setLabelCloseTray:'關閉時最小化到系統托盤',
     setLabelDevice:'輸出裝置', optDeviceDefault:'系統預設輸出', setLabelVolume:'系統音量',
-    setLabelOutputRate:'輸出採樣率', optRateNative:'原採樣率', setLabelAudioMode:'輸岀模式', optModeShared:'共享（系統混音）', optModeExclusive:'獨佔（直通 DAC）', audioModeDegraded:'該裝置無法獨佔輸出，已自動降級為共享模式。', setLabelAudioBuffer:'音頻緩衝', optBufLow:'100ms 低延遲', optBufStd:'300ms 標準', optBufHigh:'600ms 高容錯',
+    setLabelOutputRate:'輸出採樣率', optRateNative:'原採樣率', setLabelAudioMode:'輸岀模式', optModeShared:'共享（系統混音）', optModeExclusive:'獨佔（直通 DAC）', audioModeDegraded:'該裝置無法獨佔輸出，已自動降級為共享模式。', setLabelAudioBuffer:'音頻緩衝', optBufLow:'100ms 低延遲', optBufStd:'300ms 標準', optBufHigh:'600ms 高容錯', setLabelCueEnc:'CUE / LRC 編碼', optEncAuto:'自動（UTF-8 優先）', optEncGB18030:'GB18030（簡體中文）', optEncBig5:'Big5（繁體）', optEncShiftJIS:'Shift-JIS（日文）', optEncEUCKR:'EUC-KR（韓文）', optEncWin1251:'Windows-1251（西里爾）', optEncWin1252:'Windows-1252（西歐）',
     tabList:'播放清單', tabLyrics:'歌詞', tabAlbums:'專輯',
     placeholderSearch:'搜尋歌曲、藝人、專輯…', noLyrics:'暫無歌詞',
     modalAbout:'關於', aboutName:'Orin', aboutVer:'版本 {v}',
@@ -325,7 +325,7 @@ const i18n = {
     setLabelAutoPlay:'Auto-play on load', setLabelRememberPlay:'Remember last position',
     setLabelCloseTray:'Minimize to tray on close',
     setLabelDevice:'Output Device', optDeviceDefault:'System Default', setLabelVolume:'Volume',
-    setLabelOutputRate:'Output Sample Rate', optRateNative:'Native', setLabelAudioMode:'Output Mode', optModeShared:'Shared (system mixer)', optModeExclusive:'Exclusive (DAC passthrough)', audioModeDegraded:'This device cannot do exclusive output; fell back to shared mode.', setLabelAudioBuffer:'Audio Buffer', optBufLow:'100ms low-latency', optBufStd:'300ms standard', optBufHigh:'600ms high-tolerance',
+    setLabelOutputRate:'Output Sample Rate', optRateNative:'Native', setLabelAudioMode:'Output Mode', optModeShared:'Shared (system mixer)', optModeExclusive:'Exclusive (DAC passthrough)', audioModeDegraded:'This device cannot do exclusive output; fell back to shared mode.', setLabelAudioBuffer:'Audio Buffer', optBufLow:'100ms low-latency', optBufStd:'300ms standard', optBufHigh:'600ms high-tolerance', setLabelCueEnc:'CUE / LRC Encoding', optEncAuto:'Auto (UTF-8 first)', optEncGB18030:'GB18030 (Simplified Chinese)', optEncBig5:'Big5 (Traditional Chinese)', optEncShiftJIS:'Shift-JIS (Japanese)', optEncEUCKR:'EUC-KR (Korean)', optEncWin1251:'Windows-1251 (Cyrillic)', optEncWin1252:'Windows-1252 (Western European)',
     tabList:'Playlist', tabLyrics:'Lyrics', tabAlbums:'Albums',
     tabStats:'Playback Stats', statsTitle:'Playback Stats', statsSub:'Last 12 months',
     statsSong:'Songs', statsArtist:'Artists', statsAlbum:'Albums', statsChart:'Monthly Plays', statsChartMonth:'',
@@ -531,6 +531,7 @@ let coverStyle = localStorage.getItem("orin.coverStyle") || "static"; // static|
 // 输出采样率：0=原采样率（不重采样）；44100/48000/96000/192000=固定重采样
 let outputSampleRate = parseInt(localStorage.getItem("orin.outputSampleRate") || "0", 10) || 0;
 let audioBufferMs = parseInt(localStorage.getItem("orin.audioBufferMs") || "300", 10) || 300;
+let cueLrcEncoding = localStorage.getItem("orin.cueLrcEncoding") || "auto";
 // dyn 的 DOM 引用与状态必须声明在 applyCoverStyle 首次调用之前：
 // 启动时若保存的是"唱机"，applyCoverStyle 会立即触发 dynReset()，
 // 若这些声明在其后，会 TDZ 崩溃（Cannot access before initialization），整个前端随之假死。
@@ -1622,6 +1623,7 @@ enhanceSelect(document.getElementById("setAudioMode"));
 enhanceSelect(document.getElementById("setTheme"));
 enhanceSelect(document.getElementById("setOutputSampleRate"));
 enhanceSelect(document.getElementById("setAudioBufferMs"));
+enhanceSelect(document.getElementById("setCueLrcEncoding"));
 enhanceSelect(document.getElementById("setCoverStyle"));
 enhanceSelect(document.getElementById("setLang"));
 
@@ -1666,6 +1668,7 @@ function settingsPayload() {
     volume: currentVolume,
     outputSampleRate: outputSampleRate,
     audioBufferMs: audioBufferMs,
+    cueLrcEncoding: cueLrcEncoding,
   };
 }
 function saveAllSettings() {
@@ -3881,6 +3884,10 @@ async function init() {
           audioBufferMs = cfg.audioBufferMs;
           try { localStorage.setItem("orin.audioBufferMs", String(audioBufferMs)); } catch (_) {}
         }
+        if (typeof cfg.cueLrcEncoding === "string" && cfg.cueLrcEncoding) {
+          cueLrcEncoding = cfg.cueLrcEncoding;
+          try { localStorage.setItem("orin.cueLrcEncoding", cueLrcEncoding); } catch (_) {}
+        }
         // 把最终确定的值落盘到 config.json + localStorage
         saveAllSettings();
 
@@ -5300,6 +5307,8 @@ function openSettings() {
   document.getElementById("setOutputSampleRate").value = String(outputSampleRate);
   const _bufEl = document.getElementById("setAudioBufferMs");
   if (_bufEl) _bufEl.value = String(audioBufferMs);
+  const _cueEl = document.getElementById("setCueLrcEncoding");
+  if (_cueEl) _cueEl.value = cueLrcEncoding;
   Call.ByID(MID.getCloseToTray).then((on) => {
     document.getElementById("setCloseToTray").checked = !!on;
   });
@@ -5500,6 +5509,16 @@ document.getElementById("setOutputSampleRate").addEventListener("change", async 
         await Call.ByID(MID.applyOutputSampleRate); // Reload 会用新缓冲重建播放器
       }
     } catch (_) {}
+  });
+})();
+// CUE / LRC 编码切换：仅持久化，下次解析 CUE/LRC 时生效
+(function () {
+  const el = document.getElementById("setCueLrcEncoding");
+  if (el) el.addEventListener("change", function () {
+    const v = el.value || "auto";
+    cueLrcEncoding = v;
+    try { localStorage.setItem("orin.cueLrcEncoding", v); } catch (_) {}
+    saveAllSettings();
   });
 })();
 // 唱片封面样式切换（静态/动态，即时生效，持久化）

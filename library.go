@@ -99,7 +99,7 @@ func (s *LibraryService) scanDir(dir string) []Track {
 func (s *LibraryService) expandCUE(cuePath string) []Track {
 	// CUE 文件可能是 GB2312/GBK 或 UTF-8 编码，统一转成 UTF-8
 	// 保证中文曲目名、艺术家名以及 FILE 引用不因乱码而解析失败。
-	data, err := decodeTextFile(cuePath)
+	data, err := decodeTextFile(cuePath, loadConfig().CueLrcEncoding)
 	if err != nil {
 		return nil
 	}
@@ -156,7 +156,7 @@ func (s *LibraryService) expandCUE(cuePath string) []Track {
 // Supports both #EXTM3U/#EXTINF headers and plain path lists. Paths may be
 // absolute or relative to the playlist file, and may contain spaces.
 func (s *LibraryService) expandM3U(m3uPath string) []Track {
-	data, err := decodeTextFile(m3uPath)
+	data, err := decodeTextFile(m3uPath, loadConfig().CueLrcEncoding)
 	if err != nil {
 		return nil
 	}

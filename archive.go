@@ -151,7 +151,7 @@ func expandCUEInArchive(archive string, cueEntry archiveEntry, entries []archive
 	if err != nil {
 		return nil, ""
 	}
-	tracks, ref := parseCUE(decodeTextBytes(data))
+	tracks, ref := parseCUE(decodeTextBytes(data, loadConfig().CueLrcEncoding))
 	ref = strings.TrimSpace(strings.ReplaceAll(ref, "\\", "/"))
 	if ref == "" || len(tracks) == 0 {
 		return nil, ""

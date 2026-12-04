@@ -135,6 +135,7 @@ func (s *AppService) SetAppSettings(in appSettings) {
 	cur.Volume = in.Volume // 音量持久化（0..1），重启恢复
 	cur.OutputSampleRate = in.OutputSampleRate
 	cur.AudioBufferMs = in.AudioBufferMs
+	cur.CueLrcEncoding = in.CueLrcEncoding
 	_ = saveConfig(cur)
 }
 
