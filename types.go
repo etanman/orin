@@ -70,10 +70,19 @@ type MetadataResult struct {
 	LyricSource string      `json:"lyricSource"` // "file" | "online" | ""
 }
 
+// FolderNode 是文件夹扫描树的一个节点。Tracks 为该目录"直接包含"的音乐数
+// （不含子目录）；Children 为子目录节点，按名称排序。
+type FolderNode struct {
+	Path     string       `json:"path"`
+	Name     string       `json:"name"`
+	Tracks   int          `json:"tracks"`
+	Children []FolderNode `json:"children"`
+}
+
 // LibraryFolderResult is the result of scanning a folder.
 type LibraryFolderResult struct {
-	Tracks  []Track  `json:"tracks"`
-	Folders []string `json:"folders"`
+	Tracks []Track    `json:"tracks"`
+	Tree   FolderNode `json:"tree"`
 }
 
 // ChildSelection 表示用户对某个子文件夹的勾选状态：Enabled=false 表示用户取消了

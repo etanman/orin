@@ -472,7 +472,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 #btnStop:before { width: 14px; height: 14px; border-radius: 3px; background: currentColor; }
 #btnStop.active { color: rgba(var(--accent), 1); box-shadow: 0 0 16px var(--glow); }
 /* 通用按钮线条图标（镂空描边，无背景色，跟随文字颜色） */
-.btn-ic { width: 20px; height: 20px; flex-shrink: 0; }
+.btn-ic { width: 20px; height: 20px; flex-shrink: 0; pointer-events: none; }
 
 /* 播放模式按钮（循环 + 随机合并，随机也是循环的一种）*/
 #btnLoop .btn-ic { display: none; }
@@ -990,6 +990,11 @@ body.light .album-card.selected .album-cover {
 #panel-folders { gap: 8px; padding: 8px 12px; position: relative; }
 .folders-toolbar { display: flex; gap: 6px; flex: 0 0 auto; }
 .folders-toolbar .cbtn { width: 30px; height: 30px; border-radius: 7px; }
+.folders-toolbar .btn-ic { width: 15px; height: 15px; }
+/* 文件夹列表 / 文件夹管理：当前视图按钮只做轻微提亮，不加白边 */
+.folders-toolbar .cbtn.active { filter: brightness(1.35); }
+/* 浅色主题不能提亮（会变成纯白与面板融为一体），改为统一的压深底色 */
+body.light .folders-toolbar .cbtn.active { filter: none; background: #e2e2e7; }
 .folders-grid {
   flex: 1; overflow-y: auto; padding: 4px 4px 12px;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
@@ -1032,6 +1037,10 @@ body.light .folder-tab { fill: url(#folderTabGradLight); }
 .folder-win { fill: rgba(255, 255, 255, .06); }
 body.light .folder-win { fill: rgba(0, 0, 0, .05); }
 .folder-img { display: block; }
+/* 无封面时：窗口内露出黑胶唱片上半部（下半部被前盖遮住），替代空白灰块 */
+.folder-vinyl { display: none; }
+.folder-card.no-cover .folder-vinyl { display: inline; }
+.folder-vinyl-label { fill: rgb(var(--folder-accent)); }
 /* 前盖：曲线顶边（左低右高）盖住下半部，接近不透明以遮住封面下缘，颜色深于背板做出层次 */
 .folder-flap { fill: url(#folderFlapGrad); }
 body.light .folder-flap { fill: url(#folderFlapGradLight); }
@@ -1076,9 +1085,17 @@ body.cover-tinted #folderFlapGradLight stop:nth-of-type(2) { stop-color: rgb(var
   background: var(--panel2); border: 1px solid var(--border); color: var(--text);
   font-size: 13px;
 }
-.fm-add:hover { border-color: rgba(var(--accent), .45); color: var(--accent2); }
+.fm-add:hover { border-color: var(--border); color: var(--text); filter: brightness(1.15); }
+/* 浅色主题：不能提亮（文字用 --accent2 是白色会消失），改为统一的压深底色 */
+body.light .fm-add:hover { filter: none; background: #e2e2e7; }
+/* 点击后（尤其会打开系统选择框）去掉浏览器默认焦点白圈 */
+.fm-add:focus, .fm-add:focus-visible { outline: none; }
 .fm-add .btn-ic { width: 15px; height: 15px; }
 .fm-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+/* 滚动条与播放列表（.queue）保持一致 */
+.fm-list::-webkit-scrollbar { width: 8px; }
+.fm-list::-webkit-scrollbar-thumb { background: #33333f; border-radius: 4px; }
+.fm-list::-webkit-scrollbar-thumb:hover { background: #4a4a58; }
 .fm-empty, .fm-list .fm-empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
 .fm-folder {
   background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
@@ -1091,15 +1108,27 @@ body.cover-tinted #folderFlapGradLight stop:nth-of-type(2) { stop-color: rgb(var
   background: transparent; color: var(--muted); font-size: 12px;
 }
 .fm-remove:hover { background: rgba(220, 60, 60, .15); color: #e05656; }
-.fm-children { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-left: 8px; }
-.fm-child {
-  display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
-  padding: 2px 4px; border-radius: 5px; cursor: pointer; min-width: 0;
+.fm-children, .fm-kids { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.fm-node { display: flex; flex-direction: column; gap: 2px; }
+.fm-tri {
+  flex: none; width: 14px; height: 14px; padding: 0; border: none; background: transparent;
+  color: var(--muted); font-size: 8px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transform-origin: 50% 50%;
+  transition: transform .08s ease, color .16s ease;
 }
-.fm-child:hover { background: rgba(255, 255, 255, .04); }
-body.light .fm-child:hover { background: rgba(0, 0, 0, .04); }
-.fm-child input { flex: none; accent-color: var(--accent2); cursor: pointer; }
-.fm-child span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 展开时三角旋转 90°：由朝右变为朝下 */
+.fm-tri.open { transform: rotate(90deg); }
+/* 只显示三角本身，不做按钮底色，悬停仅微调颜色 */
+.fm-tri:hover { color: var(--text); }
+/* 没有子目录时占位（不可点），保持名称左侧对齐 */
+.fm-tri-empty { cursor: default; opacity: 0; pointer-events: none; }
+.fm-self {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--text); cursor: pointer;
+}
+.fm-self input { flex: none; accent-color: var(--accent2); cursor: pointer; }
+.fm-count { flex: none; font-size: 11px; color: var(--muted); }
 
 /* 文件夹播放列表的标签图标 */
 .pl-tab.folder .pl-tab-ico { }

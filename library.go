@@ -125,19 +125,23 @@ func (s *LibraryService) ScanFolderDetail(dir string) (LibraryFolderResult, erro
 		return nil
 	})
 
-	// 1) 收集被 cue 覆盖的整轨集合，并把 cue 分轨展开
+	// 1) 收集被 cue 覆盖的整轨集合，并把 cue 分轨展开。
+	// 除 cue 内 FILE 引用的整轨外，同目录下与 cue 同名的音频文件
+	// （CDImage.cue ↔ CDImage.wav/flac/ape 等）也视为已被覆盖，
+	// 避免同一张整轨专辑在列表里重复出现。
 	covered := map[string]bool{}
+	cueBase := map[string]bool{}
 	var tracks []Track
 	for _, cue := range cueFiles {
-		ref := resolveCUERef(cue)
-		if ref != "" {
-			covered[ref] = true
+		if ref := resolveCUERef(cue); ref != "" {
+			covered[pathKey(ref)] = true
 		}
+		cueBase[pathKey(filepath.Dir(cue))+"|"+baseKey(cue)] = true
 		tracks = append(tracks, s.expandCUE(cue)...)
 	}
 	// 2) 普通音频：跳过被 cue 覆盖的整轨
 	for _, p := range audioPaths {
-		if covered[filepath.Clean(p)] {
+		if covered[pathKey(p)] || cueBase[pathKey(filepath.Dir(p))+"|"+baseKey(p)] {
 			continue
 		}
 		tracks = append(tracks, safeScan(p))
@@ -150,19 +154,55 @@ func (s *LibraryService) ScanFolderDetail(dir string) (LibraryFolderResult, erro
 		return tracks[i].Album < tracks[j].Album
 	})
 
-	// 4) 一级子文件夹
-	var folders []string
-	if ents, err := os.ReadDir(dir); err == nil {
-		for _, e := range ents {
-			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-				continue
-			}
-			folders = append(folders, filepath.Join(dir, e.Name()))
+	// 4) 目录树：统计每个目录"直接包含"的音乐数，并递归构建（只保留子树内有音乐的目录）
+	direct := map[string]int{}
+	for _, t := range tracks {
+		if t.Path == "" {
+			continue
+		}
+		direct[filepath.Clean(filepath.Dir(t.Path))]++
+	}
+	tree := buildFolderTree(dir, direct)
+
+	return LibraryFolderResult{Tracks: tracks, Tree: tree}, nil
+}
+
+// buildFolderTree 递归构建目录树。Tracks 只统计该目录直接包含的音乐，
+// 不含子目录；没有任何音乐后代的分支会被剪掉。因此"只装子文件夹、自身
+// 没有曲目"的父目录会以 Tracks=0 的层级节点保留，交给前端决定是否展示。
+func buildFolderTree(dir string, direct map[string]int) FolderNode {
+	name := filepath.Base(dir)
+	if name == "." || name == string(filepath.Separator) {
+		name = dir
+	}
+	node := FolderNode{Path: dir, Name: name, Tracks: direct[filepath.Clean(dir)]}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return node
+	}
+	for _, e := range ents {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		child := buildFolderTree(filepath.Join(dir, e.Name()), direct)
+		if child.Tracks > 0 || len(child.Children) > 0 {
+			node.Children = append(node.Children, child)
 		}
 	}
-	sort.Strings(folders)
+	sort.Slice(node.Children, func(i, j int) bool { return node.Children[i].Name < node.Children[j].Name })
+	return node
+}
 
-	return LibraryFolderResult{Tracks: tracks, Folders: folders}, nil
+// pathKey 生成大小写不敏感、分隔符统一的路径比较键
+// （Windows 文件名不区分大小写，cue 内写的扩展名大小写常与实际文件不一致）。
+func pathKey(p string) string {
+	return strings.ToLower(filepath.ToSlash(filepath.Clean(p)))
+}
+
+// baseKey 返回去掉扩展名后的文件名比较键（小写）。
+func baseKey(p string) string {
+	base := filepath.Base(p)
+	return strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
 }
 
 // resolveCUERef 解析 cue 文件引用的整轨音频绝对路径。
