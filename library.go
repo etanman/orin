@@ -95,6 +95,95 @@ func (s *LibraryService) scanDir(dir string) []Track {
 	return out
 }
 
+// ScanFolderDetail 扫描一个已添加的文件夹，返回展开后的曲目（含 CUE 分轨，
+// 整轨音频去重）与一级子文件夹列表（供管理面板勾选）。
+// CUE 规则：文件夹内若为 cue+整轨，只加载 cue 展开的曲目，被 cue 覆盖的整轨
+// 音频文件（flac/ape/wav）不再作为单曲重复加载。子文件夹递归扫描。
+func (s *LibraryService) ScanFolderDetail(dir string) (LibraryFolderResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	dir = filepath.Clean(dir)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return LibraryFolderResult{}, fmt.Errorf("folder not found: %s", dir)
+	}
+
+	var audioPaths []string
+	var cueFiles []string
+	_ = filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
+		if err != nil || fi.IsDir() {
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(p))
+		if ext == ".cue" {
+			cueFiles = append(cueFiles, p)
+			return nil
+		}
+		if isAudioFile(p) {
+			audioPaths = append(audioPaths, p)
+		}
+		return nil
+	})
+
+	// 1) 收集被 cue 覆盖的整轨集合，并把 cue 分轨展开
+	covered := map[string]bool{}
+	var tracks []Track
+	for _, cue := range cueFiles {
+		ref := resolveCUERef(cue)
+		if ref != "" {
+			covered[ref] = true
+		}
+		tracks = append(tracks, s.expandCUE(cue)...)
+	}
+	// 2) 普通音频：跳过被 cue 覆盖的整轨
+	for _, p := range audioPaths {
+		if covered[filepath.Clean(p)] {
+			continue
+		}
+		tracks = append(tracks, safeScan(p))
+	}
+	// 3) 排序：同专辑按音轨号，其次按专辑名（与 scanDir 一致）
+	sort.SliceStable(tracks, func(i, j int) bool {
+		if tracks[i].Album == tracks[j].Album {
+			return tracks[i].TrackNo < tracks[j].TrackNo
+		}
+		return tracks[i].Album < tracks[j].Album
+	})
+
+	// 4) 一级子文件夹
+	var folders []string
+	if ents, err := os.ReadDir(dir); err == nil {
+		for _, e := range ents {
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			folders = append(folders, filepath.Join(dir, e.Name()))
+		}
+	}
+	sort.Strings(folders)
+
+	return LibraryFolderResult{Tracks: tracks, Folders: folders}, nil
+}
+
+// resolveCUERef 解析 cue 文件引用的整轨音频绝对路径。
+// 与 expandCUE 内部解析逻辑保持一致（相对 cue 目录解析，失败回退 basename），
+// 用于文件夹扫描时标记"已被 cue 覆盖"的整轨，避免重复加载。
+func resolveCUERef(cuePath string) string {
+	data, err := decodeTextFile(cuePath, loadConfig().CueLrcEncoding)
+	if err != nil {
+		return ""
+	}
+	_, ref := parseCUE(data)
+	if ref == "" {
+		return ""
+	}
+	audioPath := filepath.Join(filepath.Dir(cuePath), filepath.FromSlash(ref))
+	if fi, err := os.Stat(audioPath); err != nil || fi.IsDir() {
+		audioPath = filepath.Join(filepath.Dir(cuePath), filepath.Base(ref))
+	}
+	return filepath.Clean(audioPath)
+}
+
 // expandCUE parses a .cue file into sub-tracks.
 func (s *LibraryService) expandCUE(cuePath string) []Track {
 	// CUE 文件可能是 GB2312/GBK 或 UTF-8 编码，统一转成 UTF-8
@@ -316,6 +405,72 @@ func (s *LibraryService) LoadFavOrder() ([]string, error) {
 		return []string{}, nil
 	}
 	return v.Order, nil
+}
+
+// foldersFile returns the path of the file that persists the user-added "文件夹"
+// collection (with per-child enabled state). Kept separate from config.json
+// because it is a nested array (unlike the flat settings), mirroring fav.json.
+func foldersFile() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir, _ = os.UserHomeDir()
+	}
+	config := filepath.Join(dir, "orin")
+	_ = os.MkdirAll(config, 0o755)
+	return filepath.Join(config, "folders.json")
+}
+
+// SaveFolders persists the managed folder collection (folder paths + child
+// toggles) so it survives restarts.
+func (s *LibraryService) SaveFolders(entries []FolderEntry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if entries == nil {
+		entries = []FolderEntry{}
+	}
+	b, err := json.Marshal(FolderLibFile{Version: 1, Folders: entries})
+	if err != nil {
+		return err
+	}
+	tmp := foldersFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, foldersFile())
+}
+
+// LoadFolders reads the previously saved folder collection. A missing/invalid
+// file yields an empty collection.
+func (s *LibraryService) LoadFolders() ([]FolderEntry, error) {
+	b, err := os.ReadFile(foldersFile())
+	if err != nil {
+		return []FolderEntry{}, nil
+	}
+	var v FolderLibFile
+	if err := json.Unmarshal(b, &v); err != nil {
+		return []FolderEntry{}, nil
+	}
+	if v.Folders == nil {
+		return []FolderEntry{}, nil
+	}
+	for i := range v.Folders {
+		if v.Folders[i].Children == nil {
+			v.Folders[i].Children = []ChildSelection{}
+		}
+	}
+	return v.Folders, nil
+}
+
+// PickFolderDialog 弹系统"选择文件夹"对话框，返回用户选中的绝对路径。取消返回空串。
+func (s *LibraryService) PickFolderDialog() (string, error) {
+	path, err := pickFolderDialog()
+	if err != nil {
+		return "", err
+	}
+	if path == "" {
+		return "", nil
+	}
+	return filepath.Clean(path), nil
 }
 
 // genericTrack is the bare minimum shape used to sniff a legacy []Track library.

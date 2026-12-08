@@ -75,3 +75,23 @@ type LibraryFolderResult struct {
 	Tracks  []Track  `json:"tracks"`
 	Folders []string `json:"folders"`
 }
+
+// ChildSelection 表示用户对某个子文件夹的勾选状态：Enabled=false 表示用户取消了
+// 该子文件夹（跳过不扫描）。只记录"被显式取消"的差异项，未列出的子文件夹默认包含。
+type ChildSelection struct {
+	Path    string `json:"path"`
+	Enabled bool   `json:"enabled"`
+}
+
+// FolderEntry 表示一个被管理的"文件夹"：主路径 + 用户勾选的子项。
+type FolderEntry struct {
+	Path     string           `json:"path"`
+	Name     string           `json:"name"` // 显示名 = filepath.Base(Path)
+	Children []ChildSelection `json:"children"`
+}
+
+// FolderLibFile 是 folders.json 的持久化结构。
+type FolderLibFile struct {
+	Version int           `json:"version"`
+	Folders []FolderEntry `json:"folders"`
+}

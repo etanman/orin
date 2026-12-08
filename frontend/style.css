@@ -706,6 +706,9 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
   flex: 1; padding: 10px; border: none; background: transparent; color: var(--muted);
   font-size: 14px; cursor: pointer; border-radius: 10px 10px 0 0; transition: all .2s; position: relative;
   border-bottom: 2px solid transparent; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  /* 标签文字禁止折行：加入“文件夹”等第 5 个标签后，窄窗口下若允许换行会导致
+     图标与文字错位、标签按钮“错乱”，并溢出干扰相邻标签卡 */
+  white-space: nowrap; min-width: 0; overflow: hidden;
 }
 .tab-ic { width: 16px; height: 16px; display: block; flex-shrink: 0; }
 .tab:hover { color: var(--text); }
@@ -977,6 +980,111 @@ body.light .album-card.selected .album-cover {
 .album-card .album-cover.no-cover::before { display: block; }
 .album-name { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .album-artist { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- 文件夹墙 ---------- */
+/* 注意：这里不能用 #panel-folders 重设 display:flex —— ID 选择器优先级(0,1,0,0)
+   高于 .panel.hidden 的 display:none(0,0,2,0)，会导致切到其他标签时文件夹面板
+   无法隐藏、内容叠到其他标签卡上。display/flex 方向由基类 .panel 提供，这里只覆盖 gap/padding/position */
+#panel-folders { gap: 8px; padding: 8px 12px; position: relative; }
+.folders-toolbar { display: flex; gap: 6px; flex: 0 0 auto; }
+.folders-toolbar .cbtn { width: 30px; height: 30px; border-radius: 7px; }
+.folders-grid {
+  flex: 1; overflow-y: auto; padding: 4px 4px 12px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 18px 14px; align-content: start;
+}
+.folders-grid::-webkit-scrollbar { width: 8px; }
+.folders-grid::-webkit-scrollbar-thumb { background: #33333f; border-radius: 4px; }
+.folders-grid::-webkit-scrollbar-thumb:hover { background: #4a4a58; }
+.folders-grid .empty { grid-column: 1 / -1; }
+.folder-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.folder-card .folder-cover { transition: box-shadow .18s ease, transform .18s ease; }
+.folder-card.selected .folder-cover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 16px 30px rgba(0, 0, 0, .45),
+    0 0 24px 4px rgba(255, 255, 255, .18);
+}
+body.light .folder-card.selected .folder-cover {
+  box-shadow:
+    0 16px 30px rgba(0, 0, 0, .18),
+    0 0 24px 4px rgba(31, 103, 107, .30);
+}
+/* 悬停轻微上浮：与选中态同一语言但更克制，提升卡片的“可点击”精细感 */
+.folder-card:hover .folder-cover { transform: translateY(-2px); }
+
+/* 文件夹卡片：整张由内联 SVG 绘制，严格按参考图的复合形状
+   （背板 + 左上标签凸起 + 封面窗口 + 曲线顶边的前盖）。viewBox 0 0 100 77.23 自适应卡片尺寸 */
+.folder-cover {
+  position: relative; width: 100%; aspect-ratio: 100 / 77.23;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .32));
+}
+.folder-svg { width: 100%; height: 100%; display: block; }
+/* 背板（圆角矩形主体） */
+.folder-back { fill: url(#folderBackGrad); }
+body.light .folder-back { fill: url(#folderBackGradLight); }
+/* 左上标签凸起：比背板略亮，底部与背板顶边齐平融为一体 */
+.folder-tab { fill: url(#folderTabGrad); }
+body.light .folder-tab { fill: url(#folderTabGradLight); }
+/* 封面窗口占位底（封面未加载/加载失败时可见） */
+.folder-win { fill: rgba(255, 255, 255, .06); }
+body.light .folder-win { fill: rgba(0, 0, 0, .05); }
+.folder-img { display: block; }
+/* 前盖：曲线顶边（左低右高）盖住下半部，不透明以遮住封面下缘，颜色深于背板做出层次 */
+.folder-flap { fill: url(#folderFlapGrad); }
+body.light .folder-flap { fill: url(#folderFlapGradLight); }
+/* 前盖顶边高光：沿曲线的一道亮线，体现实体边缘 */
+.folder-flap-edge { stroke: rgba(255, 255, 255, .30); stroke-width: .6; stroke-linecap: round; }
+body.light .folder-flap-edge { stroke: rgba(255, 255, 255, .55); }
+
+.folder-name {
+  font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-align: center; margin-top: 2px;
+}
+
+/* ---------- 文件夹管理面板 ---------- */
+.folder-manage {
+  position: absolute; inset: 46px 0 0 0; /* 覆盖在卡片墙之上（工具栏下方） */
+  display: flex; flex-direction: column; gap: 10px; min-height: 0;
+  background: var(--panel); padding: 4px 8px 12px;
+}
+/* 本项目没有通用 .hidden 规则，每个用 .hidden 的元素都各写作用域隐藏；
+   这里补上，否则管理面板默认带的 .hidden 不生效，会一直叠在卡片墙上 */
+.folder-manage.hidden { display: none; }
+.fm-actions { flex: 0 0 auto; }
+.fm-add {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+  font-size: 13px;
+}
+.fm-add:hover { border-color: rgba(var(--accent), .45); color: var(--accent2); }
+.fm-add .btn-ic { width: 15px; height: 15px; }
+.fm-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.fm-empty, .fm-list .fm-empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+.fm-folder {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 8px 10px;
+}
+.fm-head { display: flex; align-items: center; gap: 8px; }
+.fm-name { flex: 1; min-width: 0; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-remove {
+  flex: none; width: 22px; height: 22px; border: none; border-radius: 6px; cursor: pointer;
+  background: transparent; color: var(--muted); font-size: 12px;
+}
+.fm-remove:hover { background: rgba(220, 60, 60, .15); color: #e05656; }
+.fm-children { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-left: 8px; }
+.fm-child {
+  display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+  padding: 2px 4px; border-radius: 5px; cursor: pointer; min-width: 0;
+}
+.fm-child:hover { background: rgba(255, 255, 255, .04); }
+body.light .fm-child:hover { background: rgba(0, 0, 0, .04); }
+.fm-child input { flex: none; accent-color: var(--accent2); cursor: pointer; }
+.fm-child span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 文件夹播放列表的标签图标 */
+.pl-tab.folder .pl-tab-ico { }
 
 /* ---------- 歌词 ---------- */
 .lyrics-src { text-align: center; font-size: 12px; color: var(--muted); padding: 6px 0 12px; }
