@@ -18,11 +18,24 @@ import (
 // 默认输出采样率；实际输出率由设置决定（0=原采样率，或固定重采样率）。
 const defaultSampleRate = libav.OutSampleRate
 
+// dsdPcmCeiling 是 DSD 转 PCM 时的输出采样率上限（业界普遍支持的标准档）。
+// FFmpeg 的 DSD 解码器输出的是 byte-aligned 伪采样率（DSD64=352.8k、DSD128=705.6k、
+// DSD256=1411.2k、DSD512=2822.4k），这些畸形速率绝大多数声卡/DAC 并不支持。
+// 若直接拿它去开声音设备，WASAPI 会强行降级（往往一降到底到 44.1/48k）或触发驱动
+// 欠载/抖动产生电流声。因此这里把所有"原采样率"模式下的 DSD 输出率钳制到标准档
+// 384kHz（Almost all DACs support this），由声卡/独占直通或 WASAPI SRC 正常处理，
+// 既保高采样率、又不爆音。DSD64（352.8k）本身低于/等于 384k，不受影响。
+const dsdPcmCeiling = 384000
+
 // targetSampleRate 决定当前轨道的输出采样率：设置 OutputSampleRate 为 0（原采样率）
-// 时用源文件采样率，否则用设置的固定重采样率。
+// 时用源文件采样率，否则用设置的固定重采样率。原采样率模式下，DSD 的 byte-aligned
+// 伪采样率会被钳制到 dsdPcmCeiling 以内的标准档，避免以畸形速率打开声音设备。
 func targetSampleRate(srcRate int) int {
 	if rate := loadConfig().OutputSampleRate; rate > 0 {
 		return rate
+	}
+	if srcRate > dsdPcmCeiling {
+		return dsdPcmCeiling
 	}
 	return srcRate
 }
@@ -378,7 +391,6 @@ func (e *AudioEngine) loadLocked(path string, cueOffset, cueEnd int64) error {
 	bufSamples := outRate * 2 * bufferMs / 1000
 	// 大缓冲（>=200ms）时用保守 WASAPI 性能配置，缓解独占模式下的“速度慢/颤抖”。
 	conservative := bufferMs >= 200 && e.exclusive
-	appendLog("Load NewMaPlayer sr=%d bufMs=%d samples=%d exclusive=%t conservative=%t", outRate, bufferMs, bufSamples, e.exclusive, conservative)
 	ply, err := NewMaPlayer(pf, outRate, 2, bufSamples, cfg2.AudioDeviceID, e.exclusive, conservative)
 	if err != nil {
 		// 设备创建失败（可能被其他程序独占 / 采样率不支持）：清理已建立的预读链并转错误。
