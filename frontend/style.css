@@ -17,6 +17,8 @@
   --glow: rgba(255, 255, 255, 0.28);
   /* 以动态主题色(accent)为背景的控件上的文字对比色：亮色背景用深字、暗色背景用白字 */
   --on-accent: 20, 20, 26;
+  /* 文件夹卡片取色：默认灰（未播放/无封面），播放时由 JS 改为封面主色 */
+  --folder-accent: 150, 152, 160;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -1030,12 +1032,28 @@ body.light .folder-tab { fill: url(#folderTabGradLight); }
 .folder-win { fill: rgba(255, 255, 255, .06); }
 body.light .folder-win { fill: rgba(0, 0, 0, .05); }
 .folder-img { display: block; }
-/* 前盖：曲线顶边（左低右高）盖住下半部，不透明以遮住封面下缘，颜色深于背板做出层次 */
+/* 前盖：曲线顶边（左低右高）盖住下半部，接近不透明以遮住封面下缘，颜色深于背板做出层次 */
 .folder-flap { fill: url(#folderFlapGrad); }
 body.light .folder-flap { fill: url(#folderFlapGradLight); }
 /* 前盖顶边高光：沿曲线的一道亮线，体现实体边缘 */
 .folder-flap-edge { stroke: rgba(255, 255, 255, .30); stroke-width: .6; stroke-linecap: round; }
 body.light .folder-flap-edge { stroke: rgba(255, 255, 255, .55); }
+
+/* 有封面取色时：文件夹卡片改用封面主色（--folder-accent），透明度与默认灰完全一致。
+   与歌曲列表一致，取色只要存在就沿用，暂停/停止不回落；无封面（取色为白）时回默认灰。
+   渐变定义在 index.html，这里只替换 stop 颜色与不透明度 */
+body.cover-tinted #folderBackGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .32; }
+body.cover-tinted #folderBackGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .20; }
+body.cover-tinted #folderTabGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .36; }
+body.cover-tinted #folderTabGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .24; }
+body.cover-tinted #folderFlapGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .80; }
+body.cover-tinted #folderFlapGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .64; }
+body.cover-tinted #folderBackGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .32; }
+body.cover-tinted #folderBackGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .20; }
+body.cover-tinted #folderTabGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .36; }
+body.cover-tinted #folderTabGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .24; }
+body.cover-tinted #folderFlapGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .80; }
+body.cover-tinted #folderFlapGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .64; }
 
 .folder-name {
   font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

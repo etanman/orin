@@ -224,7 +224,7 @@ const i18n = {
     emptyHint1:'将歌曲或文件夹', emptyHint2:'拖入窗口即可播放', emptyHint3:'也支持 CUE · M3U · ZIP · RAR · 7Z',
     listInfoUnit:'首',
     plDefault:'默认列表', plNext:'播放列表', plFav:'我喜爱的', plAlbums:'专辑播放', plFolders:'文件夹播放',
-    folderManage:'文件夹管理', folderReload:'文件夹重新加载', folderAdd:'添加文件夹', folderEmpty:'还没有添加文件夹，点击上方“文件夹管理”添加',
+    folderManage:'文件夹管理', folderReload:'重新扫描', folderAdd:'添加文件夹', folderEmpty:'还没有添加文件夹，点击上方“文件夹管理”添加',
     folderRemove:'移除', folderRemoveAll:'移除该文件夹', folderExpand:'展开', folderCollapse:'收起',
     modeOff:'顺序播放', modeAll:'列表循环', modeOne:'单曲循环', modeShuffle:'随机播放',
     plAll:'全部列表', plNew:'新建播放列表',
@@ -289,7 +289,7 @@ const i18n = {
     emptyHint1:'將歌曲或資料夾', emptyHint2:'拖入視窗即可播放', emptyHint3:'也支援 CUE · M3U · ZIP · RAR · 7Z',
     listInfoUnit:'首',
     plDefault:'預設清單', plNext:'播放清單', plFav:'我喜愛的', plAlbums:'專輯播放', plFolders:'文件夾播放',
-    folderManage:'文件夾管理', folderReload:'文件夾重新載入', folderAdd:'新增文件夾', folderEmpty:'尚未新增文件夾，點擊上方「文件夾管理」新增',
+    folderManage:'文件夾管理', folderReload:'重新掃描', folderAdd:'新增文件夾', folderEmpty:'尚未新增文件夾，點擊上方「文件夾管理」新增',
     folderRemove:'移除', folderRemoveAll:'移除該文件夾', folderExpand:'展開', folderCollapse:'收起',
     modeOff:'順序播放', modeAll:'清單循環', modeOne:'單曲循環', modeShuffle:'隨機播放',
     plAll:'全部清單', plNew:'新增播放清單',
@@ -357,7 +357,7 @@ const i18n = {
     emptyHint1:'Drop songs or folders', emptyHint2:'into the window to play', emptyHint3:'CUE · M3U · ZIP · RAR · 7Z supported',
     listInfoUnit:'tracks',
     plDefault:'Default', plNext:'Playlist', plFav:'Favorites', plAlbums:'Albums', plFolders:'Folder Playback',
-    folderManage:'Folder Manager', folderReload:'Reload Folders', folderAdd:'Add Folder', folderEmpty:'No folders added yet. Click “Folder Manager” above to add.',
+    folderManage:'Folder Manager', folderReload:'Rescan Folders', folderAdd:'Add Folder', folderEmpty:'No folders added yet. Click “Folder Manager” above to add.',
     folderRemove:'Remove', folderRemoveAll:'Remove this folder', folderExpand:'Expand', folderCollapse:'Collapse',
     modeOff:'Sequence', modeAll:'Loop All', modeOne:'Loop One', modeShuffle:'Shuffle',
     plAll:'All Lists', plNew:'New Playlist',
@@ -504,6 +504,19 @@ function applyTheme(c1, c2) {
   setCSSVar("--glow", "rgba(" + c1 + ", .4)");
   setCSSVar("--line-accent", "rgba(" + c1 + ", .3)");
   setCSSVar("--line-glow", "rgba(" + c1 + ", .3)");
+  // 文件夹卡片取色：与歌曲列表一致，封面取色存在就沿用（暂停/停止不回落）；
+  // 仅当取色退化为白（无封面）时才回到默认灰。
+  // 深色主题：取色专为发光/氛围做过提亮（max≈240），大面积卡片直接用会偏亮，
+  // 与浅色主题一样压暗 32%（×0.68），两边观感一致
+  const rp = lastThemeRaw[0].split(",").map((v) => parseInt(v, 10) || 0);
+  const rlum = 0.299 * rp[0] + 0.587 * rp[1] + 0.114 * rp[2];
+  const hasCoverTint = rlum <= 240;
+  let folderAccent = c1;
+  if (hasCoverTint && !document.body.classList.contains("light")) {
+    folderAccent = c1.split(",").map((v) => Math.round((parseInt(v, 10) || 0) * 0.68)).join(", ");
+  }
+  document.body.classList.toggle("cover-tinted", hasCoverTint);
+  setCSSVar("--folder-accent", hasCoverTint ? folderAccent : "150, 152, 160");
   const p = c1.split(",");
   const lum = 0.299 * +p[0] + 0.587 * +p[1] + 0.114 * +p[2];
   setCSSVar("--on-accent", lum > 170 ? "20, 20, 26" : "250, 250, 250");
@@ -4572,7 +4585,7 @@ async function removeFolder(idx) {
   renderFolderManage();
   renderFolders();
 }
-// 重新加载按钮：清空扫描缓存并重建卡片墙/管理面板
+// 重新扫描按钮：清空扫描缓存并重建卡片墙/管理面板
 async function reloadFolders() {
   folderDetailCache = {};
   // 重新扫描前先存回当前集合（新子项已写入 f.children）
