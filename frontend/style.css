@@ -992,7 +992,7 @@ body.light .album-card.selected .album-cover {
 .folders-toolbar .cbtn { width: 30px; height: 30px; border-radius: 7px; }
 .folders-grid {
   flex: 1; overflow-y: auto; padding: 4px 4px 12px;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
   gap: 18px 14px; align-content: start;
 }
 .folders-grid::-webkit-scrollbar { width: 8px; }

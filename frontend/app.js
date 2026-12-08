@@ -4375,7 +4375,7 @@ function renderFolders() {
           '<path class="folder-flap-edge" d="M 0 52.30 Q 0 48.30 4.00 48.30 L 7.19 48.30 L 10.38 48.30 L 13.57 48.30 L 16.76 48.30 L 19.95 48.30 L 23.14 48.15 L 26.33 47.72 L 29.52 47.08 L 32.71 46.29 L 35.90 45.39 L 39.09 44.46 L 42.28 43.54 L 45.47 42.71 L 48.66 42.01 L 51.84 41.51 L 55.03 41.26 L 58.22 41.25 L 61.41 41.25 L 64.60 41.25 L 67.79 41.25 L 70.98 41.25 L 74.17 41.25 L 77.36 41.25 L 80.55 41.25 L 83.74 41.25 L 86.93 41.25 L 90.12 41.25 L 93.31 41.25 L 96.50 41.25 Q 100 41.25 100 44.75" fill="none"/>' +
         '</svg>' +
       '</div>' +
-      '<div class="folder-name">' + escapeHtml(f.name || f.path) + '</div>';
+      '<div class="folder-name" title="' + escapeHtml(f.name || f.path) + '">' + escapeHtml(f.name || f.path) + '</div>';
     grid.appendChild(card);
     // 异步扫描以取封面（文件夹内图片优先，其次第一首音频内嵌封面）
     scanFolderDetail(f.path).then(res => {
