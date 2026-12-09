@@ -54,11 +54,15 @@ func scanAudioFile(path string) Track {
 	defer f.Close()
 
 	if m, err := tag.ReadFrom(f); err == nil && m != nil {
-		t.Title = m.Title()
-		t.Artist = m.Artist()
-		t.Album = m.Album()
-		t.AlbumArtist = m.AlbumArtist()
-		t.Genre = m.Genre()
+		// dhowden/tag 对 ID3 enc=0x00 (ISO-8859-1) 会把每个字节按 Latin-1 转成
+		// 合法 UTF-8 字符串（如 0xCA → "Ê"(C3 8A)），中文若以 GBK 写入就会被展开成
+		// 合法但混乱的 UTF-8，utf8.ValidString 判定为真、普通 GBK 兜底不会触发。
+		// fixID3Gbk 先按 rune 还原原始字节，再对非 UTF-8 的做 GBK→UTF-8 还原。
+		t.Title = fixID3Gbk(m.Title())
+		t.Artist = fixID3Gbk(m.Artist())
+		t.Album = fixID3Gbk(m.Album())
+		t.AlbumArtist = fixID3Gbk(m.AlbumArtist())
+		t.Genre = fixID3Gbk(m.Genre())
 		if tn, tot := m.Track(); tn > 0 {
 			t.TrackNo, t.TrackTotal = tn, tot
 		}

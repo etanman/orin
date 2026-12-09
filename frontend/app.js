@@ -4747,6 +4747,7 @@ function renderFolderPage() {
   if (!folderItems.length) { updateFolderPager(0); return; }
   const pages = Math.max(1, Math.ceil(folderItems.length / folderPerPage));
   if (folderPage >= pages) folderPage = pages - 1;
+  updateFolderPager(pages);
   const start = folderPage * folderPerPage;
   const pageItems = folderItems.slice(start, start + folderPerPage);
   pageItems.forEach((item) => {
@@ -5017,16 +5018,22 @@ document.getElementById("fCtxRemove").addEventListener("click", () => {
     notify && notify(t("fCtxRemovedRoot", { name: item.name }));
     return;
   }
-  let handled = false;
+  // 子文件夹：找到所属根目录并对其取消勾选。
+  // 不要求子目录已在根.children 中（从未被勾选取舍过的子目录不在其中），
+  // setFmChildEnabled 会在缺失时自动添加并置为禁用。
+  let owner = null, bestLen = -1;
   folders.forEach(f => {
-    if (handled) return;
-    if ((f.children || []).some(c => normPath(c.path) === rp)) {
-      setFmChildEnabled(f, item.path, false);
-      handled = true;
+    const fp = normPath(f.path);
+    if (rp !== fp && rp.startsWith(fp + "/") && fp.length > bestLen) {
+      owner = f; bestLen = fp.length;
     }
   });
-  if (handled) notify && notify(t("fCtxRemovedChild", { name: item.name }));
-  else notify && notify(t("fCtxNotFound"));
+  if (owner) {
+    setFmChildEnabled(owner, item.path, false);
+    notify && notify(t("fCtxRemovedChild", { name: item.name }));
+  } else {
+    notify && notify(t("fCtxNotFound"));
+  }
 });
 
 // 把某文件夹的全部歌曲追加到目标普通播放列表；target 为 null 时新建列表
