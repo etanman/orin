@@ -1004,6 +1004,22 @@ body.light .folders-toolbar .cbtn.active { filter: none; background: #e2e2e7; }
 .folders-grid::-webkit-scrollbar-thumb { background: #33333f; border-radius: 4px; }
 .folders-grid::-webkit-scrollbar-thumb:hover { background: #4a4a58; }
 .folders-grid .empty { grid-column: 1 / -1; }
+/* 分页条（文件夹/专辑共用）：固定底栏居中，含上一页/页码/下一页 */
+.folders-pager, .albums-pager {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 14px;
+  padding: 8px 0 4px; border-top: 1px solid var(--border);
+}
+.folders-pager.hidden, .albums-pager.hidden { display: none; }
+.folders-pager .pager-btn, .albums-pager .pager-btn {
+  width: 30px; height: 30px; border-radius: 8px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+  transition: filter .15s, background .15s;
+}
+.folders-pager .pager-btn:hover, .albums-pager .pager-btn:hover { filter: brightness(1.15); }
+body.light .folders-pager .pager-btn:hover, body.light .albums-pager .pager-btn:hover { filter: none; background: #e2e2e7; }
+.folders-pager .pager-btn:disabled, .albums-pager .pager-btn:disabled { opacity: .35; cursor: default; filter: none; background: var(--panel2); }
+.folders-pager .pager-btn .btn-ic, .albums-pager .pager-btn .btn-ic { width: 14px; height: 14px; }
 .folder-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .folder-card .folder-cover { transition: box-shadow .18s ease, transform .18s ease; }
 .folder-card.selected .folder-cover {
@@ -1051,22 +1067,26 @@ body.light .folder-flap-edge { stroke: rgba(255, 255, 255, .55); }
 /* 有封面取色时：文件夹卡片改用封面主色（--folder-accent），透明度与默认灰完全一致。
    与歌曲列表一致，取色只要存在就沿用，暂停/停止不回落；无封面（取色为白）时回默认灰。
    渐变定义在 index.html，这里只替换 stop 颜色与不透明度 */
-body.cover-tinted #folderBackGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .32; }
-body.cover-tinted #folderBackGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .20; }
-body.cover-tinted #folderTabGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .36; }
-body.cover-tinted #folderTabGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .24; }
-body.cover-tinted #folderFlapGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .80; }
-body.cover-tinted #folderFlapGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .64; }
-body.cover-tinted #folderBackGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .32; }
-body.cover-tinted #folderBackGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .20; }
-body.cover-tinted #folderTabGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .36; }
-body.cover-tinted #folderTabGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .24; }
-body.cover-tinted #folderFlapGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .80; }
-body.cover-tinted #folderFlapGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .64; }
+body.cover-tinted #folderBackGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .40; }
+body.cover-tinted #folderBackGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .28; }
+body.cover-tinted #folderTabGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .44; }
+body.cover-tinted #folderTabGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .30; }
+body.cover-tinted #folderFlapGrad stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .72; }
+body.cover-tinted #folderFlapGrad stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .54; }
+body.cover-tinted #folderBackGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .40; }
+body.cover-tinted #folderBackGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .28; }
+body.cover-tinted #folderTabGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .44; }
+body.cover-tinted #folderTabGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .30; }
+body.cover-tinted #folderFlapGradLight stop:nth-of-type(1) { stop-color: rgb(var(--folder-accent)); stop-opacity: .72; }
+body.cover-tinted #folderFlapGradLight stop:nth-of-type(2) { stop-color: rgb(var(--folder-accent)); stop-opacity: .54; }
 
 .folder-name {
   font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   text-align: center; margin-top: 2px;
+}
+.folder-meta {
+  font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-align: center; font-variant-numeric: tabular-nums; margin-top: -2px; letter-spacing: .2px;
 }
 
 /* ---------- 文件夹管理面板 ---------- */

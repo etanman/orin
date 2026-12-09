@@ -447,6 +447,58 @@ func (s *LibraryService) LoadFavOrder() ([]string, error) {
 	return v.Order, nil
 }
 
+// favTracksFile returns the path that persists the full track list of the
+// "我喜爱的"(favorite) list. Unlike fav.json (which stores only the manual
+// order), this stores the complete track metadata of favorited songs, so that
+// hearts picked up from transient lists (e.g. 专辑播放 / 文件夹播放, which are
+// readonly and never saved) survive restarts.
+func favTracksFile() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir, _ = os.UserHomeDir()
+	}
+	config := filepath.Join(dir, "orin")
+	_ = os.MkdirAll(config, 0o755)
+	return filepath.Join(config, "favtracks.json")
+}
+
+// SaveFavTracks persists the full track metadata of the favorite list.
+func (s *LibraryService) SaveFavTracks(tracks []Track) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if tracks == nil {
+		tracks = []Track{}
+	}
+	b, err := json.Marshal(map[string]any{"version": 1, "tracks": tracks})
+	if err != nil {
+		return err
+	}
+	tmp := favTracksFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, favTracksFile())
+}
+
+// LoadFavTracks reads the persisted favorite track list. A missing/invalid
+// file yields an empty list (caller falls back to source-list hearts).
+func (s *LibraryService) LoadFavTracks() ([]Track, error) {
+	b, err := os.ReadFile(favTracksFile())
+	if err != nil {
+		return []Track{}, nil
+	}
+	var v struct {
+		Tracks []Track `json:"tracks"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return []Track{}, nil
+	}
+	if v.Tracks == nil {
+		return []Track{}, nil
+	}
+	return v.Tracks, nil
+}
+
 // foldersFile returns the path of the file that persists the user-added "文件夹"
 // collection (with per-child enabled state). Kept separate from config.json
 // because it is a nested array (unlike the flat settings), mirroring fav.json.
@@ -499,6 +551,59 @@ func (s *LibraryService) LoadFolders() ([]FolderEntry, error) {
 		}
 	}
 	return v.Folders, nil
+}
+
+// folderIndexFile 返回文件夹扫描索引的持久化路径（与 folders.json 同目录）。
+func folderIndexFile() string {
+	return filepath.Join(filepath.Dir(foldersFile()), "folderindex.json")
+}
+
+// FolderIndexEntry 是单个根文件夹扫描结果的持久化形态（供下次启动直接加载，
+// 避免每次打开软件都全量重扫。重扫时机见前端：添加文件夹 / 勾选变化 / 重新扫描按钮）。
+type FolderIndexEntry struct {
+	Tracks []Track    `json:"tracks"`
+	Tree   FolderNode `json:"tree"`
+}
+
+// FolderIndexFile 是 folderindex.json 的持久化结构。
+type FolderIndexFile struct {
+	Version int                         `json:"version"`
+	Entries map[string]FolderIndexEntry `json:"entries"`
+}
+
+// SaveFolderIndex persists the folder scan index so restarts don't need to rescan.
+func (s *LibraryService) SaveFolderIndex(entries map[string]FolderIndexEntry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if entries == nil {
+		entries = map[string]FolderIndexEntry{}
+	}
+	b, err := json.Marshal(FolderIndexFile{Version: 1, Entries: entries})
+	if err != nil {
+		return err
+	}
+	tmp := folderIndexFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, folderIndexFile())
+}
+
+// LoadFolderIndex reads the persisted folder scan index. A missing/invalid file
+// yields an empty index so the frontend falls back to on-demand scanning.
+func (s *LibraryService) LoadFolderIndex() (map[string]FolderIndexEntry, error) {
+	b, err := os.ReadFile(folderIndexFile())
+	if err != nil {
+		return map[string]FolderIndexEntry{}, nil
+	}
+	var v FolderIndexFile
+	if err := json.Unmarshal(b, &v); err != nil {
+		return map[string]FolderIndexEntry{}, nil
+	}
+	if v.Entries == nil {
+		return map[string]FolderIndexEntry{}, nil
+	}
+	return v.Entries, nil
 }
 
 // PickFolderDialog 弹系统"选择文件夹"对话框，返回用户选中的绝对路径。取消返回空串。

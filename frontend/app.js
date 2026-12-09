@@ -51,6 +51,8 @@ let audio = document.getElementById("audio");
 // tracks/current/viewTracks 等既有全局仍指向“激活列表”的曲目，切换列表时整体搬运。
 let playlists = [];        // [{id,name,readonly,tracks:[]}]
 let activeListId = null;   // 当前激活列表 id
+let favTracks = [];        // “我喜爱的”完整曲目集：独立落盘（favtracks.json），
+                           // 使从临时列表（专辑/文件夹播放，readonly 不落盘）点的心在重启后仍保留
 let plNewSeq = 0;          // 自动命名序号（播放列表 N）
 function plActive() { return playlists.find(p => p.id === activeListId) || playlists[0] || null; }
 function plIsReadonly() { const a = plActive(); return !!(a && a.readonly); }
@@ -108,6 +110,8 @@ const MID = {
   loadLib: fnv32a("main.LibraryService.LoadLibrary"),
   saveFavOrder: fnv32a("main.LibraryService.SaveFavOrder"),
   loadFavOrder: fnv32a("main.LibraryService.LoadFavOrder"),
+  saveFavTracks: fnv32a("main.LibraryService.SaveFavTracks"),
+  loadFavTracks: fnv32a("main.LibraryService.LoadFavTracks"),
   pickMP3Path: fnv32a("main.LibraryService.PickMP3SavePath"),
   exportMP3To: fnv32a("main.LibraryService.ExportMP3To"),
   pickMP3Dir: fnv32a("main.LibraryService.PickMP3BatchDir"),
@@ -158,6 +162,8 @@ const MID = {
   log: fnv32a("main.AppService.Log"),
   saveFolders: fnv32a("main.LibraryService.SaveFolders"),
   loadFolders: fnv32a("main.LibraryService.LoadFolders"),
+  saveFolderIndex: fnv32a("main.LibraryService.SaveFolderIndex"),
+  loadFolderIndex: fnv32a("main.LibraryService.LoadFolderIndex"),
   scanFolderDetail: fnv32a("main.LibraryService.ScanFolderDetail"),
   pickFolder: fnv32a("main.LibraryService.PickFolderDialog"),
 };
@@ -219,7 +225,7 @@ const i18n = {
     emptyHint1:'将歌曲或文件夹', emptyHint2:'拖入窗口即可播放', emptyHint3:'也支持 CUE · M3U · ZIP · RAR · 7Z',
     listInfoUnit:'首',
     plDefault:'默认列表', plNext:'播放列表', plFav:'我喜爱的', plAlbums:'专辑播放', plFolders:'文件夹播放',
-    folderManage:'文件夹管理', folderList:'文件夹列表', folderReload:'重新扫描', folderAdd:'添加文件夹', folderEmpty:'还没有添加文件夹，点击上方“文件夹管理”添加', folderNoMusic:'未找到包含音乐的文件夹',
+    folderManage:'文件夹管理', folderList:'文件夹列表', folderReload:'重新扫描', folderAdd:'添加文件夹', folderEmpty:'还没有添加文件夹，点击上方“文件夹管理”添加', folderNoMusic:'未找到包含音乐的文件夹', pagerPrev:'上一页', pagerNext:'下一页', pagerPage:'第 {cur} / {total} 页',
     folderRemove:'移除', folderRemoveAll:'移除该文件夹', folderExpand:'展开', folderCollapse:'收起',
     modeOff:'顺序播放', modeAll:'列表循环', modeOne:'单曲循环', modeShuffle:'随机播放',
     plAll:'全部列表', plNew:'新建播放列表',
@@ -284,7 +290,7 @@ const i18n = {
     emptyHint1:'將歌曲或資料夾', emptyHint2:'拖入視窗即可播放', emptyHint3:'也支援 CUE · M3U · ZIP · RAR · 7Z',
     listInfoUnit:'首',
     plDefault:'預設清單', plNext:'播放清單', plFav:'我喜愛的', plAlbums:'專輯播放', plFolders:'文件夾播放',
-    folderManage:'文件夾管理', folderList:'文件夾列表', folderReload:'重新掃描', folderAdd:'新增文件夾', folderEmpty:'尚未新增文件夾，點擊上方「文件夾管理」新增', folderNoMusic:'未找到包含音樂的文件夾',
+    folderManage:'文件夾管理', folderList:'文件夾列表', folderReload:'重新掃描', folderAdd:'新增文件夾', folderEmpty:'尚未新增文件夾，點擊上方「文件夾管理」新增', folderNoMusic:'未找到包含音樂的文件夾', pagerPrev:'上一頁', pagerNext:'下一頁', pagerPage:'第 {cur} / {total} 頁',
     folderRemove:'移除', folderRemoveAll:'移除該文件夾', folderExpand:'展開', folderCollapse:'收起',
     modeOff:'順序播放', modeAll:'清單循環', modeOne:'單曲循環', modeShuffle:'隨機播放',
     plAll:'全部清單', plNew:'新增播放清單',
@@ -352,7 +358,7 @@ const i18n = {
     emptyHint1:'Drop songs or folders', emptyHint2:'into the window to play', emptyHint3:'CUE · M3U · ZIP · RAR · 7Z supported',
     listInfoUnit:'tracks',
     plDefault:'Default', plNext:'Playlist', plFav:'Favorites', plAlbums:'Albums', plFolders:'Folder Playback',
-    folderManage:'Folder Manager', folderList:'Folder List', folderReload:'Rescan Folders', folderAdd:'Add Folder', folderEmpty:'No folders added yet. Click “Folder Manager” above to add.', folderNoMusic:'No folders containing music found',
+    folderManage:'Folder Manager', folderList:'Folder List', folderReload:'Rescan Folders', folderAdd:'Add Folder', folderEmpty:'No folders added yet. Click “Folder Manager” above to add.', folderNoMusic:'No folders containing music found', pagerPrev:'Prev', pagerNext:'Next', pagerPage:'Page {cur} / {total}',
     folderRemove:'Remove', folderRemoveAll:'Remove this folder', folderExpand:'Expand', folderCollapse:'Collapse',
     modeOff:'Sequence', modeAll:'Loop All', modeOne:'Loop One', modeShuffle:'Shuffle',
     plAll:'All Lists', plNew:'New Playlist',
@@ -501,14 +507,14 @@ function applyTheme(c1, c2) {
   setCSSVar("--line-glow", "rgba(" + c1 + ", .3)");
   // 文件夹卡片取色：与歌曲列表一致，封面取色存在就沿用（暂停/停止不回落）；
   // 仅当取色退化为白（无封面）时才回到默认灰。
-  // 深色主题：取色专为发光/氛围做过提亮（max≈240），大面积卡片直接用会偏亮，
-  // 与浅色主题一样压暗 32%（×0.68），两边观感一致
+  // 卡片是大面积色块，比主题色压得更暗（原始取色 ×0.68），
+  // 否则暖色（红/橙）封面会让整片文件夹列表发红
   const rp = lastThemeRaw[0].split(",").map((v) => parseInt(v, 10) || 0);
   const rlum = 0.299 * rp[0] + 0.587 * rp[1] + 0.114 * rp[2];
   const hasCoverTint = rlum <= 240;
   let folderAccent = c1;
-  if (hasCoverTint && !document.body.classList.contains("light")) {
-    folderAccent = c1.split(",").map((v) => Math.round((parseInt(v, 10) || 0) * 0.68)).join(", ");
+  if (hasCoverTint) {
+    folderAccent = rp.map((v) => Math.round(v * 0.68)).join(", ");
   }
   document.body.classList.toggle("cover-tinted", hasCoverTint);
   setCSSVar("--folder-accent", hasCoverTint ? folderAccent : "150, 152, 160");
@@ -3000,7 +3006,7 @@ function renderQueue(opts) {
         '<div class="track-title">' + escapeHtml(t.title || t.path) + '</div>' +
         '<div class="track-artist">' + escapeHtml(t.artist || translate("unknownArtist")) + (t.album ? " — " + escapeHtml(t.album) : "") + '</div>' +
       '</div>' +
-      '<span class="track-fav' + (t.favorite ? " on" : "") + '" title="' + translate("trackFav") + '">' +
+      '<span class="track-fav' + (isFavorite(t) ? " on" : "") + '" title="' + translate("trackFav") + '">' +
         '<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>' +
       '</span>' +
       '<div class="track-stars" title="' + translate("trackRating") + '">' + [1, 2, 3, 4, 5].map((n) => { const on = (t.rating | 0) >= n; return '<span class="star' + (on ? " on" : "") + '" data-n="' + n + '"><svg viewBox="0 0 24 24"><path d="M12 2.4l2.86 6.36 6.86.6-5.19 4.55 1.55 6.72L12 17.2l-6.08 3.63 1.55-6.72L2.28 9.36l6.86-.6z"/></svg></span>'; }).join("") + '</div>' +
@@ -3021,8 +3027,15 @@ function renderQueue(opts) {
     const favEl = row.querySelector(".track-fav");
     favEl.addEventListener("click", (e) => {
       e.stopPropagation();
-      t.favorite = !t.favorite;
-      favEl.classList.toggle("on", t.favorite);
+      // 以 favTracks 的当前状态为准翻转，保证临时列表（曲目对象自带 favorite 常为 false）
+      // 也能用同一套逻辑点亮/取消。
+      const wasFav = isFavorite(t);
+      t.favorite = !wasFav;
+      favEl.classList.toggle("on", !wasFav);
+      // 同步“我喜爱的”独立曲目集并落盘：无论从哪个列表（含不落盘的临时列表）点心，
+      // 重启后都不丢失。直接操作，不依赖 persistTracks 的重建路径。
+      syncFavFromTracks(t);
+      persistFavTracks();
       persistTracks();
     });
     favEl.addEventListener("dblclick", (e) => e.stopPropagation());
@@ -3708,11 +3721,62 @@ function renderAlbums() {
   });
   const albums = Array.from(albumMap.values())
     .sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"));
+  albumItems = albums;
+  albumPage = 0;
   if (!albums.length) {
     grid.innerHTML = '<div class="empty">暂无专辑</div>';
+    updateAlbumPager(0);
     return;
   }
-  albums.forEach(a => {
+  // 仅当网格可见时才能算出有效宽度 → 每排数量 → 每页数量；隐藏等切换回来再算
+  albumCalcLayout();
+  renderAlbumPage();
+}
+
+// ===== 专辑分页 =====
+let albumCols = 6;           // 当前每排专辑数（按 grid 宽度计算）
+let albumPerPage = 50;       // 当前每页专辑数 = cols * floor(50/cols)
+let albumItems = [];         // 构建好的全部专辑数据（翻页直接切片，不重建）
+let albumPage = 0;           // 当前页码（0 基）
+let albumPagerBound = false; // 分页条事件是否已绑定（只绑一次）
+const ALBUM_PAGE_BASE = 50;  // 分页基准数：取不超过它的最大整行数
+
+// 计算每排专辑数：按 grid 内容宽度 / (卡片最小宽 132 + 列间距 14) 下取整；
+// perPage = cols * floor(50/cols)，保证每页为整行数且不超过 50。
+function albumCalcLayout() {
+  const grid = document.getElementById("albumsGrid");
+  if (!grid) return false;
+  const w = grid.clientWidth;
+  const cardMin = 132, gap = 14;
+  const cols = Math.max(1, Math.floor((w + gap) / (cardMin + gap)));
+  const perPage = cols * Math.max(1, Math.floor(ALBUM_PAGE_BASE / cols));
+  const changed = (cols !== albumCols) || (perPage !== albumPerPage);
+  albumCols = cols;
+  albumPerPage = perPage;
+  return changed;
+}
+
+// 更新分页条：显示页码与按钮可用性；仅 1 页或无数据时隐藏整条
+function updateAlbumPager(pages) {
+  const bar = document.getElementById("albumsPager");
+  if (!bar) return;
+  if (!albumItems.length || pages <= 1) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  document.getElementById("albPagerPrev").disabled = albumPage <= 0;
+  document.getElementById("albPagerNext").disabled = albumPage >= pages - 1;
+}
+
+// 渲染当前页专辑卡片到 grid（从 albumItems 切片，不重建聚合）
+function renderAlbumPage() {
+  const grid = document.getElementById("albumsGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  if (!albumItems.length) { updateAlbumPager(0); return; }
+  const pages = Math.max(1, Math.ceil(albumItems.length / albumPerPage));
+  if (albumPage >= pages) albumPage = pages - 1;
+  const start = albumPage * albumPerPage;
+  const pageAlbums = albumItems.slice(start, start + albumPerPage);
+  pageAlbums.forEach(a => {
     const card = document.createElement("div");
     card.className = "album-card";
     card.innerHTML =
@@ -3754,6 +3818,41 @@ function renderAlbums() {
   });
 }
 
+// ===== 专辑分页条 =====
+// 上一页 / 下一页：翻到对应页并只重渲当前页。网格在面板隐藏时取不到有效宽度，
+// 故 resize 时仅在专辑面板可见才重算列数并重渲当前页。
+function albumsPanelVisible() {
+  const p = document.getElementById("panel-albums");
+  return !!p && !p.classList.contains("hidden");
+}
+function bindAlbumPager() {
+  if (albumPagerBound) return;
+  albumPagerBound = true;
+  const prev = document.getElementById("albPagerPrev");
+  const next = document.getElementById("albPagerNext");
+  prev.addEventListener("click", () => {
+    if (albumPage <= 0) return;
+    albumPage--;
+    renderAlbumPage();
+  });
+  next.addEventListener("click", () => {
+    const pages = Math.max(1, Math.ceil(albumItems.length / albumPerPage));
+    if (albumPage >= pages - 1) return;
+    albumPage++;
+    renderAlbumPage();
+  });
+  // 窗口缩放变化 → 每排数量变化 → 每页数量随之调整；仅当专辑面板可见且尺寸稳定时重算
+  let _lastW = 0;
+  window.addEventListener("resize", () => {
+    if (!albumsPanelVisible()) return;
+    const w = document.getElementById("albumsGrid").clientWidth;
+    if (w === _lastW) return;
+    _lastW = w;
+    setTimeout(() => { if (albumCalcLayout()) renderAlbumPage(); }, 120);
+  });
+}
+bindAlbumPager();
+
 // 专辑墙重建指纹：由全部列表的曲目集合生成。切换「专辑」标签时不无条件重建（否则每次整墙
 // 刷新、重新加载封面会像闪一下），仅当曲目集合发生变化时才重建
 let albumsFpCache = null;
@@ -3778,10 +3877,12 @@ document.querySelectorAll(".tab").forEach(tab => {
     if (tab.dataset.panel === "albums") {
       const fp = albumsFingerprint();
       if (fp !== albumsFpCache) { albumsFpCache = fp; renderAlbums(); }
+      else if (albumCalcLayout()) { renderAlbumPage(); } // 窗口缩放改变每排数量时，重渲当前页
     }
     if (tab.dataset.panel === "folders") {
       const fp = foldersFingerprint();
       if (fp !== foldersFpCache) { foldersFpCache = fp; renderFolders(); }
+      else if (folderCalcLayout()) { renderFolderPage(); } // 窗口缩放改变每排数量时，重渲当前页
     }
     // 歌词面板从隐藏变为可见后才能拿到真实高度，此时重算首尾居中留白并立即定位到当前句
     if (tab.dataset.panel === "lyrics") {
@@ -4137,7 +4238,22 @@ async function loadSaved() {
       playlists = saved;
       ensureFavList();      // “我喜爱的”虚拟列表置于最左（不落盘，重新构建）
       normalizeDefaultList(); // “默认列表”放在喜爱列表右侧
-      await loadFavOrder(); // 读入独立落盘的“我喜爱的”手排顺序
+      // 读入独立落盘的“我喜爱的”完整曲目集（覆盖从临时列表点的心，重启不丢）
+      try {
+        favTracks = (await Call.ByID(MID.loadFavTracks)) || [];
+      } catch (e) { favTracks = []; }
+      if (!Array.isArray(favTracks)) favTracks = [];
+      // 迁移：旧版本红心存在源列表曲目上（favtracks.json 尚不存在/为空时），
+      // 一次性把源列表中的红心吸收进独立集合并落盘，之后以 favTracks 为准。
+      if (!favTracks.length) {
+        let seeded = false;
+        playlists.forEach(p => {
+          if (p.isFav) return;
+          (p.tracks || []).forEach(t => { if (t.favorite) { syncFavFromTracks(t); seeded = true; } });
+        });
+        if (seeded) persistFavTracks();
+      }
+      await loadFavOrder(); // 读入独立落盘的“我喜爱的”手排顺序（触发 rebuildFavList）
       // 启动默认显示“默认列表”（而非喜爱列表）
       const def = playlists.find(p => p.protected) || playlists.find(p => p.id === "default") || playlists[1] || playlists[0];
       activeListId = def.id;
@@ -4196,36 +4312,36 @@ async function loadFavOrder() {
   rebuildFavList();
 }
 
-// 重建“我喜爱的”列表：汇总除它之外的所有列表中标记红心（favorite）的歌曲。
-// 顺序优先按用户手排顺序（fav.favOrder，已单独落盘），仍在喜爱集合中的曲目按保存顺序排列，
-// 新点亮红心的曲目按源列表自然顺序追加，被取消红心的曲目自动移除；末尾回写当前顺序。
+// 重建“我喜爱的”列表。来源以独立持久化的完整曲目集 favTracks 为准（能覆盖从
+// 临时列表——专辑/文件夹播放，readonly 不落盘——点的心），并吸收源列表中仍标记
+// 红心但尚未收录的（兼容旧数据）；顺序优先按 favOrder，其余按来源顺序追加。
 function rebuildFavList() {
   const fav = playlists.find(p => p.isFav);
   if (!fav) return;
   if (!Array.isArray(fav.favOrder)) fav.favOrder = [];
-  // 收集源列表中所有红心曲目（按 id 键控，保源自然顺序两去重）
-  const favIds = new Set();
+  const byId = new Map();
   const order = [];
   const seen = new Set();
+  const add = (t) => {
+    const k = t.id != null ? String(t.id) : (t.path || "");
+    if (!k || seen.has(k)) return;
+    seen.add(k); order.push(t); byId.set(k, t);
+  };
+  (favTracks || []).forEach(add);
   playlists.forEach(p => {
     if (p.isFav) return;
-    (p.tracks || []).forEach(t => {
-      if (!t.favorite) return;
-      const k = String(t.id);
-      favIds.add(k);
-      if (!seen.has(k)) { seen.add(k); order.push(t); }
-    });
+    (p.tracks || []).forEach(t => { if (t.favorite) add(t); });
   });
-  const byId = (k) => order.find(t => String(t.id) === k);
   // 已保存的手排顺序中仍存在的曲目，按保存顺序优先
   const kept = [];
   const keptKeys = new Set();
   fav.favOrder.forEach(k => {
-    const t = byId(k);
+    const t = byId.get(k);
     if (t) { kept.push(t); keptKeys.add(k); }
   });
-  // 新点亮红心（不在保存顺序里）的曲目按源顺序追加
-  const extras = order.filter(t => !keptKeys.has(String(t.id)));
+  // 新点亮红心（不在保存顺序里）的曲目按来源顺序追加
+  const keyOf = (t) => t.id != null ? String(t.id) : (t.path || "");
+  const extras = order.filter(t => !keptKeys.has(keyOf(t)));
   fav.tracks = kept.concat(extras);
   fav.favOrder = fav.tracks.map(t => String(t.id)); // 回写当前顺序
   // 当前正显示喜爱列表时同步全局 tracks/视图（撤消红心后移除，并防止越界）
@@ -4236,6 +4352,38 @@ function rebuildFavList() {
     tracks = fav.tracks; viewTracks = fav.tracks;
     renderQueue();
   }
+}
+
+// 判断某曲目是否为“我喜爱的”：以本对象标记为主，同时按 id 匹配独立持久化的
+// favTracks——这样从临时列表（专辑/文件夹播放，曲目对象重建不带 favorite 标记）
+// 也能正确渲染已点过的心，且可据此翻转红心状态。
+function favKey(x) { return x && x.id != null ? String(x.id) : (x && x.path ? x.path : ""); }
+function isFavorite(t) {
+  if (t && t.favorite) return true;
+  const k = favKey(t);
+  return !!k && !!favTracks && favTracks.some(x => favKey(x) === k);
+}
+// 把某一首曲目的红心状态同步进独立的“我喜爱的”完整曲目集 favTracks
+function syncFavFromTracks(t) {
+  if (!Array.isArray(favTracks)) favTracks = [];
+  const keyOf = (x) => x.id != null ? String(x.id) : (x.path || "");
+  const k = keyOf(t);
+  const i = favTracks.findIndex(x => keyOf(x) === k);
+  if (t.favorite) {
+    if (i >= 0) favTracks[i] = t; // 用最新元数据覆盖
+    else favTracks.push(t);
+  } else if (i >= 0) {
+    favTracks.splice(i, 1);
+  }
+}
+
+// 持久化“我喜爱的”完整曲目集（favtracks.json），供重启后重建，不依赖源列表是否落盘
+function persistFavTracks() {
+  try {
+    Call.ByID(MID.saveFavTracks, favTracks || []).catch((e) => {
+      console.error("save fav tracks failed", e);
+    });
+  } catch (_) {}
 }
 
 // 保证“默认列表”始终存在且位于第一个普通标签（喜爱列表右侧）：
@@ -4361,9 +4509,10 @@ function markAlbumRemoved(alb, tracksToRemove) {
 // 双击文件夹 → 生成临时的“文件夹播放”只读虚拟列表播放其歌曲（不落盘，重启消失）。
 // 文件集合（含子项勾选）持久化到 folders.json。
 
-// 持久化文件夹集合
+// 持久化文件夹集合。注意：这里不再无条件清空扫描缓存——
+// 只有添加文件夹 / 勾选变化 / 删除 / 点“重新扫描”才会决定性地失效并重扫对应目录，
+// 从而启动与切换面板都直接复用持久化索引，实现快速显示。
 async function saveFolders() {
-  folderDetailCache = {}; // 集合变化后清空扫描缓存，强制下次重扫
   folderScheduleRender();
   try { await Call.ByID(MID.saveFolders, folders || []); } catch (_) {}
 }
@@ -4377,19 +4526,44 @@ async function loadFolders() {
   const prev = folders;
   folders = folders.filter(f => f && f.path);
   if (prev.length !== folders.length) saveFolders(); // 顺手清理失效项
+  // 加载持久化的扫描索引：启动时直接读上次扫描结果，避免每次打开软件全量重扫。
+  // 只有添加文件夹 / 勾选变化 / 点“重新扫描”才需要重新扫描（见对应处的缓存处理）。
+  let idx = {};
+  try { idx = (await Call.ByID(MID.loadFolderIndex)) || {}; } catch (e) { idx = {}; }
+  folderDetailCache = {};
+  for (const k in idx) {
+    const e = idx[k];
+    if (e && Array.isArray(e.tracks)) {
+      folderDetailCache[k] = { tracks: e.tracks, tree: e.tree || null, at: Date.now() };
+    }
+  }
 }
 
-// 扫描一个文件夹的详情（递归曲目 + 目录树）。有会话内缓存，避免反复扫描。
+// 扫描一个文件夹的详情（递归曲目 + 目录树）。优先复用缓存（会话内 + 上次启动
+// 持久化的索引），未命中才扫描；扫描结果同时写缓存并落盘，供下次启动直接加载。
 async function scanFolderDetail(path) {
   const hit = folderDetailCache[path];
-  if (hit && Date.now() - hit.at < 3000) return hit;
+  if (hit) return hit; // 命中缓存：启动恢复的索引或本次已扫描的都不再重扫
   let res = { tracks: [], tree: null };
   try { res = (await Call.ByID(MID.scanFolderDetail, path)) || res; } catch (_) {}
   if (!Array.isArray(res.tracks)) res.tracks = [];
   if (!res.tree || typeof res.tree !== "object") res.tree = null;
   const out = { tracks: res.tracks, tree: res.tree, at: Date.now() };
   folderDetailCache[path] = out;
+  scheduleSaveFolderIndex();
   return out;
+}
+
+// 把当前扫描索引落盘（防抖，避免连续扫描时重复写盘）。
+let _idxSaveT = null;
+function scheduleSaveFolderIndex() {
+  if (_idxSaveT) return;
+  _idxSaveT = setTimeout(async () => {
+    _idxSaveT = null;
+    const out = {};
+    for (const k in folderDetailCache) out[k] = { tracks: folderDetailCache[k].tracks, tree: folderDetailCache[k].tree };
+    try { await Call.ByID(MID.saveFolderIndex, out); } catch (_) {}
+  }, 300);
 }
 
 // 路径归一化（统一分隔符、去掉末尾斜杠、忽略大小写），用于比较
@@ -4428,14 +4602,52 @@ function isPathDisabled(path, disabled) {
 
 // 渲染文件夹卡片墙：递归展开用户添加的根目录，每个"直接包含音乐"的目录各占
 // 一张卡片（类似 Poweramp 的文件夹视图）；父目录自身没有曲目就不出现。
-let foldersRenderSeq = 0;
+// 分页：每页最多 50 个，按当前每排数量（cols）调整为整数倍行数，避免不满排。
+//   例：每排 2 → 2*floor(50/2)=50；每排 4 → 4*12=48；每排 7 → 7*7=49。
+let foldersRenderSeq = 0;      // 渲染序列号：翻页/重建时使过期的异步扫描结果失效
+let folderPage = 0;            // 当前页码（0 基）
+let folderCols = 6;            // 当前每排卡片数（按 grid 宽度计算）
+let folderPerPage = 50;        // 当前每页卡片数 = cols * floor(50/cols)
+let folderItems = [];          // 构建好的全部卡片数据（翻页时直接切片，避免重复扫描）
+const FOLDER_PAGE_BASE = 50;   // 分页基准数：取不超过它的最大整行数
+let folderPagerBound = false;  // 分页条事件是否已绑定（只绑一次）
+
+// 计算每排卡片数：按 grid 内容宽度 / (卡片最小宽 126 + 列间距 14) 下取整；
+// perPage = cols * floor(50/cols)，保证每页为整行数且不超过 50。
+function folderCalcLayout() {
+  const grid = document.getElementById("foldersGrid");
+  if (!grid) return false;
+  const w = grid.clientWidth;
+  const cardMin = 126, gap = 14;
+  const cols = Math.max(1, Math.floor((w + gap) / (cardMin + gap)));
+  const perPage = cols * Math.max(1, Math.floor(FOLDER_PAGE_BASE / cols));
+  const changed = (cols !== folderCols) || (perPage !== folderPerPage);
+  folderCols = cols;
+  folderPerPage = perPage;
+  return changed;
+}
+
+// 更新分页条：显示页码与按钮可用性；仅 1 页或无数据时隐藏整条
+function updateFolderPager(pages) {
+  const bar = document.getElementById("foldersPager");
+  if (!bar) return;
+  if (!folderItems.length || pages <= 1) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  document.getElementById("pagerPrev").disabled = folderPage <= 0;
+  document.getElementById("pagerNext").disabled = folderPage >= pages - 1;
+}
+
+// 全量扫描各根目录并构建全部卡片数据，随后渲染当前页。
+// 仅翻页/窗口缩放导致列数变化时，只需重算布局并调用 renderFolderPage()，不重新扫描。
 async function renderFolders() {
   const grid = document.getElementById("foldersGrid");
   if (!grid) return;
   const seq = ++foldersRenderSeq;
   grid.innerHTML = "";
   if (!folders || !folders.length) {
+    folderItems = [];
     grid.innerHTML = '<div class="empty">' + t("folderEmpty") + '</div>';
+    updateFolderPager(0);
     return;
   }
   // 先等所有根目录扫描完，才能知道哪些子目录含音乐
@@ -4457,11 +4669,46 @@ async function renderFolders() {
       items.push({ path: node.path, name: node.name || f.name || f.path, tracks: dirTracks });
     });
   });
-  if (!items.length) {
+  folderItems = items;
+  folderPage = 0;
+  if (!folderItems.length) {
     grid.innerHTML = '<div class="empty">' + t("folderNoMusic") + '</div>';
+    updateFolderPager(0);
     return;
   }
-  items.forEach((item) => {
+  folderCalcLayout();
+  renderFolderPage();
+}
+
+// 文件夹卡片信息行：歌曲数量|总时长|文件类型（例：10 | 42:43 | CUE | WAV  或  9 | 39:15 | MP3）
+// 有 CUE 分轨时 CUE 排最前，其后是各音频扩展名（大写），按出现顺序去重。
+function folderMeta(tracks) {
+  const list = tracks || [];
+  let total = 0;
+  const exts = [];
+  const seen = new Set();
+  for (const t of list) {
+    total += (t.duration || 0);
+    const ext = String(t.path || "").toLowerCase().replace(/^.*\./, "").toUpperCase();
+    if (ext && !seen.has(ext)) { seen.add(ext); exts.push(ext); }
+  }
+  const hasCue = list.some(t => t.cueOffset && t.cueOffset > 0);
+  const types = (hasCue ? ["CUE"] : []).concat(exts);
+  return list.length + " | " + fmtTime(total) + (types.length ? " | " + types.join(" | ") : "");
+}
+
+// 渲染当前页卡片到 grid（从 folderItems 切片，不重新扫描）
+function renderFolderPage() {
+  const grid = document.getElementById("foldersGrid");
+  if (!grid) return;
+  const seq = ++foldersRenderSeq;
+  grid.innerHTML = "";
+  if (!folderItems.length) { updateFolderPager(0); return; }
+  const pages = Math.max(1, Math.ceil(folderItems.length / folderPerPage));
+  if (folderPage >= pages) folderPage = pages - 1;
+  const start = folderPage * folderPerPage;
+  const pageItems = folderItems.slice(start, start + folderPerPage);
+  pageItems.forEach((item) => {
     const card = document.createElement("div");
     card.className = "folder-card";
     // 整张文件夹用一个内联 SVG 绘制，严格按参考图的复合形状：
@@ -4470,18 +4717,19 @@ async function renderFolders() {
     card.innerHTML =
       '<div class="folder-cover">' +
         '<svg class="folder-svg" viewBox="0 0 100 77.23" preserveAspectRatio="none">' +
-          '<path class="folder-back" d="M 3 10.71 L 97 10.71 Q 100 10.71 100 13.71 L 100 74.23 Q 100 77.23 97 77.23 L 3 77.23 Q 0 77.23 0 74.23 L 0 10.71 Z"/>' +
+          '<path class="folder-back" d="M 3 10.71 L 94 10.71 Q 100 10.71 100 16.71 L 100 71.23 Q 100 77.23 94 77.23 L 6 77.23 Q 0 77.23 0 71.23 L 0 10.71 Z"/>' +
           '<path class="folder-tab" d="M 0 10.71 L 0.00 3.12 L 1.34 1.34 L 2.68 0.45 L 4.02 0.00 L 5.36 0.00 L 6.70 0.00 L 8.04 0.00 L 9.37 0.00 L 10.71 0.00 L 12.05 0.00 L 13.39 0.00 L 14.73 0.00 L 16.07 0.00 L 17.41 0.00 L 18.75 0.00 L 20.09 0.00 L 21.43 0.00 L 22.77 0.00 L 24.11 0.00 L 25.45 0.00 L 26.79 0.00 L 28.12 0.00 L 29.46 0.00 L 30.80 0.00 L 32.14 0.00 L 33.48 0.00 L 34.82 0.45 L 36.16 1.34 L 37.50 2.23 L 38.84 3.57 L 40.18 4.91 L 41.52 6.70 L 42.86 8.48 L 44.20 10.27 L 44.20 10.71 Z"/>' +
           '<rect class="folder-win" x="4.78" y="13.63" width="90.43" height="63.60" rx="1.5"/>' +
           '<image class="folder-img" x="4.78" y="13.63" width="90.43" height="63.60" href="" preserveAspectRatio="xMidYMid slice"/>' +
           '<g class="folder-vinyl">' +
             '<circle cx="50" cy="47" r="29" fill="url(#folderVinyl)"/>' +
             '<circle cx="50" cy="47" r="29" fill="url(#folderVinylRings)"/>' +
-            '<g clip-path="url(#folderVinylClip)" filter="url(#folderVinylBlur)" fill="#fff">' +
-              '<path d="M 50 47 L 22.7 37.1 A 29 29 0 0 1 40.1 19.7 Z" opacity=".17"/>' +
-              '<path d="M 50 47 L 77.2 56.9 A 29 29 0 0 1 59.9 74.2 Z" opacity=".15"/>' +
-              '<path d="M 50 47 L 55.0 18.4 A 29 29 0 0 1 66.6 23.3 Z" opacity=".09"/>' +
-              '<path d="M 50 47 L 40.1 74.2 A 29 29 0 0 1 29.5 67.5 Z" opacity=".08"/>' +
+            '<g clip-path="url(#folderVinylClip)" filter="url(#folderVinylBlur)" fill="url(#folderVinylSheen)">' +
+              '<path d="M 50 47 L 21.4 42.0 A 29 29 0 0 1 35.5 21.9 Z"/>' +
+              '<path d="M 50 47 L 78.0 54.5 A 29 29 0 0 1 66.6 70.8 Z" opacity=".92"/>' +
+              '<path d="M 50 47 L 57.5 19.0 A 29 29 0 0 1 67.9 24.1 Z" opacity=".62"/>' +
+              '<path d="M 50 47 L 42.5 75.0 A 29 29 0 0 1 32.1 69.9 Z" opacity=".55"/>' +
+              '<path d="M 50 47 L 75.1 32.5 A 29 29 0 0 1 78.6 42.0 Z" opacity=".40"/>' +
             '</g>' +
             '<circle cx="50" cy="47" r="28.2" fill="none" stroke="rgba(255,255,255,.08)" stroke-width=".7"/>' +
             '<circle cx="50" cy="47" r="22" fill="none" stroke="rgba(255,255,255,.05)" stroke-width=".6"/>' +
@@ -4489,11 +4737,12 @@ async function renderFolders() {
             '<circle class="folder-vinyl-label" cx="50" cy="47" r="9.6"/>' +
             '<circle cx="50" cy="47" r="1.5" fill="#0a0a0c"/>' +
           '</g>' +
-          '<path class="folder-flap" d="M 4.00 48.30 L 7.19 48.30 L 10.38 48.30 L 13.57 48.30 L 16.76 48.30 L 19.95 48.30 L 23.14 48.15 L 26.33 47.72 L 29.52 47.08 L 32.71 46.29 L 35.90 45.39 L 39.09 44.46 L 42.28 43.54 L 45.47 42.71 L 48.66 42.01 L 51.84 41.51 L 55.03 41.26 L 58.22 41.25 L 61.41 41.25 L 64.60 41.25 L 67.79 41.25 L 70.98 41.25 L 74.17 41.25 L 77.36 41.25 L 80.55 41.25 L 83.74 41.25 L 86.93 41.25 L 90.12 41.25 L 93.31 41.25 L 96.50 41.25 Q 100 41.25 100 44.75 L 100 74.23 Q 100 77.23 97 77.23 L 3 77.23 Q 0 77.23 0 74.23 L 0 52.30 Q 0 48.30 4.00 48.30 Z"/>' +
+          '<path class="folder-flap" d="M 4.00 48.30 L 7.19 48.30 L 10.38 48.30 L 13.57 48.30 L 16.76 48.30 L 19.95 48.30 L 23.14 48.15 L 26.33 47.72 L 29.52 47.08 L 32.71 46.29 L 35.90 45.39 L 39.09 44.46 L 42.28 43.54 L 45.47 42.71 L 48.66 42.01 L 51.84 41.51 L 55.03 41.26 L 58.22 41.25 L 61.41 41.25 L 64.60 41.25 L 67.79 41.25 L 70.98 41.25 L 74.17 41.25 L 77.36 41.25 L 80.55 41.25 L 83.74 41.25 L 86.93 41.25 L 90.12 41.25 L 93.31 41.25 L 96.50 41.25 Q 100 41.25 100 44.75 L 100 71.23 Q 100 77.23 94 77.23 L 6 77.23 Q 0 77.23 0 71.23 L 0 52.30 Q 0 48.30 4.00 48.30 Z"/>' +
           '<path class="folder-flap-edge" d="M 0 52.30 Q 0 48.30 4.00 48.30 L 7.19 48.30 L 10.38 48.30 L 13.57 48.30 L 16.76 48.30 L 19.95 48.30 L 23.14 48.15 L 26.33 47.72 L 29.52 47.08 L 32.71 46.29 L 35.90 45.39 L 39.09 44.46 L 42.28 43.54 L 45.47 42.71 L 48.66 42.01 L 51.84 41.51 L 55.03 41.26 L 58.22 41.25 L 61.41 41.25 L 64.60 41.25 L 67.79 41.25 L 70.98 41.25 L 74.17 41.25 L 77.36 41.25 L 80.55 41.25 L 83.74 41.25 L 86.93 41.25 L 90.12 41.25 L 93.31 41.25 L 96.50 41.25 Q 100 41.25 100 44.75" fill="none"/>' +
         '</svg>' +
       '</div>' +
-      '<div class="folder-name" title="' + escapeHtml(item.path) + '">' + escapeHtml(item.name) + '</div>';
+      '<div class="folder-name" title="' + escapeHtml(item.path) + '">' + escapeHtml(item.name) + '</div>' +
+      '<div class="folder-meta">' + escapeHtml(folderMeta(item.tracks)) + '</div>';
     grid.appendChild(card);
     card._tracks = item.tracks;
     // 封面：文件夹内图片优先（coverUrl 会先找同目录 folder.jpg 等），其次音频内嵌封面
@@ -4512,14 +4761,44 @@ async function renderFolders() {
     card.addEventListener("dblclick", () => {
       ensureFolderPlaylist({ path: item.path, name: item.name }, card);
     });
-    // 单击 → 选中态 + 发光
-    card.addEventListener("click", () => {
-      grid.querySelectorAll(".folder-card.selected").forEach(c => { c.classList.remove("selected"); resetCoverGlow(c); });
-      card.classList.add("selected");
-      applyCoverGlow(card);
-    });
   });
 }
+
+// ===== 文件夹分页条 =====
+// 上一页 / 下一页：翻到对应页并只重渲当前页（不需要重新扫描）。
+// 枚举用 folders-grid 无法在面板隐藏时取得有效宽度，故统一在绑定处用面板可见判断，
+// 并在窗口 resize 时重算列数、必要时重渲当前页。
+function foldersPanelVisible() {
+  const p = document.getElementById("panel-folders");
+  return !!p && !p.classList.contains("hidden");
+}
+function bindFolderPager() {
+  if (folderPagerBound) return;
+  folderPagerBound = true;
+  const prev = document.getElementById("pagerPrev");
+  const next = document.getElementById("pagerNext");
+  prev.addEventListener("click", () => {
+    if (folderPage <= 0) return;
+    folderPage--;
+    renderFolderPage();
+  });
+  next.addEventListener("click", () => {
+    const pages = Math.max(1, Math.ceil(folderItems.length / folderPerPage));
+    if (folderPage >= pages - 1) return;
+    folderPage++;
+    renderFolderPage();
+  });
+  // 窗口缩放变化 → 每排数量变化 → 每页数量随之调整；仅当文件夹面板可见且尺寸稳定时重算
+  let _lastW = 0;
+  window.addEventListener("resize", () => {
+    if (!foldersPanelVisible()) return;
+    const w = document.getElementById("foldersGrid").clientWidth;
+    if (w === _lastW) return;
+    _lastW = w;
+    setTimeout(() => { if (folderCalcLayout()) renderFolderPage(); }, 120);
+  });
+}
+bindFolderPager();
 
 // “文件夹播放”虚拟列表单例
 const FOLDER_PL_ID = "folderplay";
@@ -4731,6 +5010,9 @@ function setFmChildEnabled(f, path, enabled) {
   const key = normPath(path);
   const hit = f.children.find(c => normPath(c.path) === key);
   if (hit) hit.enabled = enabled; else f.children.push({ path, enabled });
+  // 勾选变化 → 该根目录缓存失效：清除内存缓存并从索引删除，下次渲染时重扫
+  delete folderDetailCache[f.path];
+  scheduleSaveFolderIndex();
   saveFolders();
   folderScheduleRender();
 }
@@ -4752,14 +5034,16 @@ async function removeFolder(idx) {
     renderPlaylistTabs();
   }
   delete folderDetailCache[f.path];
+  scheduleSaveFolderIndex(); // 同步删除索引中的该项
   await saveFolders();
   rebuildFavList(); // “我喜爱的”不再含该文件夹歌曲
   renderFolderManage();
   renderFolders();
 }
-// 重新扫描按钮：清空扫描缓存并重建卡片墙/管理面板
+// 重新扫描按钮：清空内存缓存并清空持久化索引，随后全量重扫并重建索引
 async function reloadFolders() {
   folderDetailCache = {};
+  try { await Call.ByID(MID.saveFolderIndex, {}); } catch (_) {}
   // 重新扫描前先存回当前集合（新子项已写入 f.children）
   renderFolders();
   const mp = document.getElementById("folderManagePanel");
