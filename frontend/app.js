@@ -227,6 +227,7 @@ const i18n = {
     plDefault:'默认列表', plNext:'播放列表', plFav:'我喜爱的', plAlbums:'专辑播放', plFolders:'文件夹播放',
     folderManage:'文件夹管理', folderList:'文件夹列表', folderReload:'重新扫描', folderAdd:'添加文件夹', folderEmpty:'还没有添加文件夹，点击上方“文件夹管理”添加', folderNoMusic:'未找到包含音乐的文件夹', pagerPrev:'上一页', pagerNext:'下一页', pagerPage:'第 {cur} / {total} 页',
     folderRemove:'移除', folderRemoveAll:'移除该文件夹', folderExpand:'展开', folderCollapse:'收起',
+    fCtxAddLabel:'添加到播放列表', fCtxNewList:'＋ 新建列表', fCtxNoLists:'（无可用列表）', fCtxEmpty:'该文件夹没有歌曲', fCtxAddedList:'已添加到「{name}」({n} 首)', fCtxNewDone:'已新建列表并添加 {n} 首',
     modeOff:'顺序播放', modeAll:'列表循环', modeOne:'单曲循环', modeShuffle:'随机播放',
     plAll:'全部列表', plNew:'新建播放列表',
     notifyFavAdd:'我喜爱的列表不能添加歌曲', notifyAlbumAdd:'专辑播放列表不能手动添加歌曲',
@@ -292,6 +293,7 @@ const i18n = {
     plDefault:'預設清單', plNext:'播放清單', plFav:'我喜愛的', plAlbums:'專輯播放', plFolders:'文件夾播放',
     folderManage:'文件夾管理', folderList:'文件夾列表', folderReload:'重新掃描', folderAdd:'新增文件夾', folderEmpty:'尚未新增文件夾，點擊上方「文件夾管理」新增', folderNoMusic:'未找到包含音樂的文件夾', pagerPrev:'上一頁', pagerNext:'下一頁', pagerPage:'第 {cur} / {total} 頁',
     folderRemove:'移除', folderRemoveAll:'移除該文件夾', folderExpand:'展開', folderCollapse:'收起',
+    fCtxAddLabel:'加到播放清單', fCtxNewList:'＋ 新增清單', fCtxNoLists:'（無可用清單）', fCtxEmpty:'該文件夾沒有歌曲', fCtxAddedList:'已加到「{name}」({n} 首)', fCtxNewDone:'已新增清單並加入 {n} 首',
     modeOff:'順序播放', modeAll:'清單循環', modeOne:'單曲循環', modeShuffle:'隨機播放',
     plAll:'全部清單', plNew:'新增播放清單',
     notifyFavAdd:'我喜愛的清單不能新增歌曲', notifyAlbumAdd:'專輯播放清單不能手動新增歌曲',
@@ -360,6 +362,7 @@ const i18n = {
     plDefault:'Default', plNext:'Playlist', plFav:'Favorites', plAlbums:'Albums', plFolders:'Folder Playback',
     folderManage:'Folder Manager', folderList:'Folder List', folderReload:'Rescan Folders', folderAdd:'Add Folder', folderEmpty:'No folders added yet. Click “Folder Manager” above to add.', folderNoMusic:'No folders containing music found', pagerPrev:'Prev', pagerNext:'Next', pagerPage:'Page {cur} / {total}',
     folderRemove:'Remove', folderRemoveAll:'Remove this folder', folderExpand:'Expand', folderCollapse:'Collapse',
+    fCtxAddLabel:'Add to Playlist', fCtxNewList:'＋ New Playlist', fCtxNoLists:'(No playlists)', fCtxEmpty:'This folder has no tracks', fCtxAddedList:'Added to "{name}" ({n} tracks)', fCtxNewDone:'Created new playlist with {n} tracks',
     modeOff:'Sequence', modeAll:'Loop All', modeOne:'Loop One', modeShuffle:'Shuffle',
     plAll:'All Lists', plNew:'New Playlist',
     notifyFavAdd:'Cannot add songs to Favorites', notifyAlbumAdd:'Cannot add songs to Albums list',
@@ -4761,6 +4764,11 @@ function renderFolderPage() {
     card.addEventListener("dblclick", () => {
       ensureFolderPlaylist({ path: item.path, name: item.name }, card);
     });
+    // 右键 → 打开文件夹菜单（添加到播放列表）
+    card.addEventListener("contextmenu", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      openFolderCtx(e, item);
+    });
   });
 }
 
@@ -4840,6 +4848,129 @@ function rebuildFolderList(entry) {
     tracks = fpl.tracks; viewTracks = fpl.tracks;
     renderQueue();
   }
+}
+
+// ===== 文件夹卡片右键菜单：添加到播放列表 =====
+let fCtxTarget = null; // 右键目标文件夹条目（含 path/name/_tracks）
+const fCtxMenuEl = () => document.getElementById("fCtxMenu");
+const fCtxSubEl = () => document.getElementById("fCtxSub");
+
+// 重建二级子菜单内容：列出全部可编辑播放列表（排除 readonly 的虚拟/聚合列表）
+function rebuildFolderPlSub() {
+  const sub = fCtxSubEl();
+  if (!sub) return;
+  sub.innerHTML = "";
+  const editable = playlists.filter(p => !p.readonly);
+  if (!editable.length) {
+    const empty = document.createElement("div");
+    empty.className = "fctx-pl";
+    empty.textContent = t("fCtxNoLists");
+    empty.style.color = "var(--muted)";
+    sub.appendChild(empty);
+  } else {
+    editable.forEach(p => {
+      const it = document.createElement("div");
+      it.className = "fctx-pl";
+      it.textContent = plDisplayName(p);
+      it.title = p.name;
+      it.addEventListener("click", () => { folderCtxAdd(fCtxTarget, p); });
+      sub.appendChild(it);
+    });
+  }
+  const nw = document.createElement("div");
+  nw.className = "fctx-pl fctx-new";
+  nw.textContent = t("fCtxNewList");
+  nw.addEventListener("click", () => { folderCtxAdd(fCtxTarget, null); });
+  sub.appendChild(nw);
+}
+
+// 二级子菜单 hover 开关：用延迟关闭消除“一级项→子菜单”间隙导致的消失抖动
+let fCtxSubTimer = null;
+let fCtxSubBound = false;
+function openFSub() {
+  if (fCtxSubTimer) { clearTimeout(fCtxSubTimer); fCtxSubTimer = null; }
+  const s = fCtxSubEl();
+  if (s) s.classList.remove("hidden");
+}
+function scheduleCloseFSub() {
+  if (fCtxSubTimer) clearTimeout(fCtxSubTimer);
+  fCtxSubTimer = setTimeout(() => closeFSub(), 220);
+}
+function closeFSub() {
+  if (fCtxSubTimer) { clearTimeout(fCtxSubTimer); fCtxSubTimer = null; }
+  const s = fCtxSubEl();
+  if (s) s.classList.add("hidden");
+}
+function bindFSubHover() {
+  if (fCtxSubBound) return;
+  fCtxSubBound = true;
+  const add = document.getElementById("fCtxAdd");
+  const sub = fCtxSubEl();
+  if (add) {
+    add.addEventListener("mouseenter", openFSub);
+    add.addEventListener("mouseleave", scheduleCloseFSub);
+  }
+  if (sub) {
+    sub.addEventListener("mouseenter", openFSub);
+    sub.addEventListener("mouseleave", closeFSub);
+  }
+}
+
+// 打开文件夹右键菜单
+function openFolderCtx(e, item) {
+  bindFSubHover();
+  closeCtxMenu(); closeGrpMenu(); closeLyrMenu(); closePlMenu();
+  fCtxTarget = item;
+  rebuildFolderPlSub();
+  const m = fCtxMenuEl();
+  m.classList.remove("hidden");
+  closeFSub(); // 子菜单默认收起，悬停“添加到播放列表”再展开
+  const mw = m.offsetWidth, mh = m.offsetHeight;
+  let x = e.clientX, y = e.clientY;
+  if (x + mw > window.innerWidth - 8) x = window.innerWidth - mw - 220; // 预留右侧二级菜单空间
+  if (y + mh > window.innerHeight - 8) y = window.innerHeight - mh - 8;
+  m.style.left = x + "px";
+  m.style.top = y + "px";
+}
+function closeFolderCtx() {
+  if (fCtxSubTimer) { clearTimeout(fCtxSubTimer); fCtxSubTimer = null; }
+  const s = fCtxSubEl();
+  if (s) s.classList.add("hidden");
+  const m = fCtxMenuEl();
+  if (m) m.classList.add("hidden");
+  fCtxTarget = null;
+}
+
+// 把某文件夹的全部歌曲追加到目标普通播放列表；target 为 null 时新建列表
+function folderCtxAdd(entry, target) {
+  closeFolderCtx();
+  const tracksList = entry && (entry._tracks || entry.tracks);
+  if (!tracksList || !tracksList.length) {
+    notify && notify(t("fCtxEmpty"));
+    return;
+  }
+  const isNew = !target;
+  if (isNew) target = plNew(); // 新建列表并切换到它（plNew 内部 switchPlaylist）
+  if (!target.tracks) target.tracks = [];
+  const src = tracksList;
+  const seen = new Set(target.tracks.map(x => x.id != null ? String(x.id) : (x.path || "")));
+  const add = [];
+  src.forEach(t => {
+    const k = t.id != null ? String(t.id) : (t.path || "");
+    if (k && seen.has(k)) return;
+    if (k) seen.add(k);
+    add.push(t);
+  });
+  // push 保持与全局 tracks（switchPlaylist 建立的对象引用）同步
+  for (let i = 0; i < add.length; i++) target.tracks.push(add[i]);
+  if (plActive() && plActive().id === target.id) {
+    tracks = target.tracks; viewTracks = target.tracks;
+    renderQueue();
+  }
+  persistTracks();
+  notify && notify(isNew
+    ? t("fCtxNewDone", { n: add.length })
+    : t("fCtxAddedList", { name: plDisplayName(target), n: add.length }));
 }
 
 // 创建/复位“文件夹播放”列表并切换到它、切到播放列表面板
@@ -6088,6 +6219,8 @@ document.addEventListener("click", (e) => {
   if (grpMenuEl && !grpMenuEl.contains(e.target)) closeGrpMenu();
   if (lyrMenuEl && !lyrMenuEl.contains(e.target)) closeLyrMenu();
   if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
+  const fcm = fCtxMenuEl();
+  if (fcm && !fcm.classList.contains("hidden") && !fcm.contains(e.target)) closeFolderCtx();
 });
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault(); // 阻止浏览器原生右键菜单（行/分组已在元素级 stopPropagation 并打开自定义菜单）
@@ -6095,8 +6228,9 @@ document.addEventListener("contextmenu", (e) => {
   closeGrpMenu();
   closeCtxMenu();
   closeLyrMenu();
+  closeFolderCtx();
 });
-window.addEventListener("blur", () => { closePlMenu(); closeGrpMenu(); closeCtxMenu(); closeLyrMenu(); });
+window.addEventListener("blur", () => { closePlMenu(); closeGrpMenu(); closeCtxMenu(); closeLyrMenu(); closeFolderCtx(); });
 
 // ===== 设置窗口（模态） =====
 const settingsMask = document.getElementById("settingsMask");

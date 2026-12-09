@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Orin</title>
-<link rel="stylesheet" href="style.css?v=98" />
+<link rel="stylesheet" href="style.css?v=99" />
 </head>
 <body>
   <!-- 动态环境光背景 -->
@@ -561,6 +561,15 @@
     <div class="ctx-item danger" id="plMenuDelete" data-i18n="plMenuDelete">删除列表</div>
   </div>
 
+  <!-- 右键菜单：文件夹卡片 -->
+  <div id="fCtxMenu" class="ctx-menu hidden">
+    <div class="ctx-item fctx-add" id="fCtxAdd">
+      <span id="fCtxAddLabel" data-i18n="fCtxAddLabel">添加到播放列表</span>
+      <span class="ctx-arrow">›</span>
+      <div class="fCtxSub hidden" id="fCtxSub"></div>
+    </div>
+  </div>
+
   <!-- 标签溢出下拉菜单：列出全部播放列表，点击切换（内容由 renderPlaylistTabs 动态生成） -->
   <div id="plMoreMenu" class="pl-more-menu hidden"></div>
 
@@ -650,6 +659,6 @@
     </defs>
   </svg>
 
-  <script type="module" src="app.js?v=86"></script>
+  <script type="module" src="app.js?v=89"></script>
   </body>
   </html>
