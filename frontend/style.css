@@ -1942,7 +1942,7 @@ body.light .stats-list::-webkit-scrollbar-thumb { background: #2f2f34; }
 body.light .stats-list::-webkit-scrollbar-thumb:hover { background: #444; }
 .stats-row {
   display: flex; flex-direction: column; gap: 4px;
-  padding: 5px 10px; border-radius: 10px; cursor: default;
+  padding: 6px 10px; border-radius: 10px; cursor: default;
   transition: background .15s;
 }
 .stats-row .stats-top { display: flex; align-items: center; gap: 10px; width: 100%; }
@@ -1994,7 +1994,7 @@ body.light .stats-row.top3 .stats-bar-fill { background: #2f2f34; box-shadow: no
 .sch-tri { width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; }
 .sch-tri.up { border-bottom: 5px solid currentColor; }
 .sch-tri.down { border-top: 5px solid currentColor; }
-.stats-chart-box { position: relative; height: 86px; }
+.stats-chart-box { position: relative; height: 102px; }
 /* 趋势图悬停竖线：细虚线，吸附到最近的月份横轴位置 */
 .chart-vline {
   position: absolute; top: 0; left: 0;
