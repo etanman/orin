@@ -137,8 +137,8 @@ body.light .menu-sep { background: var(--border); }
   grid-template-columns: minmax(320px, var(--left-w, 40%)) 1fr;
   flex: 1;
   min-height: 0;
-  gap: 18px;
-  padding: 18px 22px;
+  gap: 16px;
+  padding: 16px;
   transition: grid-template-columns .3s ease;
 }
 
@@ -705,7 +705,7 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 }
 .panel-tabs { display: flex; gap: 4px; padding: 4px 14px 0; }
 .tab {
-  flex: 1; padding: 10px; border: none; background: transparent; color: var(--muted);
+  flex: 1; padding: 6px 10px; border: none; background: transparent; color: var(--muted);
   font-size: 14px; cursor: pointer; border-radius: 10px 10px 0 0; transition: all .2s; position: relative;
   border-bottom: 2px solid transparent; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   /* 标签文字禁止折行：加入“文件夹”等第 5 个标签后，窄窗口下若允许换行会导致
@@ -715,14 +715,18 @@ body.playing #btnPlay:after { width: 5px; height: 14px; background: #fff; margin
 .tab-ic { width: 16px; height: 16px; display: block; flex-shrink: 0; }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+/* 浅色主题：主标签底边保持深色（黑色底边），不随封面取色的 accent 被提亮成白 */
+body.light .tab.active { border-bottom-color: rgba(0, 0, 0, .72); }
 
-.panel { flex: 1; overflow: hidden; padding: 12px 14px; display: flex; flex-direction: column; }
+.panel { flex: 1; overflow: hidden; padding: 6px 14px; display: flex; flex-direction: column; }
 .panel.hidden { display: none; }
 
-.list-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.list-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+/* 首行顶到搜索栏：用负 margin 抵消 list-toolbar 的 8px 下边距（第一行恒为专辑分组头） */
+#queue > .track-group:first-child { margin-top: -8px; }
 .search-wrap { flex: 1; position: relative; min-width: 0; }
 .search {
-  width: 100%; padding: 9px 32px 9px 14px; border-radius: 10px; border: 1px solid var(--border);
+  width: 100%; padding: 8px 32px 8px 14px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--panel2); color: var(--text); font-size: 13px; outline: none; transition: box-shadow .2s;
 }
 .search:focus { border-color: var(--border); box-shadow: 0 0 14px 2px var(--glow); }
@@ -995,6 +999,22 @@ body.light .album-card.selected .album-cover {
 .folders-toolbar .cbtn.active { filter: brightness(1.35); }
 /* 浅色主题不能提亮（会变成纯白与面板融为一体），改为统一的压深底色 */
 body.light .folders-toolbar .cbtn.active { filter: none; background: #e2e2e7; }
+#panel-folders { position: relative; }
+.folder-searchbar {
+  position: absolute; top: 44px; left: 14px; right: 14px; z-index: 20;
+  display: none; align-items: center; padding: 8px 10px;
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 14px 32px rgba(0,0,0,.45);
+}
+.folder-searchbar.open { display: flex; }
+.folder-search {
+  flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: 7px; background: rgba(0,0,0,.25); color: var(--text);
+  font-size: 12.5px; outline: none; transition: border-color .15s;
+}
+.folder-search:focus { border-color: rgba(255,255,255,.35); }
+body.light .folder-searchbar { box-shadow: 0 14px 32px rgba(0,0,0,.18); }
+body.light .folder-search { background: #fff; }
 .folders-grid {
   flex: 1; overflow-y: auto; padding: 4px 4px 12px;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
@@ -1999,10 +2019,7 @@ body.light .chart-vline { border-left-color: rgba(0,0,0,.28); }
 }
 .chart-tip.hidden { display: none; }
 
-/* 深浅主题细分：霓虹胶囊在浅色面板上用深色光晕，保持黑白对比，不取封面颜色 */
-body.light .neon-glow {
-  background: linear-gradient(90deg, rgba(80,80,90,0), rgba(80,80,90,.35), rgba(80,80,90,0));
-}
+/* 霓虹光带在浅色主题下同样随封面取色（inline 渐变由 JS 提供） */
 body.light .neon-node.active {
   color: #1a1a1f; font-weight: 700;
   text-shadow: 0 0 10px rgba(0,0,0,.06);

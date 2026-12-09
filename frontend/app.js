@@ -225,9 +225,9 @@ const i18n = {
     emptyHint1:'将歌曲或文件夹', emptyHint2:'拖入窗口即可播放', emptyHint3:'也支持 CUE · M3U · ZIP · RAR · 7Z',
     listInfoUnit:'首',
     plDefault:'默认列表', plNext:'播放列表', plFav:'我喜爱的', plAlbums:'专辑播放', plFolders:'文件夹播放',
-    folderManage:'文件夹管理', folderList:'文件夹列表', folderReload:'重新扫描', folderAdd:'添加文件夹', folderEmpty:'还没有添加文件夹，点击上方“文件夹管理”添加', folderNoMusic:'未找到包含音乐的文件夹', pagerPrev:'上一页', pagerNext:'下一页', pagerPage:'第 {cur} / {total} 页',
+    folderManage:'文件夹管理', folderList:'文件夹列表', folderReload:'重新扫描', folderAdd:'添加文件夹', folderEmpty:'还没有添加文件夹，点击上方“文件夹管理”添加', folderNoMusic:'未找到包含音乐的文件夹', folderNoMatch:'未找到匹配的文件夹', folderFilter:'筛选文件夹', folderSearchPh:'搜索文件夹…', pagerPrev:'上一页', pagerNext:'下一页', pagerPage:'第 {cur} / {total} 页',
     folderRemove:'移除', folderRemoveAll:'移除该文件夹', folderExpand:'展开', folderCollapse:'收起',
-    fCtxAddLabel:'添加到播放列表', fCtxNewList:'＋ 新建列表', fCtxNoLists:'（无可用列表）', fCtxEmpty:'该文件夹没有歌曲', fCtxAddedList:'已添加到「{name}」({n} 首)', fCtxNewDone:'已新建列表并添加 {n} 首',
+    fCtxAddLabel:'添加到播放列表', fCtxNewList:'＋ 新建列表', fCtxNoLists:'（无可用列表）', fCtxEmpty:'该文件夹没有歌曲', fCtxAddedList:'已添加到「{name}」({n} 首)', fCtxNewDone:'已新建列表并添加 {n} 首', fCtxPlay:'播放该文件夹', fCtxRemove:'移除该文件夹', fCtxRemovedRoot:'已移除文件夹「{name}」', fCtxRemovedChild:'已取消勾选「{name}」', fCtxNotFound:'未找到该文件夹',
     modeOff:'顺序播放', modeAll:'列表循环', modeOne:'单曲循环', modeShuffle:'随机播放',
     plAll:'全部列表', plNew:'新建播放列表',
     notifyFavAdd:'我喜爱的列表不能添加歌曲', notifyAlbumAdd:'专辑播放列表不能手动添加歌曲',
@@ -291,9 +291,9 @@ const i18n = {
     emptyHint1:'將歌曲或資料夾', emptyHint2:'拖入視窗即可播放', emptyHint3:'也支援 CUE · M3U · ZIP · RAR · 7Z',
     listInfoUnit:'首',
     plDefault:'預設清單', plNext:'播放清單', plFav:'我喜愛的', plAlbums:'專輯播放', plFolders:'文件夾播放',
-    folderManage:'文件夾管理', folderList:'文件夾列表', folderReload:'重新掃描', folderAdd:'新增文件夾', folderEmpty:'尚未新增文件夾，點擊上方「文件夾管理」新增', folderNoMusic:'未找到包含音樂的文件夾', pagerPrev:'上一頁', pagerNext:'下一頁', pagerPage:'第 {cur} / {total} 頁',
+    folderManage:'文件夾管理', folderList:'文件夾列表', folderReload:'重新掃描', folderAdd:'新增文件夾', folderEmpty:'尚未新增文件夾，點擊上方「文件夾管理」新增', folderNoMusic:'未找到包含音樂的文件夾', folderNoMatch:'未找到符合的資料夾', folderFilter:'篩選文件夾', folderSearchPh:'搜尋文件夾…', pagerPrev:'上一頁', pagerNext:'下一頁', pagerPage:'第 {cur} / {total} 頁',
     folderRemove:'移除', folderRemoveAll:'移除該文件夾', folderExpand:'展開', folderCollapse:'收起',
-    fCtxAddLabel:'加到播放清單', fCtxNewList:'＋ 新增清單', fCtxNoLists:'（無可用清單）', fCtxEmpty:'該文件夾沒有歌曲', fCtxAddedList:'已加到「{name}」({n} 首)', fCtxNewDone:'已新增清單並加入 {n} 首',
+    fCtxAddLabel:'加到播放清單', fCtxNewList:'＋ 新增清單', fCtxNoLists:'（無可用清單）', fCtxEmpty:'該文件夾沒有歌曲', fCtxAddedList:'已加到「{name}」({n} 首)', fCtxNewDone:'已新增清單並加入 {n} 首', fCtxPlay:'播放該文件夾', fCtxRemove:'移除該文件夾', fCtxRemovedRoot:'已移除文件夾「{name}」', fCtxRemovedChild:'已取消勾選「{name}」', fCtxNotFound:'找不到該文件夾',
     modeOff:'順序播放', modeAll:'清單循環', modeOne:'單曲循環', modeShuffle:'隨機播放',
     plAll:'全部清單', plNew:'新增播放清單',
     notifyFavAdd:'我喜愛的清單不能新增歌曲', notifyAlbumAdd:'專輯播放清單不能手動新增歌曲',
@@ -360,9 +360,9 @@ const i18n = {
     emptyHint1:'Drop songs or folders', emptyHint2:'into the window to play', emptyHint3:'CUE · M3U · ZIP · RAR · 7Z supported',
     listInfoUnit:'tracks',
     plDefault:'Default', plNext:'Playlist', plFav:'Favorites', plAlbums:'Albums', plFolders:'Folder Playback',
-    folderManage:'Folder Manager', folderList:'Folder List', folderReload:'Rescan Folders', folderAdd:'Add Folder', folderEmpty:'No folders added yet. Click “Folder Manager” above to add.', folderNoMusic:'No folders containing music found', pagerPrev:'Prev', pagerNext:'Next', pagerPage:'Page {cur} / {total}',
+    folderManage:'Folder Manager', folderList:'Folder List', folderReload:'Rescan Folders', folderAdd:'Add Folder', folderEmpty:'No folders added yet. Click “Folder Manager” above to add.', folderNoMusic:'No folders containing music found', folderNoMatch:'No matching folders', folderFilter:'Filter folders', folderSearchPh:'Search folders…', pagerPrev:'Prev', pagerNext:'Next', pagerPage:'Page {cur} / {total}',
     folderRemove:'Remove', folderRemoveAll:'Remove this folder', folderExpand:'Expand', folderCollapse:'Collapse',
-    fCtxAddLabel:'Add to Playlist', fCtxNewList:'＋ New Playlist', fCtxNoLists:'(No playlists)', fCtxEmpty:'This folder has no tracks', fCtxAddedList:'Added to "{name}" ({n} tracks)', fCtxNewDone:'Created new playlist with {n} tracks',
+    fCtxAddLabel:'Add to Playlist', fCtxNewList:'＋ New Playlist', fCtxNoLists:'(No playlists)', fCtxEmpty:'This folder has no tracks', fCtxAddedList:'Added to "{name}" ({n} tracks)', fCtxNewDone:'Created new playlist with {n} tracks', fCtxPlay:'Play this folder', fCtxRemove:'Remove this folder', fCtxRemovedRoot:'Removed folder "{name}"', fCtxRemovedChild:'Unchecked "{name}"', fCtxNotFound:'Folder not found',
     modeOff:'Sequence', modeAll:'Loop All', modeOne:'Loop One', modeShuffle:'Shuffle',
     plAll:'All Lists', plNew:'New Playlist',
     notifyFavAdd:'Cannot add songs to Favorites', notifyAlbumAdd:'Cannot add songs to Albums list',
@@ -1493,13 +1493,7 @@ btnVol.addEventListener("click", (e) => {
   e.stopPropagation();
   const open = volPop.classList.toggle("open");
   btnVol.classList.toggle("active", open);
-  // 与音效面板互斥：打开音量条时自动收起音效面板
-  if (open) {
-    const fx = document.getElementById("fxPop");
-    const fxBtn = document.getElementById("btnFx");
-    fx.classList.remove("open");
-    fxBtn.classList.remove("active");
-  }
+  if (open) closeAllFloaters("volPop");
 });
 document.addEventListener("click", (e) => {
   if (!volPop.contains(e.target) && e.target !== btnVol) {
@@ -2011,9 +2005,7 @@ btnFx.addEventListener("click", (e) => {
   const open = fxPop.classList.toggle("open");
   btnFx.classList.toggle("active", open);
   if (open) {
-    // 与音量条互斥：打开音效面板时自动收起音量条
-    volPop.classList.remove("open");
-    btnVol.classList.remove("active");
+    closeAllFloaters("fxPop");
     ["bass", "mid", "treble", "speed", "pitch"].forEach(refreshKnob);
   }
 });
@@ -2164,27 +2156,23 @@ function bindBackendEvents() {
         glow.style.top = (active.offsetTop + active.offsetHeight / 2) + "px";
         glow.style.width = (active.offsetWidth) + "px";
         glow.style.height = "18px"; // 固定高度，中英文行高不同也不影响光带厚度
-        // 深色主题：光带取覆盖面色；浅色由 CSS 灰光带控制（并清除可能残留的 inline 色）
-        if (document.body.classList.contains("light")) {
-          glow.style.background = "";
-        } else {
-          const cs = getComputedStyle(document.body);
-          const acc = cs.getPropertyValue("--accent").trim();
-          // 未播放/未取封面颜色时 --accent 仍为默认 hex(#ffffff)，此时改用与
-          // 累计播放小圆环线一致的默认灰蓝 130,130,160，保证两处色调统一而非刺眼纯白。
-          const notPalette = acc.indexOf("#") === 0;
-          let r, g, b;
-          if (notPalette) {
-            r = 130; g = 130; b = 160;
-          } else if (acc.startsWith("#") && acc.length >= 7) {
-            r = parseInt(acc.slice(1, 3), 16); g = parseInt(acc.slice(3, 5), 16); b = parseInt(acc.slice(5, 7), 16);
-          } else if (acc.indexOf(",") >= 0) {
-            const p = acc.split(",").map(s => parseInt(s.trim(), 10));
-            r = p[0]; g = p[1]; b = p[2];
-          }
-          if (r !== undefined) {
-            glow.style.background = `linear-gradient(90deg, rgba(${r},${g},${b},0), rgba(${r},${g},${b},.5), rgba(${r},${g},${b},0))`;
-          }
+        // 深浅主题统一：光带取覆盖面色（浅色面板也随封面取色）
+        const cs = getComputedStyle(document.body);
+        const acc = cs.getPropertyValue("--accent").trim();
+        // 未播放/未取封面颜色时 --accent 仍为默认 hex(#ffffff)，此时改用与
+        // 累计播放小圆环线一致的默认灰蓝 130,130,160，保证两处色调统一而非刺眼纯白。
+        const notPalette = acc.indexOf("#") === 0;
+        let r, g, b;
+        if (notPalette) {
+          r = 130; g = 130; b = 160;
+        } else if (acc.startsWith("#") && acc.length >= 7) {
+          r = parseInt(acc.slice(1, 3), 16); g = parseInt(acc.slice(3, 5), 16); b = parseInt(acc.slice(5, 7), 16);
+        } else if (acc.indexOf(",") >= 0) {
+          const p = acc.split(",").map(s => parseInt(s.trim(), 10));
+          r = p[0]; g = p[1]; b = p[2];
+        }
+        if (r !== undefined) {
+          glow.style.background = `linear-gradient(90deg, rgba(${r},${g},${b},0), rgba(${r},${g},${b},.5), rgba(${r},${g},${b},0))`;
         }
       }
     }
@@ -2402,7 +2390,7 @@ function bindBackendEvents() {
     const segs = top.map((e) => ({ n: e.n, name: e.title || "" }));
     if (other > 0) segs.push({ n: other, other: true, name: t ? t("donutOther") : "其他" });
     // 两个小圆的内侧取色环线（取封面色，随主题/封面变化）
-    const base = document.body.classList.contains("light") ? "80,80,90" : (col1 || "130,130,160");
+    const base = col1 || "130,130,160";
     document.documentElement.style.setProperty("--donut-ring", "rgba(" + base + ", .45)");
     if (total <= 0) { drawDonutChart(canvas, [], 0, animate); return; }
     drawDonutChart(canvas, segs, total, animate);
@@ -2459,7 +2447,7 @@ function bindBackendEvents() {
     const R = Math.max(10, Math.min(cssW, cssH) / 2 - 18); // 内缩留足凸起阴影空间
     const inR = R * 0.66;
     const RAISE = 6; // hover 时扇区外凸像素
-    const base = document.body.classList.contains("light") ? "80,80,90" : (col1 || "130,130,160");
+    const base = col1 || "130,130,160";
     const [br, bg, bb] = rgbTriplet(base);
     const [bh, bs, bl] = rgbToHsl(br, bg, bb);
     const timesTxt = t ? t("donutTimes") : "次";
@@ -4612,6 +4600,8 @@ let folderPage = 0;            // 当前页码（0 基）
 let folderCols = 6;            // 当前每排卡片数（按 grid 宽度计算）
 let folderPerPage = 50;        // 当前每页卡片数 = cols * floor(50/cols)
 let folderItems = [];          // 构建好的全部卡片数据（翻页时直接切片，避免重复扫描）
+let folderItemsAll = [];       // 全量卡片数据（过滤前的源，供筛选重建）
+let folderFilter = "";         // 文件夹列表筛选关键词（""=不过滤）
 const FOLDER_PAGE_BASE = 50;   // 分页基准数：取不超过它的最大整行数
 let folderPagerBound = false;  // 分页条事件是否已绑定（只绑一次）
 
@@ -4672,15 +4662,63 @@ async function renderFolders() {
       items.push({ path: node.path, name: node.name || f.name || f.path, tracks: dirTracks });
     });
   });
-  folderItems = items;
+  folderItemsAll = items;
+  applyFolderFilterNow();
+}
+
+// 依据 folderFilter 对全量 folderItemsAll 过滤，重建 folderItems 并重渲染分页/卡片
+function applyFolderFilterNow() {
+  const grid = document.getElementById("foldersGrid");
+  const kw = folderFilter.trim().toLowerCase();
+  folderItems = folderItemsAll.filter(it => !kw || (it.name || "").toLowerCase().includes(kw));
   folderPage = 0;
   if (!folderItems.length) {
-    grid.innerHTML = '<div class="empty">' + t("folderNoMusic") + '</div>';
+    if (grid) grid.innerHTML = '<div class="empty">' + (kw ? t("folderNoMatch") : t("folderNoMusic")) + '</div>';
     updateFolderPager(0);
     return;
   }
   folderCalcLayout();
   renderFolderPage();
+  // 若当前在“文件夹管理”视图，同步按关键词过滤其树列表
+  const fmp = document.getElementById("folderManagePanel");
+  if (fmp && !fmp.classList.contains("hidden")) renderFolderManage();
+}
+// 文件夹列表筛选：搜索按钮 toggle 搜索条，输入时实时过滤
+(function bindFolderFilter() {
+  const btn = document.getElementById("btnFolderFilter");
+  const inp = document.getElementById("folderSearchInput");
+  if (!btn || !inp) return;
+  const bar = document.getElementById("folderSearchBar");
+  btn.addEventListener("click", () => {
+    const open = bar.classList.toggle("open");
+    inp.value = "";
+    folderFilter = "";
+    applyFolderFilterNow();
+    if (open) inp.focus();
+  });
+  inp.addEventListener("input", () => {
+    folderFilter = inp.value;
+    applyFolderFilterNow();
+  });
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { bar.classList.remove("open"); inp.value = ""; folderFilter = ""; applyFolderFilterNow(); }
+  });
+  // 点击空白处（非搜索条/非筛选按钮）时收起搜索条
+  document.addEventListener("mousedown", (e) => {
+    if (!bar.classList.contains("open")) return;
+    const btn = document.getElementById("btnFolderFilter");
+    if (bar.contains(e.target) || (btn && btn.contains(e.target))) return;
+    closeFolderSearch();
+  });
+})();
+// 收起搜索条并清除过滤：视图切换等场景调用，需要过滤时再点筛选按钮展开
+function closeFolderSearch() {
+  const bar = document.getElementById("folderSearchBar");
+  const inp = document.getElementById("folderSearchInput");
+  if (bar && bar.classList.contains("open")) bar.classList.remove("open");
+  if (inp) inp.value = "";
+  folderFilter = "";
+  applyFolderFilterNow();
 }
 
 // 文件夹卡片信息行：歌曲数量|总时长|文件类型（例：10 | 42:43 | CUE | WAV  或  9 | 39:15 | MP3）
@@ -4916,10 +4954,23 @@ function bindFSubHover() {
   }
 }
 
+// ===== 浮层互斥：打开任一 右键菜单/主菜单/音效/音量 时，先关闭其他所有 =====
+function closeAllFloaters(exceptId) {
+  if (exceptId !== "menuDropdown") toggleMenu(false);
+  if (exceptId !== "fxPop") { const p = document.getElementById("fxPop"); if (p) p.classList.remove("open"); const fb = document.getElementById("btnFx"); if (fb) fb.classList.remove("active"); }
+  if (exceptId !== "volPop") { const p = document.getElementById("volPop"); if (p) p.classList.remove("open"); const vb = document.getElementById("btnVol"); if (vb) vb.classList.remove("active"); }
+  if (exceptId !== "ctxMenu") closeCtxMenu();
+  if (exceptId !== "grpMenu") closeGrpMenu();
+  if (exceptId !== "lyrMenu") closeLyrMenu();
+  if (exceptId !== "plMenu") closePlMenu();
+  if (exceptId !== "plMoreMenu") plMoreHide();
+  if (exceptId !== "fCtxMenu") closeFolderCtx();
+}
+
 // 打开文件夹右键菜单
 function openFolderCtx(e, item) {
   bindFSubHover();
-  closeCtxMenu(); closeGrpMenu(); closeLyrMenu(); closePlMenu();
+  closeAllFloaters("fCtxMenu");
   fCtxTarget = item;
   rebuildFolderPlSub();
   const m = fCtxMenuEl();
@@ -4940,6 +4991,43 @@ function closeFolderCtx() {
   if (m) m.classList.add("hidden");
   fCtxTarget = null;
 }
+// 右键菜单「播放该文件夹」：等价于双击
+document.getElementById("fCtxPlay").addEventListener("click", () => {
+  const item = fCtxTarget;
+  closeFolderCtx();
+  if (!item) return;
+  ensureFolderPlaylist({ path: item.path, name: item.name, _tracks: item.tracks || item._tracks || [] }, item);
+});
+// 右键菜单「移除该文件夹」：根文件夹 = 直接移除；子文件夹 = 取消勾选
+document.getElementById("fCtxReveal").addEventListener("click", () => {
+  const item = fCtxTarget;
+  closeFolderCtx();
+  if (!item || !item.tracks || !item.tracks.length) return;
+  const p = item.tracks[0].path;
+  if (p) Call.ByID(MID.reveal, p).catch(() => {});
+});
+document.getElementById("fCtxRemove").addEventListener("click", () => {
+  const item = fCtxTarget;
+  closeFolderCtx();
+  if (!item) return;
+  const rp = normPath(item.path);
+  const ri = folders.findIndex(f => normPath(f.path) === rp);
+  if (ri >= 0) {
+    removeFolder(ri);
+    notify && notify(t("fCtxRemovedRoot", { name: item.name }));
+    return;
+  }
+  let handled = false;
+  folders.forEach(f => {
+    if (handled) return;
+    if ((f.children || []).some(c => normPath(c.path) === rp)) {
+      setFmChildEnabled(f, item.path, false);
+      handled = true;
+    }
+  });
+  if (handled) notify && notify(t("fCtxRemovedChild", { name: item.name }));
+  else notify && notify(t("fCtxNotFound"));
+});
 
 // 把某文件夹的全部歌曲追加到目标普通播放列表；target 为 null 时新建列表
 function folderCtxAdd(entry, target) {
@@ -5015,12 +5103,14 @@ function markFolderRemoved(fpl, tracksToRemove) {
 
 // ===== 文件夹管理面板 =====
 function openFolderManage() {
+  closeFolderSearch();
   document.getElementById("folderManagePanel").classList.remove("hidden");
   document.getElementById("btnFolderManage").classList.add("active");
   document.getElementById("btnFolderList").classList.remove("active");
   renderFolderManage();
 }
 function closeFolderManage() {
+  closeFolderSearch();
   document.getElementById("folderManagePanel").classList.add("hidden");
   document.getElementById("btnFolderManage").classList.remove("active");
   document.getElementById("btnFolderList").classList.add("active");
@@ -5035,22 +5125,33 @@ function renderFolderManage() {
     list.innerHTML = '<div class="fm-empty">' + t("folderEmpty") + '</div>';
     return;
   }
+  const mkw = (folderFilter || "").trim().toLowerCase() || null;
   folders.forEach((f, idx) => {
     const row = document.createElement("div");
     row.className = "fm-folder";
     list.appendChild(row);
-    // 扫描完成后构建层级；默认只显示根行
+    // 扫描完成后构建层级；过滤模式下由树内递归决定展示哪些节点
     scanFolderDetail(f.path).then(res => {
       if (!row.isConnected) return;
       row.innerHTML = "";
       const tree = res.tree || { path: f.path, name: f.name || f.path, tracks: 0, children: [] };
-      row.appendChild(fmNodeRow(tree, f, 0, idx));
+      const nodeEl = fmNodeRow(tree, f, 0, idx, mkw);
+      if (nodeEl) row.appendChild(nodeEl); else row.style.display = "none";
     });
   });
 }
 
+// 判断某目录节点或其子树中是否有名称/路径含关键词的节点（过滤用）
+function kwHasMatch(node, kw) {
+  if (!kw) return true;
+  if (((node.name || "") + " " + (node.path || "")).toLowerCase().includes(kw)) return true;
+  return (node.children || []).some(c => kwHasMatch(c, kw));
+}
+
 // 构建一个目录节点（行 + 子级容器）
-function fmNodeRow(node, f, depth, rootIdx) {
+function fmNodeRow(node, f, depth, rootIdx, kw) {
+  // 过滤模式下：本节点及其子树均无匹配 → 整棵不渲染
+  if (kw && !kwHasMatch(node, kw)) return null;
   const wrap = document.createElement("div");
   wrap.className = "fm-node";
   const isRoot = depth === 0;
@@ -5062,7 +5163,8 @@ function fmNodeRow(node, f, depth, rootIdx) {
   const tri = document.createElement("button");
   tri.className = "fm-tri";
   if (hasKids) {
-    const open = fmExpanded.has(normPath(node.path));
+    const fkey = normPath(node.path);
+    const open = kw ? true : fmExpanded.has(fkey);
     tri.textContent = "▶"; // 统一字形，靠旋转表示展开/收起
     if (open) tri.classList.add("open");
     tri.title = open ? t("folderCollapse") : t("folderExpand");
@@ -5073,7 +5175,7 @@ function fmNodeRow(node, f, depth, rootIdx) {
       if (willOpen) fmExpanded.add(key); else fmExpanded.delete(key);
       tri.classList.toggle("open", willOpen);
       tri.title = willOpen ? t("folderCollapse") : t("folderExpand");
-      syncFmKids(wrap, node, f, depth, rootIdx);
+      syncFmKids(wrap, node, f, depth, rootIdx, kw);
     });
   } else {
     tri.classList.add("fm-tri-empty");
@@ -5114,20 +5216,28 @@ function fmNodeRow(node, f, depth, rootIdx) {
     head.appendChild(remove);
   }
   wrap.appendChild(head);
-  syncFmKids(wrap, node, f, depth, rootIdx);
+  syncFmKids(wrap, node, f, depth, rootIdx, kw);
   return wrap;
 }
 
 // 按展开状态渲染/移除某节点的子级容器
-function syncFmKids(wrap, node, f, depth, rootIdx) {
+function syncFmKids(wrap, node, f, depth, rootIdx, kw) {
   const old = wrap.querySelector(":scope > .fm-kids");
   if (old) old.remove();
   if (!node.children || !node.children.length) return;
-  if (!fmExpanded.has(normPath(node.path))) return;
+  const key = normPath(node.path);
+  // 过滤模式下强制展开以显示匹配子级（否则匹配的子节点看不到）；默认仅按展开状态渲染
+  if (!kw && !fmExpanded.has(key)) return;
+  let kids = node.children;
+  if (kw) kids = kids.filter(ch => kwHasMatch(ch, kw));
+  if (!kids.length) return;
   const box = document.createElement("div");
   box.className = "fm-kids";
-  node.children.forEach(ch => box.appendChild(fmNodeRow(ch, f, depth + 1, rootIdx)));
-  wrap.appendChild(box);
+  kids.forEach(ch => {
+    const sub = fmNodeRow(ch, f, depth + 1, rootIdx, kw);
+    if (sub) box.appendChild(sub);
+  });
+  if (box.children.length) wrap.appendChild(box);
 }
 
 // 子目录勾选状态：默认包含，只记录被显式取消的路径
@@ -5375,6 +5485,7 @@ function plReorderTabs(fromId, toId) {
 
 // 在“⋮”按钮处定位并显示下拉菜单
 function plMoreShow() {
+  closeAllFloaters("plMoreMenu");
   const m = document.getElementById("plMoreMenu");
   if (!m || !plMoreBtn) return;
   plMoreRebuild();
@@ -5482,7 +5593,7 @@ function plCtxMenu(e, p) {
     document.getElementById("plMenuDup"), document.getElementById("plMenuDelete")]
     .some(el => el.style.display !== "none");
   if (!any) { plTarget = null; return; }
-  closeCtxMenu(); closeGrpMenu(); closeLyrMenu();
+  closeAllFloaters("plMenu");
   m.classList.remove("hidden");
   const mw = m.offsetWidth, mh = m.offsetHeight;
   let x = e.clientX, y = e.clientY;
@@ -5572,6 +5683,7 @@ function toggleMenu(open) {
   const d = document.getElementById("menuDropdown");
   const b = document.getElementById("btnMenu");
   const show = open === undefined ? !d.classList.contains("open") : open;
+  if (show) closeAllFloaters("menuDropdown");
   d.classList.toggle("open", show);
   b.classList.toggle("open", show);
 }
@@ -5599,7 +5711,7 @@ ctxSetPlayingBtn = document.getElementById("ctxSetPlaying");
 
 function openCtxMenu(e, idx) {
   ctxTarget = idx;
-  closeGrpMenu(); closeLyrMenu();
+  closeAllFloaters("ctxMenu");
   // “我喜爱的”为聚合列表，右键不提供“从列表中移除”；“专辑播放”可手动删除，保留该菜单
   const onFav = !!(plActive() && plActive().isFav);
   ctxRemoveBtn.style.display = onFav ? "none" : "";
@@ -5619,7 +5731,7 @@ let grpTarget = -1; // 目标分组的首曲 tracks 索引
 const grpMenuEl = document.getElementById("grpMenu");
 const grpRemoveBtn = document.getElementById("grpRemove");
 function openGrpMenu(e) {
-  closeCtxMenu(); closeLyrMenu();
+  closeAllFloaters("grpMenu");
   // “我喜爱的”为聚合列表，右键不提供“整组从列表中移除”
   const onFav = !!(plActive() && plActive().isFav);
   grpRemoveBtn.style.display = onFav ? "none" : "";
