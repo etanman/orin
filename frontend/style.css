@@ -1167,7 +1167,10 @@ body.light .fm-add:hover { filter: none; background: #e2e2e7; }
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
   font-size: 13px; color: var(--text); cursor: pointer;
 }
-.fm-self input { flex: none; accent-color: var(--accent2); cursor: pointer; }
+/* 勾选色固定黑白：不绑定 --accent2（applyTheme 会把它写成三元组字符串，
+   对 accent-color 是非法值导致回退为浏览器默认蓝色） */
+.fm-self input { flex: none; accent-color: #fff; cursor: pointer; }
+body.light .fm-self input { accent-color: #2f2f34; }
 .fm-count { flex: none; font-size: 11px; color: var(--muted); }
 
 /* 文件夹播放列表的标签图标 */

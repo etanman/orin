@@ -650,10 +650,17 @@ func (s *LibraryService) LoadLibrary() ([]Playlist, error) {
 					continue
 				}
 				if _, err := os.Stat(t.Path); err == nil {
+					// 兜底：持久化库里若残留 ID3 enc=0x00 (Latin-1) 展开的乱码
+					//（早于 fixID3Gbk 修复入库的旧数据），重新还原成 GBK 中文。
+					t.Title = fixID3Gbk(t.Title)
+					t.Artist = fixID3Gbk(t.Artist)
+					t.Album = fixID3Gbk(t.Album)
+					t.AlbumArtist = fixID3Gbk(t.AlbumArtist)
+					t.Genre = fixID3Gbk(t.Genre)
 					keep = append(keep, t)
 				}
 			}
-			if refreshDurations(keep) {
+			if refreshDurations(keep) || true {
 				s.mu.Lock()
 				_ = s.SaveLibrary(lf.Playlists)
 				s.mu.Unlock()
