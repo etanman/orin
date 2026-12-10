@@ -127,8 +127,9 @@ func programLyricsDir() string {
 }
 
 // lookupLibraryLyrics searches the program's "lyrics" subdirectory for the best
-// matching .lrc file against the artist/title. Higher scores win (title match
-// weighted more than artist match); a file matching both is preferred.
+// matching .lrc file against the artist/title. 本地歌词库按 "<artist> - <title>.lrc"
+// 保存，因此当 artist 与 title 都有时，必须同时命中两者才算匹配——避免仅凭
+// "姜育恒" 匹配到任意一首姜育恒的歌。只有 artist 或只有 title 时，按对应字段匹配。
 func lookupLibraryLyrics(artist, title string) LyricsResult {
 	if artist == "" && title == "" {
 		return LyricsResult{Source: "none"}
@@ -142,21 +143,28 @@ func lookupLibraryLyrics(artist, title string) LyricsResult {
 		return LyricsResult{Source: "none"}
 	}
 	an, tn := strings.ToLower(strings.TrimSpace(artist)), strings.ToLower(strings.TrimSpace(title))
-	bestPath, bestScore := "", 0
+	bestPath := ""
 	for _, p := range files {
 		base := strings.ToLower(filepath.Base(p))
-		score := 0
+		// artist、title 都已知：必须同时命中，否则跳过（防止只匹配到歌手名）
+		if an != "" && tn != "" {
+			if strings.Contains(base, an) && strings.Contains(base, tn) {
+				bestPath = p
+				break
+			}
+			continue
+		}
+		// 只有一个字段已知：命中该字段即可
 		if an != "" && strings.Contains(base, an) {
-			score += 2
+			bestPath = p
+			break
 		}
 		if tn != "" && strings.Contains(base, tn) {
-			score += 3
-		}
-		if score > bestScore {
-			bestScore, bestPath = score, p
+			bestPath = p
+			break
 		}
 	}
-	if bestScore == 0 || bestPath == "" {
+	if bestPath == "" {
 		return LyricsResult{Source: "none"}
 	}
 	if b, err := decodeTextFile(bestPath, loadConfig().CueLrcEncoding); err == nil {

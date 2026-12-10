@@ -11,7 +11,7 @@
 # =============================================================================
 param(
     [switch]$BuildExe,          # rebuild orin.exe via build.ps1 before packaging
-    [string]$Version = "1.7.0",
+    [string]$Version = "1.8.0",
     [string]$IsccPath = ""
 )
 

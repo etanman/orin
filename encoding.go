@@ -65,23 +65,41 @@ func decodeTextFile(path, forced string) (string, error) {
 // 这里先把 U+0000~U+00FF 的每个 rune 还原成单字节得到原始标签字节，再交给
 // decodeTextBytes 统一处理：UTF-8 优先，失败则按 forced 指定的编码（auto 时回退
 // GB18030）解码。纯 ASCII 或含真实多字节字符（正常 UTF-8 标签）的字符串原样返回。
+//
+// auto 下用"非 ASCII 字节占比"区分 Latin-1 与中文：海外标签（如 iTunes 的硬空格
+// 0xA0=U+00A0，如 "Brett\xa0Anderson"）几乎全是 ASCII，非 ASCII 占比极低，若按 GB18030
+// 会把 0xA0 与相邻 ASCII 误组成汉字产生乱码，故非 ASCII 占比<30% 时按 Windows-1252
+// （Latin-1 超集，即 dhowden/tag 展开的本真编码）解码；否则按中文 GB18030。
 func fixTagEncoding(s string, forced string) string {
 	if s == "" {
 		return s
 	}
 	var b []byte
-	hasHi := false
+	hi := 0
 	for _, r := range s {
 		if r > 0xFF {
 			return s // 含真实多字节字符，已是正常 UTF-8
 		}
 		b = append(b, byte(r))
 		if r > 0x7F {
-			hasHi = true
+			hi++
 		}
 	}
-	if !hasHi {
+	if hi == 0 {
 		return s // 纯 ASCII，正常
 	}
-	return decodeTextBytes(b, forced)
+	// 用户手动指定编码：交由 decodeTextBytes（含 UTF-8 优先判断）处理
+	if forced != "" && forced != "auto" {
+		return decodeTextBytes(b, forced)
+	}
+	// auto：非 ASCII 占比低 → 更可能是 Latin-1/1252 文本（如 U+00A0 硬空格）
+	if hi*10 < len(b)*3 {
+		if out, err := charmap.Windows1252.NewDecoder().Bytes(b); err == nil {
+			return string(out)
+		}
+	}
+	if out, err := simplifiedchinese.GB18030.NewDecoder().Bytes(b); err == nil {
+		return string(out)
+	}
+	return string(b)
 }
