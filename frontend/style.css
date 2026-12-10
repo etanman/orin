@@ -859,9 +859,12 @@ body.light .pl-add:hover { background: var(--panel2); }
 .track {
   display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px;
   cursor: pointer; transition: background .15s; border: 1px solid transparent;
+  outline: none; /* 去掉点击选中后浏览器默认 focus 外描边，避免「描边变宽」 */
 }
 .track:hover { background: var(--panel2); }
 .track.playing { background: rgba(var(--accent), .12); border-color: rgba(var(--accent), .3); }
+/* 深色主题下 --accent 为白色，选中/播放条目的描边若用 accent 会刺眼偏宽；改灰 */
+body:not(.light) .track.playing { border-color: rgba(255,255,255,.18); }
 .track.dragging { opacity: .4; }
 .track.drag-over { border-top: 2px solid var(--accent); }
 /* 拖入/重排的插入位置指示线 */

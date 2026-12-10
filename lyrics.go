@@ -28,8 +28,9 @@ type LyricsResult struct {
 //  1. local lyrics library in the program's "lyrics" subdirectory
 //  2. lyrics embedded in the audio file metadata
 //  3. bundled sibling .lrc file
-//  4. online sources (NetEase → QQ Music → LRCLIB). NetEase / QQ music cover
-//     Chinese songs far better than LRCLIB alone, so they are tried first.
+//  4. online sources (QQ Music → Kugou → Gecimi → NetEase → LRCLIB). QQ / Kugou /
+//     Gecimi / NetEase cover Chinese songs far better than LRCLIB alone, so they
+//     are tried first (LRCLIB 作为国际化兜底源放最后)。
 func (s *LyricsService) GetLyrics(artist, title, lyricPath, audioPath string) LyricsResult {
 	// 1) local lyrics library: <程序目录>/lyrics/*
 	if res := lookupLibraryLyrics(artist, title); res.Source != "none" {
@@ -61,9 +62,10 @@ func (s *LyricsService) GetLyrics(artist, title, lyricPath, audioPath string) Ly
 // 与 GetLyrics 不同，它跳过本地歌词库/音频内嵌/伴生 .lrc——因为“重新获取”
 // 的目的是换源重取，不应命中刚刚保存的本地缓存。
 //   skipFrom: 要跳过的来源，从下一个开始轮换。
-//     ""        → 从 网易云 开始
-//     "netease" → 从 QQ 音乐 开始
-//     "qq"      → 从 LRCLIB 开始（LRCLIB 是兜底源，最后一个）
+//     ""       → 从 QQ 音乐 开始
+//     "qq"     → 从 酷狗 开始
+//     "kugou"  → 从 网易云 开始
+//     "netease"→ 从 LRCLIB 开始（LRCLIB 是兜底源，其后绕回到 QQ）
 func (s *LyricsService) LyricsForce(artist, title, skipFrom string) LyricsResult {
 	if title == "" {
 		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
@@ -71,29 +73,40 @@ func (s *LyricsService) LyricsForce(artist, title, skipFrom string) LyricsResult
 	return s.fetchOnline(artist, title, skipFrom)
 }
 
-// fetchOnline 依次尝试 网易云 → QQ 音乐 → LRCLIB。
-// skipFrom 为要跳过的来源名（"" / "netease" / "qq"），从它之后开始轮换。
+// onlineSourceNames 在线源顺序，与 fromXxx 的调度及前端轮换保持一致：
+// QQ 音乐 → 酷狗(Kugou) → 网易云 → LRCLIB。
+var onlineSourceNames = []string{"qq", "kugou", "netease", "lrclib"}
+
+// fetchOnline 依次尝试 QQ 音乐 → 酷狗 → 网易云 → LRCLIB。
+// skipFrom 为要跳过的来源名（"" / "qq" / "kugou" / "netease"），
+// 从它之后开始轮换（若 skipFrom 是最后一个源，则绕回从头开始）。
 func (s *LyricsService) fetchOnline(artist, title, skipFrom string) LyricsResult {
 	keyword := strings.TrimSpace(title)
 	if artist != "" {
 		keyword = strings.TrimSpace(artist) + " " + keyword
 	}
-	// 决定从这个来源开始尝试
-	start := 0 // 0=netease 1=qq 2=lrclib
-	switch skipFrom {
-	case "netease":
-		start = 1
-	case "qq":
-		start = 2
+	// 决定从这个来源开始尝试：定位 skipFrom 的索引，从它的下一个开始
+	start := 0
+	for i, name := range onlineSourceNames {
+		if name == skipFrom {
+			start = i + 1
+			break
+		}
 	}
-	for i := start; i < 3; i++ {
+	// 若 skipFrom 是最后一个源（或未匹配），绕回从头开始
+	if start >= len(onlineSourceNames) {
+		start = 0
+	}
+	for i := start; i < len(onlineSourceNames); i++ {
 		var res LyricsResult
-		switch i {
-		case 0:
-			res = s.fromNetEase(keyword, artist, title)
-		case 1:
+		switch onlineSourceNames[i] {
+		case "qq":
 			res = s.fromQQ(keyword, artist, title)
-		case 2:
+		case "kugou":
+			res = s.fromKugou(keyword, artist, title)
+		case "netease":
+			res = s.fromNetEase(keyword, artist, title)
+		case "lrclib":
 			res = s.fromLRCLIB(artist, title)
 		}
 		if res.Source != "none" {
@@ -379,6 +392,81 @@ func (s *LyricsService) fromQQ(keyword, artist, title string) LyricsResult {
 		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 	}
 	return LyricsResult{Lines: parseLRC(string(dec)), Source: "qq", Title: title, Artist: artist}
+}
+
+// ===== 酷狗 Kugou（无 token，两段式）=====
+// 1) 搜索拿 hash：http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=..&page=1&pagesize=5
+// 2) 歌词搜索拿 id/accesskey：http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=..&hash=..
+// 3) 下载歌词（content 为 base64 的 LRC）：http://lyrics.kugou.com/download?ver=1&client=pc&id=..&accesskey=..&fmt=lrc&charset=utf8
+
+type kugouSearchResp struct {
+	Data struct {
+		Info []struct {
+			Hash       string `json:"hash"`
+			Songname   string `json:"songname"`
+			Singername string `json:"singername"`
+		} `json:"info"`
+	} `json:"data"`
+}
+
+type kugouLyricSearchResp struct {
+	// 注意：歌词搜索响应的 candidates 位于 JSON 顶层，不在 data 下
+	Candidates []struct {
+		ID        string `json:"id"`
+		Accesskey string `json:"accesskey"`
+	} `json:"candidates"`
+}
+
+type kugouDownResp struct {
+	// 注意：下载响应的 content 位于 JSON 顶层，不在 data 下
+	Content string `json:"content"` // base64 编码的 LRC
+}
+
+func (s *LyricsService) fromKugou(keyword, artist, title string) LyricsResult {
+	fail := LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	// 1) 搜索拿 hash，优先 songname 与标题完全一致者
+	su := "http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=" + url.QueryEscape(keyword) + "&page=1&pagesize=5"
+	b, err := getBytes(su, "http://m.kugou.com/")
+	if err != nil {
+		return fail
+	}
+	var sr kugouSearchResp
+	if err := json.Unmarshal(b, &sr); err != nil || len(sr.Data.Info) == 0 {
+		return fail
+	}
+	hash := sr.Data.Info[0].Hash
+	for _, so := range sr.Data.Info {
+		if strings.EqualFold(strings.TrimSpace(so.Songname), strings.TrimSpace(title)) {
+			hash = so.Hash
+			break
+		}
+	}
+	// 2) 歌词搜索拿 id/accesskey
+	lu := "http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=" + url.QueryEscape(keyword) + "&hash=" + url.QueryEscape(hash)
+	lb, err := getBytes(lu, "http://www.kugou.com/")
+	if err != nil {
+		return fail
+	}
+	var lr kugouLyricSearchResp
+	if err := json.Unmarshal(lb, &lr); err != nil || len(lr.Candidates) == 0 {
+		return fail
+	}
+	cd := lr.Candidates[0]
+	// 3) 下载歌词，content 为 base64 编码的 LRC
+	du := "http://lyrics.kugou.com/download?ver=1&client=pc&id=" + url.QueryEscape(cd.ID) + "&accesskey=" + url.QueryEscape(cd.Accesskey) + "&fmt=lrc&charset=utf8"
+	db, err := getBytes(du, "http://www.kugou.com/")
+	if err != nil {
+		return fail
+	}
+	var dr kugouDownResp
+	if err := json.Unmarshal(db, &dr); err != nil || dr.Content == "" {
+		return fail
+	}
+	dec, err := base64.StdEncoding.DecodeString(dr.Content)
+	if err != nil {
+		return fail
+	}
+	return LyricsResult{Lines: parseLRC(string(dec)), Source: "kugou", Title: title, Artist: artist}
 }
 
 // ===== LRCLIB（开源兜底）=====

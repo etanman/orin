@@ -245,7 +245,7 @@ const i18n = {
     saveFail:'保存失败', lyrLoading:'正在重新获取歌词…', lyrRefreshed:'歌词已更新',
     lyrLoadingBox:'加载歌词…', lyrFetching:'正在获取歌词', lyrNotFound:'未找到歌词（{t}）', lyrFetchFail:'歌词获取失败',
     lyrSrcLibrary:'© 本地歌词库', lyrSrcEmbedded:'© 音频内嵌歌词', lyrSrcFile:'© 本地歌词文件',
-    lyrSrcEase:'© 在线歌词 · 网易云', lyrSrcQQ:'© 在线歌词 · QQ 音乐', lyrSrcLrclib:'© 在线歌词 · LRCLIB',
+    lyrSrcEase:'© 在线歌词 · 网易云', lyrSrcQQ:'© 在线歌词 · QQ 音乐', lyrSrcKugou:'© 在线歌词 · 酷狗', lyrSrcLrclib:'© 在线歌词 · LRCLIB',
   },
   'zh-TW': {
     tbTitle:'未播放', loading:'正在載入…',
@@ -311,7 +311,7 @@ const i18n = {
     saveFail:'儲存失敗', lyrLoading:'正在重新獲取歌詞…', lyrRefreshed:'歌詞已更新',
     lyrLoadingBox:'載入歌詞…', lyrFetching:'正在取得歌詞', lyrNotFound:'未找到歌詞（{t}）', lyrFetchFail:'歌詞取得失敗',
     lyrSrcLibrary:'© 本機歌詞庫', lyrSrcEmbedded:'© 音訊內嵌歌詞', lyrSrcFile:'© 本機歌詞檔案',
-    lyrSrcEase:'© 線上歌詞 · 網易雲', lyrSrcQQ:'© 線上歌詞 · QQ 音樂', lyrSrcLrclib:'© 線上歌詞 · LRCLIB',
+    lyrSrcEase:'© 線上歌詞 · 網易雲', lyrSrcQQ:'© 線上歌詞 · QQ 音樂', lyrSrcKugou:'© 線上歌詞 · 酷狗', lyrSrcLrclib:'© 線上歌詞 · LRCLIB',
   },
   en: {
     tbTitle:'Not Playing', loading:'Loading…',
@@ -380,7 +380,7 @@ const i18n = {
     saveFail:'Save failed', lyrLoading:'Re-fetching lyrics…', lyrRefreshed:'Lyrics updated',
     lyrLoadingBox:'Loading lyrics…', lyrFetching:'Getting lyrics', lyrNotFound:'Lyrics not found ({t})', lyrFetchFail:'Failed to get lyrics',
     lyrSrcLibrary:'© Local lyrics library', lyrSrcEmbedded:'© Embedded lyrics', lyrSrcFile:'© Local lyrics file',
-    lyrSrcEase:'© Online lyrics · NetEase', lyrSrcQQ:'© Online lyrics · QQ Music', lyrSrcLrclib:'© Online lyrics · LRCLIB',
+    lyrSrcEase:'© Online lyrics · NetEase', lyrSrcQQ:'© Online lyrics · QQ Music', lyrSrcKugou:'© Online lyrics · Kugou', lyrSrcLrclib:'© Online lyrics · LRCLIB',
   },
 };
 function applyLocale() {
@@ -3452,6 +3452,7 @@ async function loadLyricsFor(t) {
       lyricsSource === "file" ? translate("lyrSrcFile") :
       lyricsSource === "ease" ? translate("lyrSrcEase") :
       lyricsSource === "qq" ? translate("lyrSrcQQ") :
+      lyricsSource === "kugou" ? translate("lyrSrcKugou") :
       lyricsSource === "lrclib" ? translate("lyrSrcLrclib") : "";
     meta.textContent = srcLabel + " — " + (t.title || "") + " / " + (t.artist || "");
     lyricFollow = !!playing; // 新曲目恢复跟随（若正在播放）
@@ -5833,7 +5834,10 @@ const lyrSaveBtn = document.getElementById("lyrSave");
 const lyricsPanel = document.getElementById("panel-lyrics");
 
 function openLyrMenu(e) {
-  if (lyrics.length === 0) return;
+  // 无歌词时仍允许打开菜单（保留“重新获取歌词”），仅隐藏依赖歌词的复制/保存项
+  const hasLyrics = lyrics.length > 0;
+  if (lyrCopyBtn) lyrCopyBtn.style.display = hasLyrics ? "" : "none";
+  if (lyrSaveBtn) lyrSaveBtn.style.display = hasLyrics ? "" : "none";
   closeGrpMenu(); closeCtxMenu();
   lyrMenuEl.classList.remove("hidden");
   const mw = lyrMenuEl.offsetWidth, mh = lyrMenuEl.offsetHeight;
@@ -5949,11 +5953,13 @@ lyrRefreshBtn.addEventListener("click", async () => {
   if (!t) { closeLyrMenu(); return; }
   closeLyrMenu();
   const { artist = "", title = "" } = t;
-  // 依据当前来源决定跳过的源，实现 网易云 → QQ → LRCLIB → 网易云 轮换
+  // 依据当前来源决定跳过的源，实现 QQ → 酷狗 → 歌词千寻 → 网易云 → LRCLIB → QQ 轮换
+  // （后端 fetchOnline 会跳过 skipFrom 指向的源，从其下一个开始；lrclib 为末源，留空即从 QQ 绕回）
   const skipFrom =
-    lyricsSource === "ease" ? "netease" :
     lyricsSource === "qq" ? "qq" :
-    lyricsSource === "lrclib" ? "" : ""; // 无来源（本地/未命中）→ 从网易云开始
+    lyricsSource === "kugou" ? "kugou" :
+    lyricsSource === "ease" ? "netease" :
+    ""; // 无来源（本地/未命中）或 LRCLIB → 从 QQ 开始
   const meta = document.getElementById("lyricsMeta");
   const box = document.getElementById("lyrics");
   showLoading(translate("lyrLoading") || "正在重新获取歌词…");
@@ -5978,6 +5984,7 @@ lyrRefreshBtn.addEventListener("click", async () => {
     const srcLabel =
       lyricsSource === "ease" ? translate("lyrSrcEase") :
       lyricsSource === "qq" ? translate("lyrSrcQQ") :
+      lyricsSource === "kugou" ? translate("lyrSrcKugou") :
       lyricsSource === "lrclib" ? translate("lyrSrcLrclib") : "";
     meta.textContent = srcLabel + " — " + (t.title || "") + " / " + (t.artist || "");
     lyricFollow = !!playing;
