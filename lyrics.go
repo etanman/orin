@@ -475,7 +475,7 @@ type lrclibTrack struct {
 	TrackName    string `json:"trackName"`
 	ArtistName   string `json:"artistName"`
 	AlbumName    string `json:"albumName"`
-	Duration     int    `json:"duration"`
+	Duration     float64 `json:"duration"`
 	Instrumental bool   `json:"instrumental"`
 	PlainLyrics  string `json:"plainLyrics"`
 	SyncedLyrics string `json:"syncedLyrics"`
