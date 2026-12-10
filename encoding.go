@@ -11,7 +11,6 @@ import (
 	"golang.org/x/text/encoding/korean"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/encoding/traditionalchinese"
-	"golang.org/x/text/transform"
 )
 
 // cueLrcEncodings 是用户可手动指定的 CUE/LRC 编码 -> x/text 解码器。
@@ -58,14 +57,15 @@ func decodeTextFile(path, forced string) (string, error) {
 	return decodeTextBytes(b, forced), nil
 }
 
-// fixID3Gbk 修复 ID3 enc=0x00 (ISO-8859-1) 标签被逐字节展开成合法 UTF-8 的中文乱码。
+// fixTagEncoding 修复音频标签（ID3 等）被逐字节展开成"合法但混乱" UTF-8 的非 UTF-8 文本。
 //
-// dhowden/tag 按 Latin-1 解码时会先把每个原始字节转成对应 U+00xx 的 UTF-8（如 0xCA
-// → "Ê"，字节 C3 8A）。若标签实际用 GBK 写入中文，m.Title() 返回的就是一串"合法但
-// 混乱"的 UTF-8，utf8.ValidString 判定为真，普通 GBK 兜底不会触发。这里把 U+0000~
-// U+00FF 的每个 rune 还原成单字节，得到原始标签字节，再对非 UTF-8 的做 GBK→UTF-8。
-// 纯 ASCII 或含真实多字节字符（正常 UTF-8 标签）的字符串原样返回，不会误伤。
-func fixID3Gbk(s string) string {
+// dhowden/tag 对 enc=0x00 (ISO-8859-1) 标签按 Latin-1 解码，把每个原始字节转成对应
+// U+00xx 的 UTF-8（如 0xCA → "Ê"，字节 C3 8A），于是以 GBK/Big5/Shift_JIS 等编码写入
+// 的标签就变成一串合法却混乱的 UTF-8，utf8.ValidString 判定为真、普通 GBK 兜底不触发。
+// 这里先把 U+0000~U+00FF 的每个 rune 还原成单字节得到原始标签字节，再交给
+// decodeTextBytes 统一处理：UTF-8 优先，失败则按 forced 指定的编码（auto 时回退
+// GB18030）解码。纯 ASCII 或含真实多字节字符（正常 UTF-8 标签）的字符串原样返回。
+func fixTagEncoding(s string, forced string) string {
 	if s == "" {
 		return s
 	}
@@ -83,11 +83,5 @@ func fixID3Gbk(s string) string {
 	if !hasHi {
 		return s // 纯 ASCII，正常
 	}
-	if utf8.Valid(b) {
-		return s // 还原字节仍是合法 UTF-8（如本来标 UTF-8 却被当 Latin-1），原样
-	}
-	if dec, _, err := transform.String(simplifiedchinese.GBK.NewDecoder(), string(b)); err == nil && utf8.ValidString(dec) {
-		return dec
-	}
-	return s
+	return decodeTextBytes(b, forced)
 }

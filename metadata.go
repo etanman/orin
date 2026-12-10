@@ -57,12 +57,14 @@ func scanAudioFile(path string) Track {
 		// dhowden/tag 对 ID3 enc=0x00 (ISO-8859-1) 会把每个字节按 Latin-1 转成
 		// 合法 UTF-8 字符串（如 0xCA → "Ê"(C3 8A)），中文若以 GBK 写入就会被展开成
 		// 合法但混乱的 UTF-8，utf8.ValidString 判定为真、普通 GBK 兜底不会触发。
-		// fixID3Gbk 先按 rune 还原原始字节，再对非 UTF-8 的做 GBK→UTF-8 还原。
-		t.Title = fixID3Gbk(m.Title())
-		t.Artist = fixID3Gbk(m.Artist())
-		t.Album = fixID3Gbk(m.Album())
-		t.AlbumArtist = fixID3Gbk(m.AlbumArtist())
-		t.Genre = fixID3Gbk(m.Genre())
+		// fixTagEncoding 先按 rune 还原原始字节，再交给 decodeTextBytes 按用户所选
+		// 编码（"字符编码"设置，auto 时回退 GB18030）解码还原。
+		encStr := loadConfig().CueLrcEncoding
+		t.Title = fixTagEncoding(m.Title(), encStr)
+		t.Artist = fixTagEncoding(m.Artist(), encStr)
+		t.Album = fixTagEncoding(m.Album(), encStr)
+		t.AlbumArtist = fixTagEncoding(m.AlbumArtist(), encStr)
+		t.Genre = fixTagEncoding(m.Genre(), encStr)
 		if tn, tot := m.Track(); tn > 0 {
 			t.TrackNo, t.TrackTotal = tn, tot
 		}
