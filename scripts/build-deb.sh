@@ -16,14 +16,14 @@
 # build 约束为准）。本脚本的 Depends 按 4.1/GTK3 运行时库声明。
 #
 # 用法：bash scripts/build-deb.sh [架构]
-#   ARCH 默认 amd64；版本默认 1.7.0，可 VERSION= 覆盖。
+#   ARCH 默认 amd64；版本默认 1.8.0，可 VERSION= 覆盖。
 # =============================================================================
 set -euo pipefail
 
 APP_NAME="orin"
 APP_DISP="Orin"
 ARCH="${1:-amd64}"
-VERSION="${VERSION:-1.7.0}"
+VERSION="${VERSION:-1.8.0}"
 INSTALL_DIR="/opt/orin"     # 二进制 + plugins 都装这里
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
