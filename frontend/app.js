@@ -3808,6 +3808,7 @@ function renderAlbumPage() {
       card.querySelector(".album-cover").classList.add("no-cover");
     }
   });
+  updateAlbumPager(pages);
 }
 
 // ===== 专辑分页条 =====
