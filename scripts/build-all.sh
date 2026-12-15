@@ -19,6 +19,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ARCH="${ARCH:-amd64}"
 cd "$ROOT"
+# 版本号唯一来源：根目录 VERSION 文件
+VERSION="${VERSION:-$(tr -d '[:space:]' < VERSION)}"
 
 echo "=============================================="
 echo " Orin player Linux 构建（ARCH=$ARCH）"
@@ -69,7 +71,7 @@ GOOS=linux GOARCH="$ARCH" CGO_ENABLED=1 \
 
 # ---------- 5. 打包 deb -------------------------------------------------------
 echo ">> [5/5] 打包 deb ..."
-VERSION=1.8.1 ARCH="$ARCH" bash scripts/build-deb.sh "$ARCH"
+VERSION="$VERSION" ARCH="$ARCH" bash scripts/build-deb.sh "$ARCH"
 
 echo ""
-echo "全部完成。产物：$ROOT/orin_1.8.1_linux_${ARCH}.deb"
+echo "全部完成。产物：$ROOT/orin_${VERSION}_linux_${ARCH}.deb"

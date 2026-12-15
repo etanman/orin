@@ -23,10 +23,11 @@ set -euo pipefail
 APP_NAME="orin"
 APP_DISP="Orin"
 ARCH="${1:-amd64}"
-VERSION="${VERSION:-1.8.1}"
 INSTALL_DIR="/opt/orin"     # 二进制 + plugins 都装这里
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# 版本号唯一来源：根目录 VERSION 文件
+VERSION="${VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
 LIB_DIR="$ROOT/scripts/lib"
 PKG_ROOT="${PKG_ROOT:-$ROOT/scripts/.deb/$APP_NAME-$VERSION-$ARCH}"
 

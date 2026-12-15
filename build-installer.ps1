@@ -11,13 +11,16 @@
 # =============================================================================
 param(
     [switch]$BuildExe,          # rebuild orin.exe via build.ps1 before packaging
-    [string]$Version = "1.8.1",
+    [string]$Version = "",
     [string]$IsccPath = ""
 )
 
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
 Set-Location $Root
+
+# 未显式指定 -Version 时，从根目录 VERSION 文件读取（唯一版本来源）
+if (-not $Version) { $Version = (Get-Content "VERSION" -Raw).Trim() }
 
 # ---------- 1) locate ISCC.exe ----------------------------------------------
 if ($IsccPath -and (Test-Path $IsccPath)) {

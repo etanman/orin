@@ -1,8 +1,10 @@
 package main
 
 import (
+	_ "embed"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -86,8 +88,14 @@ func (s *AppService) Quit() {
 	}
 }
 
+// 版本号唯一来源是根目录 VERSION 文件，编译时嵌入二进制；
+// 各平台打包脚本也统一读该文件，避免多处硬编码导致发版漏改。
+//
+//go:embed VERSION
+var buildVersion string
+
 func (s *AppService) GetAppVersion() string {
-	return "1.8.1"
+	return strings.TrimSpace(buildVersion)
 }
 
 // OpenURL 用系统默认浏览器打开外部链接（跨平台）。

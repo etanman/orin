@@ -8,6 +8,8 @@
 ;   单独手动：ISCC.exe installer.iss
 ; =============================================================================
 
+; 版本号唯一来源是根目录 VERSION 文件，正常由 build-installer.ps1 读取后
+; 通过 ISCC /dMyAppVersion=... 传入。下面的值仅是手动运行 ISCC 时的兜底。
 #ifndef MyAppVersion
   #define MyAppVersion "1.8.1"
 #endif

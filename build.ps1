@@ -10,6 +10,9 @@ param(
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
+# 版本号唯一来源：根目录 VERSION 文件
+$Version = (Get-Content "VERSION" -Raw).Trim()
+
 # miniaudio (malgo) 通过 cgo 集成，需要 MSYS2 ucrt64 gcc 工具链。
 # 必须把 MSYS2 bin 前置到 PATH，否则 gcc 找不到其子程序，链接会静默失败
 # （link.exe: running gcc.exe failed: exit status 1，无可见错误信息）。
@@ -24,7 +27,7 @@ if (Test-Path "C:\msys64\ucrt64\bin\gcc.exe") {
 Write-Host "Embedding icon resource (go-winres)..." -ForegroundColor Cyan
 & go-winres simply --icon orin-mini.png --manifest gui --out rsrc --arch amd64 `
     --product-name "Orin" --file-description "Orin" `
-    --product-version 1.8.1 --file-version 1.8.1
+    --product-version $Version --file-version $Version
 if ($LASTEXITCODE -ne 0) {
     Write-Host "go-winres failed, exit code $LASTEXITCODE" -ForegroundColor Red
     exit $LASTEXITCODE
