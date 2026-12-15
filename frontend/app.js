@@ -3202,14 +3202,34 @@ function stripIdioms(text, list) {
   for (const p of list) s = s.split(p).join("");
   return s;
 }
+// 天气词前面紧邻否定词（"不下雨/没有雨"），不视作天气主题
+const weatherNegLast = ["不", "没", "无", "未", "别", "非", "不再", "不会", "没有", "未曾", "从未", "全无", "毫无", "未有", "再也不用", "不再有"];
+function weatherNegatedAll(text, literals) {
+  if (!literals) return false;
+  let total = 0, neg = 0;
+  for (const lit of literals) {
+    let idx = -1;
+    while ((idx = text.indexOf(lit, idx + 1)) !== -1) {
+      total++;
+      const start = Math.max(0, idx - 3);
+      const before = text.slice(start, idx);
+      if (weatherNegLast.some(n => before.indexOf(n) !== -1)) neg++;
+    }
+  }
+  return total > 0 && neg === total;
+}
 function detectRain(track, lyricsArr) {
   const title = (track && track.title) || "";
   const body = (lyricsArr || []).map(l => (l && l.text) || "").join("\n");
   const cleanTitle = stripIdioms(title, rainIdioms);
   const cleanBody = stripIdioms(body, rainIdioms);
-  // 1) 标题命中即触发（歌名就是主题）
-  if (rainLatinRe.test(cleanTitle)) return true;
-  if (rainKeywords.some(kw => cleanTitle.includes(kw))) return true;
+  // 整首歌词都在否定天气词时跳过
+  if (weatherNegatedAll(cleanBody, ["雨"])) return false;
+  // 标题命中即触发；标题若在否定则不因标题触发
+  if (!weatherNegatedAll(cleanTitle, ["雨"])) {
+    if (rainLatinRe.test(cleanTitle)) return true;
+    if (rainKeywords.some(kw => cleanTitle.includes(kw))) return true;
+  }
   // 2) 正文里明确的降水描写
   if (rainLatinRe.test(cleanBody)) return true;
   if (rainStrongRe.test(cleanBody)) return true;
@@ -3298,9 +3318,13 @@ function detectSnow(track, lyricsArr) {
   const body = (lyricsArr || []).map(l => (l && l.text) || "").join("\n");
   const cleanTitle = stripIdioms(title, snowIdioms);
   const cleanBody = stripIdioms(body, snowIdioms);
-  // 1) 标题命中即触发
-  if (snowLatinRe.test(cleanTitle)) return true;
-  if (snowKeywords.some(kw => cleanTitle.includes(kw))) return true;
+  // 整首歌词都在否定天气词时跳过
+  if (weatherNegatedAll(cleanBody, ["雪"])) return false;
+  // 标题命中即触发；标题若在否定则不因标题触发
+  if (!weatherNegatedAll(cleanTitle, ["雪"])) {
+    if (snowLatinRe.test(cleanTitle)) return true;
+    if (snowKeywords.some(kw => cleanTitle.includes(kw))) return true;
+  }
   // 2) 正文里明确的下雪描写
   if (snowLatinRe.test(cleanBody)) return true;
   if (snowStrongRe.test(cleanBody)) return true;
