@@ -3191,7 +3191,8 @@ const rainLatinRe = /\b(?:rain(?:y|ing|ed|s|drop|drops|fall|falls|storm|storms)?
 const rainIdioms = [
   "风雨之后", "风雨过后", "风雨同舟", "风雨无阻", "风雨兼程", "风风雨雨",
   "经历风雨", "历经风雨", "呼风唤雨", "春风化雨", "腥风血雨", "枪林弹雨",
-  "未雨绸缪", "风吹雨打", "满城风雨", "沐雨栉风"
+  "未雨绸缪", "风吹雨打", "满城风雨", "沐雨栉风",
+  "雨过天晴", "雨过天青" // 雨已停、天放晴，与“雨天”相反，不触发雨特效
 ];
 // 明确的降水描写（强信号）
 const rainStrongRe = /下雨|大雨|小雨|暴雨|阵雨|雷雨|烟雨|夜雨|听雨|春雨|夏雨|秋雨|冬雨|雨滴|雨点|雨声|雨水|雨季|雨夜|雨幕|雨丝|雨帘|落雨|雨落|飘雨/;
@@ -3283,13 +3284,15 @@ function startRain() {
     }
   }, 20);
 }
-// 检查当前曲目+歌词是否命中雨关键词，且歌词面板可见时 → 启动/停止
-function checkRain() {
+// 统一检查天气特效：雨、雪同时命中时不出现任何特效，避免雨雪混杂
+function checkWeather() {
   const panel = document.getElementById("panel-lyrics");
-  if (!panel || panel.classList.contains("hidden")) { stopRain(); return; }
-  const hit = detectRain(playingTrack, lyrics);
-  if (hit && !rainActive) startRain();
-  else if (!hit && rainActive) stopRain();
+  if (!panel || panel.classList.contains("hidden")) { stopRain(); stopSnow(); return; }
+  const rainHit = detectRain(playingTrack, lyrics);
+  const snowHit = detectSnow(playingTrack, lyrics);
+  if (rainHit && snowHit) { stopRain(); stopSnow(); return; }
+  if (rainHit) { if (!rainActive) startRain(); } else if (rainActive) stopRain();
+  if (snowHit) { if (!snowActive) startSnow(); } else if (snowActive) stopSnow();
 }
 
 // ===== 彩蛋：雪特效（歌词/歌名含多语言"雪"关键词时在歌词面板启用） =====
@@ -3333,6 +3336,7 @@ function detectSnow(track, lyricsArr) {
   const n = (cleanBody.match(/雪/g) || []).length;
   return n >= 2;
 }
+const SNOW_SPEED_MIN = 2.2, SNOW_SPEED_MAX = 3.5;   // 单片下落速度范围（px/帧，更新间隔 30ms）
 let snowActive = false, snowSpawnTimer = null, snowUpdateTimer = null;
 function stopSnow() {
   if (!snowActive) return;
@@ -3388,7 +3392,7 @@ function startSnow() {
     flake.dataset.size = size.toFixed(2);
     flake.dataset.y = (-size).toFixed(2);
     flake.dataset.baseX = baseX;
-    flake.dataset.speed = (0.35 + Math.random() * 1.0).toFixed(2);   // 0.35~1.35 px/帧
+    flake.dataset.speed = (SNOW_SPEED_MIN + Math.random() * (SNOW_SPEED_MAX - SNOW_SPEED_MIN)).toFixed(2);
     flake.dataset.amp = (7 + Math.random() * 16).toFixed(1);         // 摇摆振幅 7~23px（更轻）
     flake.dataset.freq = (0.0022 + Math.random() * 0.005).toFixed(4); // 摇摆频率（更缓）
     flake.dataset.phase = (Math.random() * Math.PI * 2).toFixed(3);
@@ -3435,15 +3439,6 @@ function startSnow() {
     }
   }, 30);
 }
-// 检查当前曲目+歌词是否命中雪关键词，且歌词面板可见时 → 启动/停止
-function checkSnow() {
-  const panel = document.getElementById("panel-lyrics");
-  if (!panel || panel.classList.contains("hidden")) { stopSnow(); return; }
-  const hit = detectSnow(playingTrack, lyrics);
-  if (hit && !snowActive) startSnow();
-  else if (!hit && snowActive) stopSnow();
-}
-
 // ===== 歌词 =====
 async function loadLyricsFor(t) {
   const meta = document.getElementById("lyricsMeta");
@@ -3458,8 +3453,7 @@ async function loadLyricsFor(t) {
     if (lyrics.length === 0) {
       box.innerHTML = '<div class="lyric-empty">' + translate("noLyrics") + '</div>';
       meta.textContent = translate("lyrNotFound", { t: t.title || "" });
-      checkRain(); // 就算没歌词，歌名命中雨关键词也该下雨
-      checkSnow();
+      checkWeather();
       return;
     }
     box.innerHTML = "";
@@ -3484,12 +3478,10 @@ async function loadLyricsFor(t) {
     applyLyricCentering(); // 歌词已重建，重算首尾居中的上下留白
     updateLyrics(Number(document.getElementById("seek").value) * 1000 || 0);
     if (lyrBox.clientHeight > 0) alignLyricsToCurrent(false); // 面板可见时立即定位
-    checkRain(); // 新曲目歌词加载完成，检查是否需要启动雨特效
-    checkSnow();
+    checkWeather();
   } catch (e) {
     box.innerHTML = '<div class="lyric-empty">' + translate("lyrFetchFail") + '</div>';
-    checkRain();
-    checkSnow();
+    checkWeather();
   }
 }
 
@@ -3905,8 +3897,7 @@ document.querySelectorAll(".tab").forEach(tab => {
     if (tab.dataset.panel === "lyrics") {
       applyLyricCentering();
       alignLyricsToCurrent(false);
-      checkRain();
-      checkSnow();
+      checkWeather();
     }
     if (tab.dataset.panel === "stats") { if (window.statsRefresh) window.statsRefresh(); }
   });
@@ -4729,11 +4720,15 @@ function applyFolderFilterNow() {
   inp.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { bar.classList.remove("open"); inp.value = ""; folderFilter = ""; applyFolderFilterNow(); }
   });
-  // 点击空白处（非搜索条/非筛选按钮）时收起搜索条
+  // 点击空白处（非搜索条/非筛选按钮/非搜索到的文件夹卡片）时收起搜索条。
+  // 点击文件夹卡片（筛选结果）时不收起：否则第一次 mousedown 就会清空过滤并重渲网格，
+  // 在双击的两次点击之间销毁卡片元素，导致双击播放无法触发。
   document.addEventListener("mousedown", (e) => {
     if (!bar.classList.contains("open")) return;
     const btn = document.getElementById("btnFolderFilter");
     if (bar.contains(e.target) || (btn && btn.contains(e.target))) return;
+    const grid = document.getElementById("foldersGrid");
+    if (grid && grid.contains(e.target)) return;
     closeFolderSearch();
   });
 })();
@@ -6016,8 +6011,7 @@ lyrRefreshBtn.addEventListener("click", async () => {
     lastLyricIdx = -1;
     updateLyrics(Number(document.getElementById("seek").value) * 1000 || 0);
     if (lyrBox.clientHeight > 0) alignLyricsToCurrent(false);
-    checkRain();
-    checkSnow();
+    checkWeather();
     notify(translate("lyrRefreshed") || "歌词已更新");
   } catch (e) {
     hideLoading();

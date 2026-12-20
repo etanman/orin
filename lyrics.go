@@ -80,6 +80,46 @@ var onlineSourceNames = []string{"qq", "kugou", "netease", "lrclib"}
 // fetchOnline 依次尝试 QQ 音乐 → 酷狗 → 网易云 → LRCLIB。
 // skipFrom 为要跳过的来源名（"" / "qq" / "kugou" / "netease"），
 // 从它之后开始轮换（若 skipFrom 是最后一个源，则绕回从头开始）。
+// sourceBudget 单个在线源的最长等待时间：超过即判定该源不可用，立刻换下一个，
+// 避免某个源网络不通时（酷狗有 3 次请求）累计超时，导致整体等太久才换源。
+// 调参只改这张表即可。
+var sourceBudget = map[string]time.Duration{
+	"qq":      6 * time.Second,
+	"kugou":   6 * time.Second,
+	"netease": 6 * time.Second,
+	"lrclib":  12 * time.Second, // 海外兜底源，网络较慢，给更宽松的时间
+}
+
+func (s *LyricsService) fetchOne(name, keyword, artist, title string) LyricsResult {
+	switch name {
+	case "qq":
+		return s.fromQQ(keyword, artist, title)
+	case "kugou":
+		return s.fromKugou(keyword, artist, title)
+	case "netease":
+		return s.fromNetEase(keyword, artist, title)
+	case "lrclib":
+		return s.fromLRCLIB(artist, title)
+	}
+	return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+}
+
+// fetchOneBudgeted 限时尝试单个来源：在 budget 内返回结果，超时则视为该源不可用。
+// 说明：超时后原请求仍会在后台跑完（受 lyricsClient 超时约束），结果被丢弃；
+// 单次 fetchOnline 最多产生 len(onlineSourceNames) 个此类后台协程，数量有界。
+func (s *LyricsService) fetchOneBudgeted(name, keyword, artist, title string, budget time.Duration) LyricsResult {
+	ch := make(chan LyricsResult, 1)
+	go func() {
+		ch <- s.fetchOne(name, keyword, artist, title)
+	}()
+	select {
+	case res := <-ch:
+		return res
+	case <-time.After(budget):
+		return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	}
+}
+
 func (s *LyricsService) fetchOnline(artist, title, skipFrom string) LyricsResult {
 	keyword := strings.TrimSpace(title)
 	if artist != "" {
@@ -97,23 +137,19 @@ func (s *LyricsService) fetchOnline(artist, title, skipFrom string) LyricsResult
 	if start >= len(onlineSourceNames) {
 		start = 0
 	}
+	none := LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
 	for i := start; i < len(onlineSourceNames); i++ {
-		var res LyricsResult
-		switch onlineSourceNames[i] {
-		case "qq":
-			res = s.fromQQ(keyword, artist, title)
-		case "kugou":
-			res = s.fromKugou(keyword, artist, title)
-		case "netease":
-			res = s.fromNetEase(keyword, artist, title)
-		case "lrclib":
-			res = s.fromLRCLIB(artist, title)
+		name := onlineSourceNames[i]
+		budget, ok := sourceBudget[name]
+		if !ok {
+			budget = 6 * time.Second
 		}
+		res := s.fetchOneBudgeted(name, keyword, artist, title, budget)
 		if res.Source != "none" {
 			return res
 		}
 	}
-	return LyricsResult{Lines: nil, Source: "none", Title: title, Artist: artist}
+	return none
 }
 
 // programLyricsDir returns the "lyrics" subdirectory next to the running
@@ -278,7 +314,7 @@ func readEmbeddedLyrics(audioPath string) LyricsResult {
 }
 
 // ===== HTTP 辅助 =====
-var lyricsClient = &http.Client{Timeout: 10 * time.Second}
+var lyricsClient = &http.Client{Timeout: 8 * time.Second}
 
 // getBytes 发起带浏览器 UA/Referer 的 GET，返回 body 字节。
 func getBytes(u string, referer string) ([]byte, error) {
