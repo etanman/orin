@@ -103,6 +103,10 @@ set -e
 exit 0
 EOF
 chmod 0755 "$PKG_ROOT/DEBIAN/postinst"
+# dpkg-deb 要求 DEBIAN 控制目录权限在 0755~0775 之间；在 Windows 挂载盘
+# (WSL /mnt) 上 mkdir 常得到 777，需在此收紧，否则 dpkg-deb 报
+# "control directory has bad permissions"。
+chmod 0755 "$PKG_ROOT/DEBIAN"
 
 # ---------- 打包 -------------------------------------------------------------
 cd "$(dirname "$PKG_ROOT")"
