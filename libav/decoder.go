@@ -63,9 +63,11 @@ type Decoder struct {
 	outSampleRate int  // target output sample rate; defaults to OutSampleRate
 	outFormat     int32 // output sample format; defaults to AVSampleFmtFLT (float32)
 
-	// output accumulation buffer
-	outBuf []byte // interleaved stereo PCM accumulator (float32 by default, s16 when set to int16)
-	readPos int   // read cursor into outBuf
+	// 重采样输出缓冲（复用）：swr_convert 把当前帧写入这里，随后由 ReadInto
+	// 直接拷入调用方缓冲，不再经由会因 append 扩容而无限长大的 outBuf 累积。
+	// 地址必须在堆对象上（原生调用期间 Go 栈复制不会被修正），故放在 Decoder 字段里。
+	resamp []byte
+	resampled int // resampled 中当前帧有效字节数
 
 	// 交给原生代码的暂存区。它们必须位于堆对象（Decoder 自身）内：
 	// Go 栈增长时会复制整个栈，而转成 uintptr 的栈地址不会被运行时修正，
@@ -330,8 +332,10 @@ func (d *Decoder) ensureSWR(inFmt int32, rate int, channels int) error {
 	return nil
 }
 
-// resampleFrame converts the current decoded frame and appends PCM to outBuf.
-// Returns false if the frame produced no output.
+// resampleFrame converts the current decoded frame and stores PCM into the
+// reusable resamp buffer (resampled = valid byte count). Returns false if the
+// frame produced no output. resamp 只在帧更大时才扩容（margin 内复用），
+// 不再每帧 make、也不再向会无限扩容的 outBuf append。
 func (d *Decoder) resampleFrame() bool {
 	nbSamples := int(readInt32(d.frame, offFrameNbSamples))
 	if nbSamples <= 0 {
@@ -358,11 +362,12 @@ func (d *Decoder) resampleFrame() bool {
 	}
 	need := outCount * 2 * sampleBytes // 2ch × 每样本字节
 
-	// 直接把 outBuf 尾部当作转换输出区：这块内存位于堆上，地址在原生调用
-	// 期间保持不变（栈局部变量取址会因栈复制而失效）。
-	start := len(d.outBuf)
-	d.outBuf = append(d.outBuf, make([]byte, need)...)
-	d.swrOut[0] = uintptr(unsafe.Pointer(&d.outBuf[start]))
+	// 复用 resamp：只在空间不足时扩容（含 margin），尽量不反复分配。
+	if cap(d.resamp) < need {
+		d.resamp = make([]byte, need, need+need/2)
+	}
+	buf := d.resamp[:need]
+	d.swrOut[0] = uintptr(unsafe.Pointer(&buf[0]))
 
 	isPlanar := format == AVSampleFmtU8P || format == AVSampleFmtS16P ||
 		format == AVSampleFmtS32P || format == AVSampleFmtFLTP
@@ -389,16 +394,18 @@ func (d *Decoder) resampleFrame() bool {
 	)
 	converted := int(iret(r))
 	if iret(r) < 0 || converted <= 0 || converted > outCount {
-		d.outBuf = d.outBuf[:start]
+		d.resampled = 0
 		return false
 	}
-	d.outBuf = d.outBuf[:start+converted*2*sampleBytes]
+	d.resampled = converted * 2 * sampleBytes
 	return true
 }
 
 // Read fills buf with decoded interleaved stereo PCM (float32 by default,
 // s16 when SetOutputInt16 was called). Returns io.EOF when the stream is
-// exhausted.
+// exhausted. 每帧重采样输出直接拷入 dst。若单帧输出超过 dst 剩余空间，
+// 未拷完的部分前移到 resamp 开头保留，供下次 ReadInto 继续消费（否则
+// 会丢弃帧数据，产生断音/杂音）。
 func (d *Decoder) ReadInto(base unsafe.Pointer, n int) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -406,17 +413,21 @@ func (d *Decoder) ReadInto(base unsafe.Pointer, n int) (int, error) {
 		return 0, io.EOF
 	}
 	dst := unsafe.Slice((*byte)(base), n)
-	if d.readPos >= len(d.outBuf) {
-		d.outBuf = d.outBuf[:0]
-		d.readPos = 0
-	}
 	total := 0
 	for len(dst) > 0 {
-		if d.readPos < len(d.outBuf) {
-			m := copy(dst, d.outBuf[d.readPos:])
+		if d.resampled > 0 {
+			src := d.resamp[:d.resampled]
+			m := copy(dst, src)
 			dst = dst[m:]
-			d.readPos += m
 			total += m
+			if m < len(src) {
+				// dst 已满但本帧未消费完：把剩余前移保留，下次继续读。
+				stay := d.resampled - m
+				copy(d.resamp, src[m:])
+				d.resampled = stay
+				return total, nil
+			}
+			d.resampled = 0
 			if len(dst) == 0 {
 				return total, nil
 			}
@@ -432,7 +443,7 @@ func (d *Decoder) ReadInto(base unsafe.Pointer, n int) (int, error) {
 	return total, nil
 }
 
-// readChunk decodes frames until outBuf gains data or the stream ends.
+// readChunk decodes frames until resamp gains data or the stream ends.
 func (d *Decoder) readChunk() error {
 	for {
 		r, _, _ := api.avcodecReceiveFrame.Call(uintptr(d.avctx), uintptr(d.frame))
@@ -485,8 +496,7 @@ func (d *Decoder) Seek(seconds float64) error {
 	// Flush decoder buffers: new packets are keyframes-independent now.
 	api.avcodecFlushBuffers.Call(uintptr(d.avctx))
 	// Reset output buffers.
-	d.outBuf = d.outBuf[:0]
-	d.readPos = 0
+	d.resampled = 0
 	d.eofSent = false
 	return nil
 }
