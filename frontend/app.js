@@ -1012,6 +1012,12 @@ const waveBars = 64;
 let waveStyle = localStorage.getItem("orin.waveStyle") || "wave"; // wave|peak|line|dots|blocks
 const wavePeaks = new Float32Array(waveBars);    // peak 样式：峰值帽当前高度
 const wavePeakVel = new Float32Array(waveBars);  // peak 样式：峰值帽下落速度
+const waveVals = new Array(waveBars);            // 复用缓冲区：避免每帧 new Array 造成持续 GC
+let _blkHue = [];            // blocks 样式：每柱色相查表（waveBars 恒定，预计算一次）
+let _blkHueN = -1;           // 上次预计算的柱数，变化时重建
+let _ledHue = [], _ledHueMax = -1; // led 样式：每段色相查表（依赖 H→maxSeg，变化时重建）
+// 渐变颜色字符串缓存：c1/c2 播放中通常不变，避免每帧为每根柱重复拼接 "rgba(...)"
+let _gradInk = { c1: "", c2: "", a95: "", a4: "", c2a9: "", a9: "", a22: "", light: null, pkA95: "", pkA28: "", c1p: "", c2p: "" };
 
 function resizeWave() {
   const w = waveCvs.parentElement.clientWidth;
@@ -1030,8 +1036,9 @@ function drawWave(t) {
   waveCtx.clearRect(-100, 0, W + 200, H);
   const playing = document.body.classList.contains("playing");
 
-  // 每根柱子的目标高度（0..1），数据来源优先级：Go 真实频谱 > 伪随机（降级） > 待机微动
-  const vals = new Array(waveBars);
+  // 每根柱子的目标高度（0..1），数据来源优先级：Go 真实频谱 > 伪随机（降级） > 待机微动。
+  // 复用预分配数组，避免每帧 new Array 触发持续的分配与 GC。
+  const vals = waveVals;
   for (let i = 0; i < waveBars; i++) {
     let h;
     if (lastWave && lastWave.length >= waveBars) {
@@ -1046,6 +1053,25 @@ function drawWave(t) {
     vals[i] = Math.max(0.05, h);
   }
   const c1 = col1 || "255,255,255", c2 = col2 || "255,255,255";
+  // 完整颜色字符串缓存：仅 c1/c2 变化时重拼（播放中通常不变）
+  if (_gradInk.c1 !== c1 || _gradInk.c2 !== c2) {
+    _gradInk.c1 = c1; _gradInk.c2 = c2;
+    _gradInk.a95 = "rgba(" + c1 + ", .95)";
+    _gradInk.a4  = "rgba(" + c2 + ", .4)";
+    _gradInk.c2a9 = "rgba(" + c2 + ", .9)";
+    _gradInk.a9  = "rgba(" + c1 + ", .9)";
+    _gradInk.a22 = "rgba(" + c1 + ", .22)";
+    _gradInk.c1p = "rgba(" + c1 + ", ";
+    _gradInk.c2p = "rgba(" + c2 + ", ";
+  }
+  // peak 白色墨迹与 dots 的 rgba 前缀：依赖 light 主题，变化时才重拼
+  const light = document.body.classList.contains("light");
+  if (_gradInk.light !== light) {
+    _gradInk.light = light;
+    const ink = light ? "40,40,48" : "255,255,255";
+    _gradInk.pkA95 = "rgba(" + ink + ", .95)";
+    _gradInk.pkA28 = "rgba(" + ink + ", .28)";
+  }
   const gap = 4, bw = (W - gap * (waveBars - 1)) / waveBars;
   if (waveStyle === "led") drawWaveLED(vals, W, H);
   else if (waveStyle === "peak") drawWavePeak(vals, W, H, bw, gap);
@@ -1058,13 +1084,15 @@ function drawWave(t) {
 
 // 默认：居中圆角柱（带主题渐变）
 function drawWaveBars(vals, W, H, bw, gap, c1, c2) {
+  // 渐变颜色字符串已由 drawWave 按 c1/c2 缓存，直接复用避免每柱每帧拼接
+  const gA = _gradInk.a95, gB = _gradInk.a4;
   for (let i = 0; i < vals.length; i++) {
     const h = vals[i] * H * 0.85;
     const x = i * (bw + gap);
     const y = (H - h) / 2;
     const grad = waveCtx.createLinearGradient(0, y, 0, y + h);
-    grad.addColorStop(0, "rgba(" + c1 + ", .95)");
-    grad.addColorStop(1, "rgba(" + c2 + ", .4)");
+    grad.addColorStop(0, gA);
+    grad.addColorStop(1, gB);
     waveCtx.fillStyle = grad;
     const rad = Math.min(bw / 2, h / 2);
     waveCtx.beginPath();
@@ -1072,9 +1100,6 @@ function drawWaveBars(vals, W, H, bw, gap, c1, c2) {
     waveCtx.fill();
   }
 }
-
-// 频谱白色墨迹：浅色主题下换深灰，保证白底可见
-function waveInk(a) { return document.body.classList.contains("light") ? "rgba(40,40,48," + a + ")" : "rgba(255,255,255," + a + ")"; }
 
 // 细柱 + 峰值点：底部锚定细柱，峰值帽跟随上升、缓慢回落（明显慢于柱体）；纯白色，不随封面主题
 function drawWavePeak(vals, W, H, bw, gap) {
@@ -1092,13 +1117,13 @@ function drawWavePeak(vals, W, H, bw, gap) {
     const x = i * (bw + gap) + (bw - bw2) / 2;
     const y = base - target;
     const grad = waveCtx.createLinearGradient(0, y, 0, base);
-    grad.addColorStop(0, waveInk(.95));
-    grad.addColorStop(1, waveInk(.28));
+    grad.addColorStop(0, _gradInk.pkA95);
+    grad.addColorStop(1, _gradInk.pkA28);
     waveCtx.fillStyle = grad;
     waveCtx.fillRect(x, y, bw2, target);
     // 峰值帽（细薄横条）
     const py = Math.max(2, base - wavePeaks[i] - 4);
-    waveCtx.fillStyle = waveInk(.95);
+    waveCtx.fillStyle = _gradInk.pkA95;
     waveCtx.fillRect(x, py, bw2, 2);
   }
 }
@@ -1120,9 +1145,9 @@ function drawWaveLine(vals, W, H, c1, c2) {
   }
   waveCtx.closePath();
   const grad = waveCtx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, "rgba(" + c1 + ", .9)");
-  grad.addColorStop(0.5, "rgba(" + c1 + ", .22)");
-  grad.addColorStop(1, "rgba(" + c2 + ", .9)");
+  grad.addColorStop(0, _gradInk.a9);
+  grad.addColorStop(0.5, _gradInk.a22);
+  grad.addColorStop(1, _gradInk.c2a9);
   waveCtx.fillStyle = grad;
   waveCtx.fill();
 }
@@ -1132,6 +1157,7 @@ function drawWaveDots(vals, W, H, bw, gap, c1, c2) {
   const pitch = 14, r = 4;
   const base = Math.round(H * 0.72); // 单向发散：基线下移，振幅加倍（与流星坠雨一致）
   const maxDots = Math.max(1, Math.floor((H * 0.92) / pitch));
+  const p1 = _gradInk.c1p, p2 = _gradInk.c2p; // 已缓存 "rgba(c1/c2, " 前缀
   for (let i = 0; i < vals.length; i++) {
     const lit = Math.round(vals[i] * maxDots);
     const x = i * (bw + gap) + bw / 2;
@@ -1139,7 +1165,7 @@ function drawWaveDots(vals, W, H, bw, gap, c1, c2) {
       const y = base - 8 - d * pitch;
       waveCtx.beginPath();
       waveCtx.arc(x, y, r, 0, Math.PI * 2);
-      waveCtx.fillStyle = "rgba(" + (d >= lit - 1 ? c1 : c2) + ", " + (0.35 + 0.6 * d / maxDots) + ")";
+      waveCtx.fillStyle = (d >= lit - 1 ? p1 : p2) + (0.35 + 0.6 * d / maxDots) + ")";
       waveCtx.fill();
     }
   }
@@ -1152,9 +1178,14 @@ function drawWaveBlocks(vals, W, H, bw, gap) {
   const base = Math.round(H * 0.72); // 单向发散：基线下移，振幅加倍（与流星坠雨一致）
   const maxBlk = Math.max(1, Math.floor((H * 0.92) / pitch));
   const n = vals.length;
+  // 每柱色相查表（依赖 n，恒定）：避免每帧做浮点映射与字符串拼接
+  if (_blkHueN !== n) {
+    _blkHueN = n; _blkHue = new Array(n);
+    for (let i = 0; i < n; i++) _blkHue[i] = 285 - (i / (n - 1)) * 265; // 285(紫) → 20(橙红)
+  }
   for (let i = 0; i < n; i++) {
     const lit = Math.round(vals[i] * maxBlk);
-    const hue = 285 - (i / (n - 1)) * 265; // 285(紫) → 20(橙红)
+    const hue = _blkHue[i];
     const x = i * (bw + gap);
     for (let d = 0; d < lit; d++) {
       const y = base - 4 - (d + 1) * pitch + 2;
@@ -1179,6 +1210,11 @@ function drawWaveLED(vals, W, H) {
   const base = Math.round(H * 0.72);  // 与其他单向发散样式对齐，避免遮挡下方文字
   const maxSeg = Math.floor((H * 0.68) / pitch);
   const srcN = vals.length;
+  // 每段色相查表（依赖 maxSeg→H）：避免每帧对每段做浮点映射
+  if (_ledHueMax !== maxSeg) {
+    _ledHueMax = maxSeg; _ledHue = new Array(maxSeg);
+    for (let d = 0; d < maxSeg; d++) _ledHue[d] = Math.max(0, 120 * (1 - (d / maxSeg) * 1.5));
+  }
   waveCtx.save();
   waveCtx.globalAlpha = 0.60;
   for (let i = 0; i < n; i++) {
@@ -1199,10 +1235,8 @@ function drawWaveLED(vals, W, H) {
     const x = i * (bw + gap);
     for (let d = 0; d < lit; d++) {
       const y = base - (d + 1) * pitch;
-      const ratio = d / maxSeg;
-      // 色相压缩：ratio*1.5 让红色在 67% 高度即可达，而非必须顶满
-      const hue = Math.max(0, 120 * (1 - ratio * 1.5)); // 120(绿) → 60(黄) → 0(红)
-      waveCtx.fillStyle = "hsl(" + hue + ", 100%, 50%)";
+      // 色相压缩：d/maxSeg*1.5 让红色在 67% 高度即可达（已预计算查表）
+      waveCtx.fillStyle = "hsl(" + _ledHue[d] + ", 100%, 50%)";
       waveCtx.fillRect(x, y, bw, segH);
     }
   }
@@ -3711,6 +3745,7 @@ function renderAlbums() {
   const seenIds = new Set();
   const albumMap = new Map(); // key -> { name, artist, path, count }
   (playlists || []).forEach(p => {
+    if (p.isFolder) return; // “文件夹播放”是临时只读列表，其歌曲不参与专辑墙；要入墙需建永久列表
     (p.tracks || []).forEach(t => {
       const album = (t.album || "").trim();
       if (!album) return; // 无专辑标签不参与专辑墙

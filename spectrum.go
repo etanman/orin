@@ -16,8 +16,10 @@ type Spectrum struct {
 	ring      []float64     // 环形缓冲（混音为单声道后写入）
 	ringIdx   int
 	fillCount int
-	levels     []float64 // 当前幅值（0..1）
-	sampleRate float64   // 采样率（用于 FFT bin↔频率映射），默认 44100
+	levels     []float64     // 当前幅值（0..1）
+	fftBuf     []complex128  // FFT 输入缓冲（复用，避免每帧 make 4096）
+	outBuf     []float64     // WaveLevels 返回缓冲（复用，避免每帧 make 64）
+	sampleRate float64       // 采样率（用于 FFT bin↔频率映射），默认 44100
 }
 
 // NewSpectrum 构造 numBars 根的频谱分析器。
@@ -28,6 +30,8 @@ func NewSpectrum(numBars int) *Spectrum {
 		fftSize:    fft,
 		ring:       make([]float64, fft),
 		levels:     make([]float64, numBars),
+		fftBuf:     make([]complex128, fft),
+		outBuf:     make([]float64, numBars),
 		sampleRate: 44100,
 	}
 	return s
@@ -89,8 +93,8 @@ func (s *Spectrum) compute() {
 	if s.fillCount < s.fftSize {
 		return
 	}
-	// 复制环形缓冲为线性窗口（以最新样本结尾）
-	x := make([]complex128, s.fftSize)
+	// 复制环形缓冲为线性窗口（以最新样本结尾）；复用 fftBuf，避免每帧 make(4096)
+	x := s.fftBuf
 	start := (s.ringIdx - s.fillCount + s.fftSize*2) % s.fftSize
 	// 只取最近 fftSize 个
 	idx := start
@@ -178,11 +182,13 @@ func (s *Spectrum) compute() {
 }
 
 // WaveLevels 返回当前各频段幅值的只读副本（0..1）。无数据时返回全 0。
+// 返回的是复用的 outBuf：调用方需同步消费（目前仅 emitState 同步序列化），
+// 不应跨调用保存该 slice 引用，以彻底消除每帧 make(numBars) 的分配。
 func (s *Spectrum) WaveLevels() []float64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.compute()
-	out := make([]float64, s.numBars)
+	out := s.outBuf
 	copy(out, s.levels)
 	return out
 }
