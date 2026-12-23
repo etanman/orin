@@ -263,12 +263,29 @@ body.light.dynamic-cover .cover-hole::after {
 }
 /* 动态模式格式信息：放在 cover-wrap 外部顶部，与静态模式同一位置 */
 body.dynamic-cover .np-formatinfo { top: -24px; }
-/* 唱机模式：旋转完全交给 JS rAF 控制（可精确停在暂停角度/停止复位）。
-   必须禁用 CSS spin，否则 CSS 动画 transform（优先级高于内联 style.transform）与
-   JS 每帧写入的内联 transform 相互覆盖，持续触发强制重排/重绘风暴，
-   并发/重启后（rememberPlay 恢复播放 + 唱机模式）会让渲染主线程冻结假死。 */
-body.dynamic-cover.playing .cover-vinyl,
-body.dynamic-cover.playing .cover-hole { animation: none; }
+/* 唱机模式：旋转完全交给 CSS keyframes（GPU 合成），由 body.cover-spin 标记旋转态、
+   body.playing 切换 animation-play-state：播放=运行、暂停=冻结在当前角度、停止=移除
+   cover-spin 归零。相比旧的 JS rAF 每帧写内联 transform，主线程/渲染进程零负担。
+   （旧实现为避免 CSS 动画与内联 transform 互相覆盖曾强制 animation: none，现已改用
+   纯 CSS 驱动，不再有该冲突。） */
+body.dynamic-cover.cover-spin .cover-vinyl,
+body.dynamic-cover.cover-spin .cover-hole {
+  animation: spin 16s linear infinite;
+  animation-play-state: paused;
+}
+body.dynamic-cover.cover-spin.playing .cover-vinyl,
+body.dynamic-cover.cover-spin.playing .cover-hole {
+  animation-play-state: running;
+}
+/* 磁带卷带轮：逆时针 5s 一圈（真实磁带双轮均逆时针），播放时旋转、暂停冻结、停止归零 */
+body.cassette-cover.cover-spin .cas-reel {
+  animation: spin-ccw 5s linear infinite;
+  animation-play-state: paused;
+}
+body.cassette-cover.cover-spin.playing .cas-reel {
+  animation-play-state: running;
+}
+@keyframes spin-ccw { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
 /* CD 模式格式信息：放到唱片封面（盒子）下方（盒子底边在 81.2%，其下还有空间；波形在 wrap 外底部，不冲突） */
 body.cd-cover .np-formatinfo { top: auto; bottom: 5%; }
 

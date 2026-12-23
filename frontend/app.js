@@ -564,7 +564,8 @@ let cueLrcEncoding = localStorage.getItem("orin.cueLrcEncoding") || "auto";
 // 若这些声明在其后，会 TDZ 崩溃（Cannot access before initialization），整个前端随之假死。
 const dynVinyl = document.querySelector(".cover-vinyl");
 const dynHole = document.querySelector(".cover-hole");
-let dynAngle = 0, dynPrev = 0, dynRaf = 0;
+// 旋转态由 body.cover-spin 类标记（见 dynStart/dynReset），配合 body.playing 的
+// animation-play-state 实现播放转、暂停停、停止归零，旋转全部走 CSS 合成，不占主线程。
 
 // ===== 时钟封面样式（clock） =====
 // 表盘面用封面图（cover-hole 铺满），canvas 在封面上叠加：60 根频谱刻度柱（取 lastWave 左侧 60 个，
@@ -771,6 +772,10 @@ function drawHand(angDeg, len, wRh, color, isSecond, color2) {
   }
   // 从动态/磁带切回其它模式时，清除 JS 注入的旋转变换与轮子角度，恢复原始状态
   if (prev === "dynamic" || prev === "cassette") dynReset();
+  // 切入唱机/磁带且正在播放时，立即挂上旋转态（播放时动画运行）
+  if ((coverStyle === "dynamic" || coverStyle === "cassette") && document.body.classList.contains("playing")) {
+    document.body.classList.add("cover-spin");
+  }
   try { localStorage.setItem("orin.coverStyle", coverStyle); } catch (_) {}
 }
 applyCoverStyle(coverStyle); // 立即应用
@@ -830,44 +835,24 @@ for (const [id] of adjDefs) {
 }
 
 // ===== 动态唱片封面旋转控制 =====
-// 动态模式下播放时黑胶+圆形封面缓慢匀速旋转；暂停时停在当前角度（transform 保留）；
-// 按停止时才归零并清除变换（恢复原始状态）。
-// （dynVinyl/dynHole/dynRaf 声明已前移到 applyCoverStyle 之前，见"唱片封面样式"节）
-function dynSet(angle) {
-  // 黑胶+圆形封面只在唱机模式下旋转；磁带模式的标签区也复用 .cover-hole，
-  // 若无条件写入会把磁带封面一起转（曾实际发生），故限定 dynamic。
-  if (coverStyle === "dynamic") {
-    if (dynVinyl) dynVinyl.style.transform = "scale(1) rotate(" + angle + "deg)";
-    if (dynHole) dynHole.style.transform = "rotate(" + angle + "deg)";
-  }
-  // 磁带模式：轮子转角经 CSS 变量下发，.cas-reel 消费
-  document.body.style.setProperty("--cas-angle", angle.toFixed(2) + "deg");
-}
+// 唱机/磁带播放时旋转、暂停时停在当前角度、停止时归零。
+// 旋转完全交给 CSS keyframes（GPU 合成，几乎不占主线程/渲染进程），JS 只负责
+// 通过 body.cover-spin 类标记“旋转态”，播放/暂停的启停由既有的 body.playing 类
+// 切换 animation-play-state 完成（播放=运行、暂停=冻结在当帧角度）。
+// 相比旧实现（JS rAF 每帧写 transform / CSS 变量）大幅降低 CPU 占用，
+// 且没有了 CSS 动画与内联 transform 互相覆盖导致的每帧重绘风暴问题。
 function dynStart() {
-  if ((coverStyle !== "dynamic" && coverStyle !== "cassette") || dynRaf) return;
-  dynPrev = 0;
-  const step = (ts) => {
-    if ((coverStyle !== "dynamic" && coverStyle !== "cassette") || !document.body.classList.contains("playing")) { dynRaf = 0; return; }
-    // 磁带轮子 5s 一圈逆时针（真实磁带放音时双轮均逆时针，与黑胶顺时针相反）；
-    // 轮径小，视觉上比黑胶 16s 略快才像真实走带
-    const speed = (coverStyle === "cassette" ? -360 / 5000 : 360 / 16000);
-    if (dynPrev) dynAngle = ((dynAngle + (ts - dynPrev) * speed) % 360 + 360) % 360;
-    dynPrev = ts;
-    dynSet(dynAngle);
-    dynRaf = requestAnimationFrame(step);
-  };
-  dynRaf = requestAnimationFrame(step);
+  if (coverStyle !== "dynamic" && coverStyle !== "cassette") return;
+  document.body.classList.add("cover-spin");
 }
 function dynStop() {
-  if (dynRaf) { cancelAnimationFrame(dynRaf); dynRaf = 0; }
-  dynPrev = 0;
+  // 保留 cover-spin：暂停由 body.playing 移除后 animation-play-state 变为 paused，
+  // 动画停在当前角度（不归零），与“停止时 dynReset 归零”的语义区分。
 }
 function dynReset() {
-  dynStop();
-  dynAngle = 0;
+  document.body.classList.remove("cover-spin");
   if (dynVinyl) dynVinyl.style.transform = "";
   if (dynHole) dynHole.style.transform = "";
-  document.body.style.removeProperty("--cas-angle"); // 磁带轮子归零
 }
 
 // ===== 动态环境色：从封面提取主色调 =====
